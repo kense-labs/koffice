@@ -84,6 +84,58 @@ fn render_pdf_surface(
     raster::fill_rect(c, px, py, pw, ph, pal.page_sheet);
     raster::stroke_rect(c, px, py, pw, ph, 1, pal.line_strong);
 
+    // Draw decoded PDF vector paths & positioned AA text runs for active page
+    let page_w_pt: f64 = if doc.active_page >= 0 && doc.active_page < doc.pages.len && doc.pages[doc.active_page].width_pt > 0 {
+        doc.pages[doc.active_page].width_pt
+    } else { 595.0 };
+    let page_h_pt: f64 = if doc.active_page >= 0 && doc.active_page < doc.pages.len && doc.pages[doc.active_page].height_pt > 0 {
+        doc.pages[doc.active_page].height_pt
+    } else { 842.0 };
+    let sx = pw / page_w_pt;
+    let sy = ph / page_h_pt;
+    for cmd in doc.draw_cmds {
+        if cmd.page_index != doc.active_page { continue; }
+        let cr = ((cmd.color_rgb >> 16) & 0xFF) as! u8;
+        let cg = ((cmd.color_rgb >> 8) & 0xFF) as! u8;
+        let cb = (cmd.color_rgb & 0xFF) as! u8;
+        let col = raster::rgb(cr, cg, cb);
+        if cmd.kind == pdf::DRAW_FILL_RECT {
+            let rx = px + (cmd.x * sx) as i64;
+            let ry = py + ((page_h_pt - (cmd.y + cmd.h)) * sy) as i64;
+            let rw = max(1, (cmd.w * sx) as i64);
+            let rh = max(1, (cmd.h * sy) as i64);
+            if rx >= px && ry >= py && rx + rw <= px + pw && ry + rh <= py + ph {
+                raster::fill_rect(c, rx, ry, rw, rh, col);
+            }
+        } else if cmd.kind == pdf::DRAW_STROKE_RECT {
+            let rx = px + (cmd.x * sx) as i64;
+            let ry = py + ((page_h_pt - (cmd.y + cmd.h)) * sy) as i64;
+            let rw = max(1, (cmd.w * sx) as i64);
+            let rh = max(1, (cmd.h * sy) as i64);
+            let sw = max(1, (cmd.stroke_pt * sx) as i64);
+            if rx >= px && ry >= py && rx + rw <= px + pw && ry + rh <= py + ph {
+                raster::stroke_rect(c, rx, ry, rw, rh, sw, col);
+            }
+        } else if cmd.kind == pdf::DRAW_LINE {
+            let x0 = px + (cmd.x * sx) as i64;
+            let y0 = py + ((page_h_pt - cmd.y) * sy) as i64;
+            let x1 = px + (cmd.w * sx) as i64;
+            let y1 = py + ((page_h_pt - cmd.h) * sy) as i64;
+            let sw = max(1, (cmd.stroke_pt * sx) as i64);
+            let lx = min(x0, x1); let ly = min(y0, y1);
+            let lw = max(sw, abs(x1 - x0)); let lh = max(sw, abs(y1 - y0));
+            if lx >= px && ly >= py && lx + lw <= px + pw && ly + lh <= py + ph {
+                raster::fill_rect(c, lx, ly, lw, lh, col);
+            }
+        } else if cmd.kind == pdf::DRAW_TEXT && cmd.text_len > 0 {
+            let tx = px + (cmd.x * sx) as i64;
+            let ty = py + ((page_h_pt - cmd.y - cmd.font_pt) * sy) as i64;
+            let fpx = max(9, min(32, (cmd.font_pt * sy) as i64));
+            let txt = doc.cmd_text_pool[cmd.text_off..cmd.text_off + cmd.text_len];
+            raster::draw_text_clipped(c, tx, ty, txt, fpx, col, px + 4, py + 4, px + pw - 4, py + ph - 4);
+        }
+    }
+
     // Draw annotations on active page
     for a in doc.annotations {
         if a.deleted || a.page_index != doc.active_page { continue; }

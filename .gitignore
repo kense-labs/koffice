@@ -4,6 +4,7 @@ target/
 .aster-test/
 *.o
 *.c
+!packages/kgpui/c_src/*.c
 .DS_Store
 __pycache__/
 *.pyc

@@ -6,43 +6,8 @@ import std;
 import math;
 import fmt;
 import koffice_policy;
-
-const MAX_ROWS: i64 = 1048576;
-const MAX_COLS: i64 = 16384;
-const MAX_CELLS: i64 = 100000;
-const MAX_DEPTH: i64 = 64;
-
-const VAL_BLANK: i64 = 0;
-const VAL_NUMBER: i64 = 1;
-const VAL_TEXT: i64 = 2;
-const VAL_BOOL: i64 = 3;
-const VAL_ERROR: i64 = 4;
-
-struct Value {
-    kind: i64 = VAL_BLANK,
-    num: f64 = 0.0,
-    flag: bool = false,
-    text: u8[..256] = "",
-}
-
-fn val_blank() -> Value { return Value { kind: VAL_BLANK, .. }; }
-fn val_num(n: f64) -> Value {
-    if !is_finite(n) { return val_err("#NUM!"); }
-    return Value { kind: VAL_NUMBER, num: n, .. };
-}
-fn val_bool(b: bool) -> Value { return Value { kind: VAL_BOOL, flag: b, num: if b { 1.0 } else { 0.0 }, .. }; }
-fn val_text(s: const u8[:]) -> Value {
-    var v = Value { kind: VAL_TEXT, .. };
-    let n = min(s.len, 256);
-    v.text.append(s[..n]);
-    return v;
-}
-fn val_err(code: const u8[:]) -> Value {
-    var v = Value { kind: VAL_ERROR, .. };
-    let n = min(code.len, 256);
-    v.text.append(code[..n]);
-    return v;
-}
+import .types;
+import .enterprise_funcs;
 
 struct CellEntry {
     sheet: i64 = 0,
@@ -81,10 +46,67 @@ root struct Workbook {
     sheet_count: i64 = 0,
     formulas: u8[>..] = [],
     cells: CellEntry[>..] = [],
+    // O(1) open-addressed sparse hash index: (sheet, row, col) -> cell index (-1 = empty)
+    hash_keys: i64[>..] = [],
+    hash_vals: i64[>..] = [],
     tables: TableDef[>..] = [],
     table_cols: u8[>..] = [],
     named_ranges: NamedRangeDef[>..] = [],
     recalc_count: i64 = 0,
+}
+
+fn cell_hash_key(sheet: i64, row: i64, col: i64) -> i64 {
+    return ((sheet & 0xFFFF) << 36) | ((row & 0xFFFFF) << 16) | (col & 0xFFFF);
+}
+
+fn mix_hash_slot(k: i64, mask: i64) -> i64 {
+    var h = k;
+    h = (h ^ ((h >> 33) & 0x7FFFFFFF)) * 0x45D9F3B;
+    h = h ^ ((h >> 16) & 0xFFFFFFFF);
+    return (if h < 0 { -h } else { h }) & mask;
+}
+
+fn hash_index_rehash(wb: Workbook&, new_cap: i64) {
+    wb.hash_keys.clear();
+    wb.hash_vals.clear();
+    wb.hash_keys.resize(new_cap, -1);
+    wb.hash_vals.resize(new_cap, -1);
+    let mask = new_cap - 1;
+    for i in wb.cells.len {
+        let c = wb.cells[i];
+        let k = cell_hash_key(c.sheet, c.row, c.col);
+        var slot = mix_hash_slot(k, mask);
+        while wb.hash_vals[slot] != -1 {
+            slot = (slot + 1) & mask;
+        }
+        if policy::hash_slot_bounded(slot, new_cap) {
+            wb.hash_keys[slot] = k;
+            wb.hash_vals[slot] = i;
+        }
+    }
+}
+
+fn hash_index_insert(wb: Workbook&, sheet: i64, row: i64, col: i64, cell_idx: i64) {
+    if wb.hash_vals.len == 0 {
+        hash_index_rehash(wb, 256);
+        return;
+    }
+    if wb.cells.len * 2 >= wb.hash_vals.len {
+        hash_index_rehash(wb, wb.hash_vals.len * 2);
+        return;
+    }
+    let cap = wb.hash_vals.len;
+    let mask = cap - 1;
+    let k = cell_hash_key(sheet, row, col);
+    var slot = mix_hash_slot(k, mask);
+    while wb.hash_vals[slot] != -1 {
+        if wb.hash_keys[slot] == k { wb.hash_vals[slot] = cell_idx; return; }
+        slot = (slot + 1) & mask;
+    }
+    if policy::hash_slot_bounded(slot, cap) {
+        wb.hash_keys[slot] = k;
+        wb.hash_vals[slot] = cell_idx;
+    }
 }
 
 fn add_named_range(wb: Workbook&, name: const u8[:], expr: const u8[:]) -> bool {
@@ -118,6 +140,19 @@ fn find_sheet(wb: const Workbook&, name: const u8[:]) -> i64 {
 }
 
 fn find_cell(wb: const Workbook&, sheet: i64, row: i64, col: i64) -> i64 {
+    if wb.hash_vals.len > 0 {
+        let cap = wb.hash_vals.len;
+        let mask = cap - 1;
+        let k = cell_hash_key(sheet, row, col);
+        var slot = mix_hash_slot(k, mask);
+        var probes = 0;
+        while probes < cap && wb.hash_vals[slot] != -1 {
+            if wb.hash_keys[slot] == k { return wb.hash_vals[slot]; }
+            slot = (slot + 1) & mask;
+            probes++;
+        }
+        return -1;
+    }
     for c, i in wb.cells {
         if c.sheet == sheet && c.row == row && c.col == col { return i; }
     }
@@ -136,7 +171,9 @@ fn set_cell_value(wb: Workbook&, sheet: i64, row: i64, col: i64, v: Value) -> bo
         return true;
     }
     if wb.cells.len >= MAX_CELLS { return false; }
+    let new_idx = wb.cells.len;
     wb.cells.push(CellEntry { sheet: sheet, row: row, col: col, has_formula: false, cached: v, state: 2, .. });
+    hash_index_insert(wb, sheet, row, col, new_idx);
     return true;
 }
 
@@ -158,11 +195,13 @@ fn set_cell_formula(wb: Workbook&, sheet: i64, row: i64, col: i64, expr: const u
         return true;
     }
     if wb.cells.len >= MAX_CELLS { return false; }
+    let new_idx = wb.cells.len;
     wb.cells.push(CellEntry {
         sheet: sheet, row: row, col: col,
         has_formula: true, formula_off: off, formula_len: clean.len,
         cached: val_blank(), state: 3,
     });
+    hash_index_insert(wb, sheet, row, col, new_idx);
     return true;
 }
 
@@ -241,6 +280,36 @@ fn resolve_structured_ref(wb: const Workbook&, expr: const u8[:]) -> i64, i64, i
     return 0, 0, 0, 0, 0, false;
 }
 
+// Parse any spreadsheet range selector (`A1:B10`, `Sheet!A1:B10`, `'Sheet Name'!A1:B10`,
+// single cell `A1`, or structured `Table[Col]`) into (sheet, r0, r1, c0, c1, ok).
+fn parse_range_bounds(wb: const Workbook&, raw: const u8[:], default_sheet: i64) -> i64, i64, i64, i64, i64, bool {
+    let s = trim(raw);
+    if s.len == 0 { return 0, 0, 0, 0, 0, false; }
+    if find(s, "[") >= 0 {
+        return resolve_structured_ref(wb, s);
+    }
+    var ts = default_sheet;
+    var rest = s;
+    let bang = find(s, "!");
+    if bang > 0 {
+        var sn = trim(s[..bang]);
+        if sn.len >= 2 && sn[0] == '\'' && sn[sn.len - 1] == '\'' { sn = sn[1..sn.len - 1]; }
+        ts = find_sheet(wb, sn);
+        if ts < 0 { return 0, 0, 0, 0, 0, false; }
+        rest = trim(s[bang + 1..]);
+    }
+    let colon = find(rest, ":");
+    if colon > 0 {
+        let r0, c0, ok0 = parse_a1(trim(rest[..colon]));
+        let r1, c1, ok1 = parse_a1(trim(rest[colon + 1..]));
+        if !ok0 || !ok1 { return 0, 0, 0, 0, 0, false; }
+        return ts, min(r0, r1), max(r0, r1), min(c0, c1), max(c0, c1), true;
+    }
+    let r, c, ok = parse_a1(rest);
+    if !ok { return 0, 0, 0, 0, 0, false; }
+    return ts, r, r, c, c, true;
+}
+
 struct EvalCtx {
     pos: i64 = 0,
     sheet: i64 = 0,
@@ -260,7 +329,7 @@ fn to_number(v: Value) -> f64, bool {
     if v.kind == VAL_BOOL { return if v.flag { 1.0 } else { 0.0 }, true; }
     if v.kind == VAL_BLANK { return 0.0, true; }
     if v.kind == VAL_TEXT {
-        let n, ok = fmt::parse_f64(trim(v.text[..]));
+        let n, ok = parse_f64_strict(trim(v.text[..]));
         if ok && is_finite(n) { return n, true; }
     }
     return 0.0, false;
@@ -577,7 +646,7 @@ fn criteria_matches(v: Value, crit: Value) -> bool {
     else if starts_with(cs, "=") { op = 1; rhs = cs[1..]; }
 
     if op >= 1 {
-        let rn, rok = fmt::parse_f64(trim(rhs));
+        let rn, rok = parse_f64_strict(trim(rhs));
         let vn, vok = to_number(v);
         if rok && vok {
             if op == 1 { return vn == rn; }
@@ -592,7 +661,7 @@ fn criteria_matches(v: Value, crit: Value) -> bool {
         let m = wildcard_match(vt[..], rhs);
         return if op == 2 { !m } else if op == 1 { m } else { false };
     }
-    let rn, rok = fmt::parse_f64(trim(cs));
+    let rn, rok = parse_f64_strict(trim(cs));
     if rok {
         let vn, vok = to_number(v);
         return vok && vn == rn;
@@ -664,6 +733,277 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
         if primary.kind != VAL_ERROR { return primary; }
         var c1 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
         return parse_cmp(wb, raw_args[starts[1]..ends[1]], c1);
+    }
+    if name == "IFNA" {
+        if starts.len != 2 { return val_err("#VALUE!"); }
+        var c0 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+        let primary = parse_cmp(wb, raw_args[starts[0]..ends[0]], c0);
+        if !(primary.kind == VAL_ERROR && primary.text[..] == "#N/A") { return primary; }
+        var c1 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+        return parse_cmp(wb, raw_args[starts[1]..ends[1]], c1);
+    }
+    if name == "IFS" {
+        if starts.len < 2 || starts.len % 2 != 0 { return val_err("#VALUE!"); }
+        var pi = 0;
+        while pi < starts.len {
+            var cc = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+            let cond = parse_cmp(wb, raw_args[starts[pi]..ends[pi]], cc);
+            if cond.kind == VAL_ERROR { return cond; }
+            let tr, ok = to_bool(cond);
+            if !ok { return val_err("#VALUE!"); }
+            if tr {
+                var cv = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+                return parse_cmp(wb, raw_args[starts[pi + 1]..ends[pi + 1]], cv);
+            }
+            pi += 2;
+        }
+        return val_err("#N/A");
+    }
+    if name == "SWITCH" {
+        if starts.len < 3 { return val_err("#VALUE!"); }
+        var ce = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+        let expr_v = parse_cmp(wb, raw_args[starts[0]..ends[0]], ce);
+        if expr_v.kind == VAL_ERROR { return expr_v; }
+        var pi = 1;
+        while pi + 1 < starts.len {
+            var ck = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+            let kv = parse_cmp(wb, raw_args[starts[pi]..ends[pi]], ck);
+            if ef_val_eq(expr_v, kv) {
+                var cr = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+                return parse_cmp(wb, raw_args[starts[pi + 1]..ends[pi + 1]], cr);
+            }
+            pi += 2;
+        }
+        if pi < starts.len {
+            var cd = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+            return parse_cmp(wb, raw_args[starts[pi]..ends[pi]], cd);
+        }
+        return val_err("#N/A");
+    }
+    if name == "ROWS" && starts.len == 1 {
+        let _, r0, r1, _, _, ok = parse_range_bounds(wb, raw_args[starts[0]..ends[0]], sheet);
+        return if ok { val_num(r1 - r0 + 1) } else { val_num(1.0) };
+    }
+    if name == "COLUMNS" && starts.len == 1 {
+        let _, _, _, c0, c1, ok = parse_range_bounds(wb, raw_args[starts[0]..ends[0]], sheet);
+        return if ok { val_num(c1 - c0 + 1) } else { val_num(1.0) };
+    }
+    if name == "VLOOKUP" && (starts.len == 3 || starts.len == 4) {
+        var c0 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+        let needle = parse_cmp(wb, raw_args[starts[0]..ends[0]], c0);
+        if needle.kind == VAL_ERROR { return needle; }
+        let ts, r0, r1, col0, col1, okr = parse_range_bounds(wb, raw_args[starts[1]..ends[1]], sheet);
+        if !okr { return val_err("#REF!"); }
+        var c2 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+        let ci_v = parse_cmp(wb, raw_args[starts[2]..ends[2]], c2);
+        let cif, okci = to_number(ci_v);
+        let col_idx = floor(cif) as i64;
+        if !okci || !policy::lookup_col_index_valid(col_idx, col1 - col0 + 1) { return val_err("#REF!"); }
+        var approx = true;
+        if starts.len == 4 {
+            var c3 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+            let av = parse_cmp(wb, raw_args[starts[3]..ends[3]], c3);
+            let ab, oka = to_bool(av);
+            if oka { approx = ab; }
+        }
+        var best_row = -1;
+        var r = r0;
+        while r <= r1 {
+            let key_v = eval_coord(wb, ts, r, col0, depth);
+            if ef_val_eq(key_v, needle) {
+                return eval_coord(wb, ts, r, col0 + col_idx - 1, depth);
+            }
+            if approx && needle.kind == VAL_NUMBER && key_v.kind == VAL_NUMBER && key_v.num <= needle.num {
+                best_row = r;
+            }
+            r++;
+        }
+        if approx && best_row >= 0 { return eval_coord(wb, ts, best_row, col0 + col_idx - 1, depth); }
+        return val_err("#N/A");
+    }
+    if name == "HLOOKUP" && (starts.len == 3 || starts.len == 4) {
+        var c0 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+        let needle = parse_cmp(wb, raw_args[starts[0]..ends[0]], c0);
+        if needle.kind == VAL_ERROR { return needle; }
+        let ts, r0, r1, col0, col1, okr = parse_range_bounds(wb, raw_args[starts[1]..ends[1]], sheet);
+        if !okr { return val_err("#REF!"); }
+        var c2 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+        let ri_v = parse_cmp(wb, raw_args[starts[2]..ends[2]], c2);
+        let rif, okri = to_number(ri_v);
+        let row_idx = floor(rif) as i64;
+        if !okri || !policy::lookup_col_index_valid(row_idx, r1 - r0 + 1) { return val_err("#REF!"); }
+        var col = col0;
+        while col <= col1 {
+            let key_v = eval_coord(wb, ts, r0, col, depth);
+            if ef_val_eq(key_v, needle) {
+                return eval_coord(wb, ts, r0 + row_idx - 1, col, depth);
+            }
+            col++;
+        }
+        return val_err("#N/A");
+    }
+    if name == "XLOOKUP" && (starts.len >= 3 && starts.len <= 5) {
+        var c0 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+        let needle = parse_cmp(wb, raw_args[starts[0]..ends[0]], c0);
+        if needle.kind == VAL_ERROR { return needle; }
+        let ls, lr0, lr1, lc0, lc1, okl = parse_range_bounds(wb, raw_args[starts[1]..ends[1]], sheet);
+        let rs, rr0, rr1, rc0, rc1, okr = parse_range_bounds(wb, raw_args[starts[2]..ends[2]], sheet);
+        if !okl || !okr { return val_err("#REF!"); }
+        let is_vert = (lr1 - lr0) >= (lc1 - lc0);
+        let n = if is_vert { lr1 - lr0 + 1 } else { lc1 - lc0 + 1 };
+        for k in n {
+            let kv = if is_vert { eval_coord(wb, ls, lr0 + k, lc0, depth) } else { eval_coord(wb, ls, lr0, lc0 + k, depth) };
+            if ef_val_eq(kv, needle) {
+                return if is_vert { eval_coord(wb, rs, rr0 + k, rc0, depth) } else { eval_coord(wb, rs, rr0, rc0 + k, depth) };
+            }
+        }
+        if starts.len >= 4 {
+            var c3 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+            return parse_cmp(wb, raw_args[starts[3]..ends[3]], c3);
+        }
+        return val_err("#N/A");
+    }
+    if name == "INDEX" && (starts.len == 2 || starts.len == 3) {
+        let ts, r0, r1, c0, c1, okr = parse_range_bounds(wb, raw_args[starts[0]..ends[0]], sheet);
+        if !okr { return val_err("#REF!"); }
+        var cr = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+        let rf, ok1 = to_number(parse_cmp(wb, raw_args[starts[1]..ends[1]], cr));
+        if !ok1 { return val_err("#VALUE!"); }
+        var ri = floor(rf) as i64;
+        var ci: i64 = 1;
+        if starts.len == 3 {
+            var cc = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+            let cf, ok2 = to_number(parse_cmp(wb, raw_args[starts[2]..ends[2]], cc));
+            if !ok2 { return val_err("#VALUE!"); }
+            ci = floor(cf) as i64;
+        } else if r0 == r1 && c1 > c0 {
+            // 1D horizontal range INDEX(A1:D1, 3)
+            ci = ri; ri = 1;
+        }
+        if ri < 1 || ci < 1 || r0 + ri - 1 > r1 || c0 + ci - 1 > c1 { return val_err("#REF!"); }
+        return eval_coord(wb, ts, r0 + ri - 1, c0 + ci - 1, depth);
+    }
+    if name == "MATCH" && (starts.len == 2 || starts.len == 3) {
+        var c0 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+        let needle = parse_cmp(wb, raw_args[starts[0]..ends[0]], c0);
+        if needle.kind == VAL_ERROR { return needle; }
+        let ts, r0, r1, col0, col1, okr = parse_range_bounds(wb, raw_args[starts[1]..ends[1]], sheet);
+        if !okr { return val_err("#REF!"); }
+        var mtype: i64 = 1;
+        if starts.len == 3 {
+            var c2 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+            let mf, okm = to_number(parse_cmp(wb, raw_args[starts[2]..ends[2]], c2));
+            if okm { mtype = floor(mf) as i64; }
+        }
+        let is_vert = (r1 - r0) >= (col1 - col0);
+        let n = if is_vert { r1 - r0 + 1 } else { col1 - col0 + 1 };
+        var best = -1;
+        for k in n {
+            let v = if is_vert { eval_coord(wb, ts, r0 + k, col0, depth) } else { eval_coord(wb, ts, r0, col0 + k, depth) };
+            if ef_val_eq(v, needle) { return val_num(k + 1); }
+            if mtype == 1 && needle.kind == VAL_NUMBER && v.kind == VAL_NUMBER && v.num <= needle.num { best = k + 1; }
+            if mtype == -1 && needle.kind == VAL_NUMBER && v.kind == VAL_NUMBER && v.num >= needle.num { best = k + 1; }
+        }
+        if mtype != 0 && best > 0 { return val_num(best); }
+        return val_err("#N/A");
+    }
+    if (name == "SUMIFS" || name == "AVERAGEIFS" || name == "MAXIFS" || name == "MINIFS") && starts.len >= 3 && starts.len % 2 == 1 {
+        let ts, sr0, sr1, sc0, sc1, oks = parse_range_bounds(wb, raw_args[starts[0]..ends[0]], sheet);
+        if !oks { return val_err("#VALUE!"); }
+        let rows = sr1 - sr0 + 1;
+        let cols = sc1 - sc0 + 1;
+        let npairs = (starts.len - 1) / 2;
+        if npairs > 8 { return val_err("#VALUE!"); }
+        var cr_s: i64[..8] = []; var cr_r0: i64[..8] = []; var cr_c0: i64[..8] = [];
+        var cr_vals: Value[..8] = [];
+        for pi in npairs {
+            let cs, r0, _, c0, _, okc = parse_range_bounds(wb, raw_args[starts[1 + pi * 2]..ends[1 + pi * 2]], sheet);
+            if !okc { return val_err("#VALUE!"); }
+            var cc = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+            cr_s.push(cs); cr_r0.push(r0); cr_c0.push(c0);
+            cr_vals.push(parse_cmp(wb, raw_args[starts[2 + pi * 2]..ends[2 + pi * 2]], cc));
+        }
+        var acc: f64 = 0.0;
+        var cnt: i64 = 0;
+        var has_ext = false;
+        var ext: f64 = 0.0;
+        for dr in rows {
+            for dc in cols {
+                var all_ok = true;
+                for pi in npairs {
+                    let cv = eval_coord(wb, cr_s[pi], cr_r0[pi] + dr, cr_c0[pi] + dc, depth);
+                    if !criteria_matches(cv, cr_vals[pi]) { all_ok = false; break; }
+                }
+                if all_ok {
+                    let sv = eval_coord(wb, ts, sr0 + dr, sc0 + dc, depth);
+                    if sv.kind == VAL_NUMBER {
+                        acc += sv.num;
+                        cnt++;
+                        if !has_ext { ext = sv.num; has_ext = true; }
+                        else if name == "MAXIFS" && sv.num > ext { ext = sv.num; }
+                        else if name == "MINIFS" && sv.num < ext { ext = sv.num; }
+                    }
+                }
+            }
+        }
+        if name == "SUMIFS" { return val_num(acc); }
+        if name == "AVERAGEIFS" { return if cnt == 0 { val_err("#DIV/0!") } else { val_num(acc / cnt) }; }
+        return val_num(if has_ext { ext } else { 0.0 });
+    }
+    if name == "COUNTIFS" && starts.len >= 2 && starts.len % 2 == 0 {
+        let npairs = starts.len / 2;
+        if npairs > 8 { return val_err("#VALUE!"); }
+        let s0, r0a, r1a, c0a, c1a, ok0 = parse_range_bounds(wb, raw_args[starts[0]..ends[0]], sheet);
+        if !ok0 { return val_err("#VALUE!"); }
+        let rows = r1a - r0a + 1;
+        let cols = c1a - c0a + 1;
+        var cr_s: i64[..8] = []; var cr_r0: i64[..8] = []; var cr_c0: i64[..8] = [];
+        var cr_vals: Value[..8] = [];
+        for pi in npairs {
+            let cs, r0, _, c0, _, okc = parse_range_bounds(wb, raw_args[starts[pi * 2]..ends[pi * 2]], sheet);
+            if !okc { return val_err("#VALUE!"); }
+            var cc = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+            cr_s.push(cs); cr_r0.push(r0); cr_c0.push(c0);
+            cr_vals.push(parse_cmp(wb, raw_args[starts[pi * 2 + 1]..ends[pi * 2 + 1]], cc));
+        }
+        var cnt: i64 = 0;
+        for dr in rows {
+            for dc in cols {
+                var all_ok = true;
+                for pi in npairs {
+                    let cv = eval_coord(wb, cr_s[pi], cr_r0[pi] + dr, cr_c0[pi] + dc, depth);
+                    if !criteria_matches(cv, cr_vals[pi]) { all_ok = false; break; }
+                }
+                if all_ok { cnt++; }
+            }
+        }
+        return val_num(cnt);
+    }
+    if name == "SUMPRODUCT" && starts.len >= 1 && starts.len <= 8 {
+        let s0, r0a, r1a, c0a, c1a, ok0 = parse_range_bounds(wb, raw_args[starts[0]..ends[0]], sheet);
+        if !ok0 { return val_err("#VALUE!"); }
+        let rows = r1a - r0a + 1;
+        let cols = c1a - c0a + 1;
+        var rs: i64[..8] = []; var rr0: i64[..8] = []; var rc0: i64[..8] = [];
+        for ai in starts.len {
+            let s, r0, r1, c0, c1, ok = parse_range_bounds(wb, raw_args[starts[ai]..ends[ai]], sheet);
+            if !ok || (r1 - r0 + 1) != rows || (c1 - c0 + 1) != cols { return val_err("#VALUE!"); }
+            rs.push(s); rr0.push(r0); rc0.push(c0);
+        }
+        var total: f64 = 0.0;
+        for dr in rows {
+            for dc in cols {
+                var prod: f64 = 1.0;
+                for ai in starts.len {
+                    let v = eval_coord(wb, rs[ai], rr0[ai] + dr, rc0[ai] + dc, depth);
+                    if v.kind == VAL_ERROR { return v; }
+                    let nv = if v.kind == VAL_NUMBER { v.num } else { 0.0 };
+                    prod *= nv;
+                }
+                total += prod;
+            }
+        }
+        return val_num(total);
     }
     if name == "PI" {
         if starts.len != 0 { return val_err("#VALUE!"); }
@@ -792,7 +1132,9 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
     for a in starts.len {
         collect_arg_values(wb, raw_args[starts[a]..ends[a]], sheet, depth, vals);
     }
-    for v in vals { if v.kind == VAL_ERROR { return v; } }
+    if name != "ISERROR" && name != "ISNA" && name != "ISBLANK" && name != "ISNUMBER" && name != "ISTEXT" && name != "ISNONTEXT" && name != "ISLOGICAL" && name != "TYPE" {
+        for v in vals { if v.kind == VAL_ERROR { return v; } }
+    }
 
     if name == "SUM" {
         var total = 0.0;
@@ -940,7 +1282,7 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
         for v in vals { format_val(v, buf); }
         return val_text(buf[..]);
     }
-    return val_err("#NAME?");
+    return eval_enterprise_func(name, vals[..]);
 }
 
 recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Value {
@@ -985,7 +1327,7 @@ recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Va
     if (ch >= '0' && ch <= '9') || ch == '.' {
         let start = ctx.pos;
         while ctx.pos < src.len && ((src[ctx.pos] >= '0' && src[ctx.pos] <= '9') || src[ctx.pos] == '.') { ctx.pos++; }
-        let n, ok = fmt::parse_f64(src[start..ctx.pos]);
+        let n, ok = parse_f64_strict(src[start..ctx.pos]);
         return if ok { val_num(n) } else { val_err("#VALUE!") };
     }
 
@@ -1121,7 +1463,7 @@ fn materialize_spills(wb: Workbook&) {
             while p <= args.len && nums.len < 4 {
                 var e = p;
                 while e < args.len && args[e] != ',' { e++; }
-                let nv, ok = fmt::parse_f64(trim(args[p..e]));
+                let nv, ok = parse_f64_strict(trim(args[p..e]));
                 if ok { nums.push(nv); }
                 if e >= args.len { break; }
                 p = e + 1;

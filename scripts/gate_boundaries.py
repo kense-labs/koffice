@@ -15,6 +15,7 @@ LAYERS = {
     "koffice_formula": 1,
     "koffice_layout": 1,
     "koffice_geometry": 1,
+    "koffice_crypto": 1,
     "koffice_docx": 2,
     "koffice_xlsx": 2,
     "koffice_pptx": 2,
@@ -28,7 +29,7 @@ LAYERS = {
 }
 
 # Packages forbidden from host IO/UI imports
-PURE_PACKAGES = {"koffice_policy", "koffice_grapheme", "koffice_raster", "koffice_formula", "koffice_layout", "koffice_geometry"}
+PURE_PACKAGES = {"koffice_policy", "koffice_grapheme", "koffice_raster", "koffice_formula", "koffice_layout", "koffice_geometry", "koffice_crypto"}
 FORBIDDEN_IN_PURE = {"fs", "net", "http", "os", "gfx", "ui", "kgpui"}
 
 # Only explicitly listed packages may declare extern FFI symbols

@@ -14,6 +14,7 @@ dependencies {
     koffice_formula = { path = "packages/koffice_formula" }
     koffice_layout = { path = "packages/koffice_layout" }
     koffice_geometry = { path = "packages/koffice_geometry" }
+    koffice_crypto = { path = "packages/koffice_crypto" }
     koffice_docx = { path = "packages/koffice_docx" }
     koffice_xlsx = { path = "packages/koffice_xlsx" }
     koffice_pptx = { path = "packages/koffice_pptx" }

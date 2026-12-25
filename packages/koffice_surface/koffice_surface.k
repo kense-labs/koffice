@@ -4,4 +4,6 @@ import .spreadsheet_surface;
 import .presentation_surface;
 import .pdf_surface;
 import .overlay_render;
+import .virtual_viewport;
+import .recovery;
 import .workspace;

@@ -49,6 +49,26 @@ def count_non_color_pixels(buf: bytes, stride: int, x0: int, y0: int, x1: int, y
     return cnt
 
 
+def count_aa_intermediate_pixels(buf: bytes, stride: int, x0: int, y0: int, x1: int, y1: int, bg: tuple) -> int:
+    """Count genuine anti-aliased intermediate greyscale/blended pixels (strictly between bg and full ink)."""
+    br, bgc, bb = bg
+    bg_luma = (br + bgc + bb) // 3
+    cnt = 0
+    for y in range(y0, y1):
+        row = y * stride + 1
+        for x in range(x0, x1):
+            p = row + x * 4
+            r, g, b = buf[p], buf[p + 1], buf[p + 2]
+            if (r == br and g == bgc and b == bb):
+                continue
+            # Greyscale/near-neutral anti-aliased glyph edge pixel with intermediate luminance
+            if abs(r - g) <= 8 and abs(g - b) <= 8:
+                luma = (r + g + b) // 3
+                if abs(luma - bg_luma) >= 12 and 28 <= luma <= 240:
+                    cnt += 1
+    return cnt
+
+
 EXPECTED_TOKENS = {
     "light": {
         "panel": (0xFF, 0xFF, 0xFF),
@@ -127,8 +147,11 @@ def main() -> None:
                 ws_bg = exp["panel"] if surface in ("markdown", "spreadsheet") else exp["bg"]
                 ws_ink = count_non_color_pixels(buf, stride, 0, 104, w, h - 30, ws_bg, step=1)
                 st_ink = count_non_color_pixels(buf, stride, 0, h - 29, w, h, exp["panel"], step=1)
+                aa_px = count_aa_intermediate_pixels(buf, stride, 0, 0, w, 35, exp["panel"]) + count_aa_intermediate_pixels(buf, stride, 0, h - 29, w, h, exp["panel"])
                 if rib_ink < 200 or ws_ink < 400 or st_ink < 40:
                     raise RuntimeError(f"{png.name}: insufficient real glyph/UI ink density (ribbon={rib_ink}, workspace={ws_ink}, status={st_ink})")
+                if aa_px < 20:
+                    raise RuntimeError(f"{png.name}: insufficient TrueType 4x4 AA intermediate edge pixels (aa_px={aa_px})")
 
                 checks.append({
                     "surface": surface,
@@ -142,6 +165,7 @@ def main() -> None:
                     "ribbon_ink_px": rib_ink,
                     "workspace_ink_px": ws_ink,
                     "status_ink_px": st_ink,
+                    "aa_edge_px": aa_px,
                 })
 
     report = {
@@ -151,7 +175,7 @@ def main() -> None:
         "checks": checks,
     }
     dump_json(out / "report.json", report)
-    print(f"VISUAL-PARITY GATE PASSED ({len(checks)} offscreen captures verified: 5 surfaces x 2 themes x 3 responsive tiers, ΔE=0, geometry_err=0px, real glyph ink verified)")
+    print(f"VISUAL-PARITY GATE PASSED ({len(checks)} offscreen captures verified: 5 surfaces x 2 themes x 3 responsive tiers, ΔE=0, geometry_err=0px, TrueType 4x4 AA ink verified)")
 
 
 if __name__ == "__main__":

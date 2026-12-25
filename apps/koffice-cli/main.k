@@ -8,11 +8,14 @@ import koffice_policy;
 import koffice_grapheme;
 import koffice_opc;
 import koffice_xml;
+import koffice_formula;
+import koffice_layout;
 import koffice_docx;
 import koffice_xlsx;
 import koffice_pdf;
 import koffice_markdown;
 import koffice_collab;
+import koffice_crypto;
 
 const VERSION: const u8[:] = "0.1.0";
 
@@ -1035,6 +1038,39 @@ fn cmd_collab(pos: const u8[:][:], base: i64, argv: const u8[:][:], out_path: co
             str("{\"action\":\"", sub, "\",\"replayed\":", replay, ",\"live\":", rep.live, ",\"sequence\":", rep.sequence, ",\"stateVectorBase64\":", svj[..], "}"));
         return 0;
     }
+    if sub == "serve" {
+        let host_f = flag_val(argv, "--host");
+        let host = if host_f.len > 0 { host_f } else { "127.0.0.1" };
+        let port_f = flag_val(argv, "--port");
+        let p_raw, okp = parse_int(port_f);
+        let port: i32 = if okp && p_raw >= 0 && p_raw <= 65535 { p_raw as! i32 } else { 0 };
+        let auth_tok = flag_val(argv, "--auth-token");
+        let ms_f = flag_val(argv, "--max-sessions");
+        let ms_raw, okm = parse_int(ms_f);
+        let max_sessions: i64 = if okm && ms_raw >= 1 { ms_raw } else { 1 };
+        let port_file = flag_val(argv, "--port-file");
+        let oks, synced, bound_port = collab::ws_serve_replica(store_path, host, port, auth_tok, max_sessions, port_file);
+        if !oks {
+            return emit_err(as_json, "office.collaboration.ws_serve_failed", "WebSocket sync server failed or timed out");
+        }
+        emit_ok(as_json, str("Served ", synced, " WebSocket sync session(s) on port ", bound_port),
+            str("{\"action\":\"serve\",\"sessionsSynced\":", synced, ",\"port\":", bound_port, "}"));
+        return 0;
+    }
+    if sub == "sync-ws" {
+        let url = flag_val(argv, "--url");
+        if url.len == 0 {
+            return emit_err(as_json, "use.office.usage", "collab sync-ws requires --url ws://host:port/path");
+        }
+        let auth_tok = flag_val(argv, "--auth-token");
+        let oks, merged_bytes, errc = collab::ws_sync_replica(store_path, url, auth_tok);
+        if !oks {
+            return emit_err(as_json, errc, "WebSocket collaboration sync failed");
+        }
+        emit_ok(as_json, str("Synced via WebSocket (", merged_bytes, " bytes merged)."),
+            str("{\"action\":\"sync-ws\",\"mergedBytes\":", merged_bytes, "}"));
+        return 0;
+    }
     return emit_err(as_json, "use.office.usage", str("Unknown collab subcommand: ", sub));
 }
 
@@ -1421,7 +1457,9 @@ fn dispatch() -> i64 {
            a == "--artifact-id" || a == "--kind" || a == "--actor-id" || a == "--actor-kind" || a == "--operation-id" ||
            a == "--mode" || a == "--namespace" || a == "--client-id" || a == "--state-vector" || a == "--state-vector-input" ||
            a == "--if-state-vector" || a == "--if-state-vector-input" || a == "--mutation" || a == "--mutation-input" ||
-           a == "--after-sequence" || a == "--poll-ms" || a == "--timeout-ms" || a == "--max-events" {
+           a == "--after-sequence" || a == "--poll-ms" || a == "--timeout-ms" || a == "--max-events" ||
+           a == "--host" || a == "--port" || a == "--auth-token" || a == "--max-sessions" || a == "--port-file" ||
+           a == "--password" || a == "--iterations" || a == "--key-hex" || a == "--pub-hex" || a == "--sig-hex" {
             i += 2;
             continue;
         }
@@ -1569,6 +1607,144 @@ fn dispatch() -> i64 {
     if cmd == "watch" {
         if pos.len != base + 2 { return emit_err(as_json, "use.office.usage", "watch requires <file>"); }
         return cmd_watch(pos[base + 1], as_json);
+    }
+    if cmd == "encrypt" {
+        if pos.len != base + 2 { return emit_err(as_json, "use.office.usage", "encrypt requires <file> --output <out.kvlt> --password <pw>"); }
+        let pw = flag_val(argv, "--password");
+        if pw.len == 0 || out_path.len == 0 {
+            return emit_err(as_json, "use.office.usage", "encrypt requires --password and --output");
+        }
+        var iters = kcrypto::VAULT_DEFAULT_ITERS;
+        let is_f = flag_val(argv, "--iterations");
+        if is_f.len > 0 { let iv, oki = parse_int(is_f); if oki { iters = iv; } }
+        var raw: u8[>..] = [];
+        if !os::read_file(pos[base + 1], raw) {
+            return emit_err(as_json, "office.io.read_failed", str("Cannot read file: ", pos[base + 1]));
+        }
+        var salt: u8[16] = [0; 16];
+        var nonce: u8[12] = [0; 12];
+        let _ = kcrypto::derive_salt_nonce(str(pos[base + 1], "|", out_path)[..], raw[..], salt[..], nonce[..]);
+        var sealed: u8[>..] = [];
+        if !kcrypto::vault_seal(raw[..], pw, salt[..], nonce[..], iters, sealed) {
+            return emit_err(as_json, "office.crypto.encrypt_failed", "AES-256-GCM vault encryption failed");
+        }
+        if !os::write_file(out_path, sealed[..]) {
+            return emit_err(as_json, "office.io.write_failed", str("Cannot write vault: ", out_path));
+        }
+        emit_ok(as_json, str("Encrypted ", raw.len, " bytes -> ", sealed.len, " bytes (", out_path, ")"),
+            str("{\"action\":\"encrypt\",\"algorithm\":\"aes-256-gcm\",\"iterations\":", iters, ",\"plaintextBytes\":", raw.len, ",\"vaultBytes\":", sealed.len, "}"));
+        return 0;
+    }
+    if cmd == "decrypt" {
+        if pos.len != base + 2 { return emit_err(as_json, "use.office.usage", "decrypt requires <file.kvlt> --output <out> --password <pw>"); }
+        let pw = flag_val(argv, "--password");
+        if pw.len == 0 || out_path.len == 0 {
+            return emit_err(as_json, "use.office.usage", "decrypt requires --password and --output");
+        }
+        var blob: u8[>..] = [];
+        if !os::read_file(pos[base + 1], blob) {
+            return emit_err(as_json, "office.io.read_failed", str("Cannot read vault: ", pos[base + 1]));
+        }
+        var plain: u8[>..] = [];
+        if !kcrypto::vault_open(blob[..], pw, plain) {
+            return emit_err(as_json, "office.crypto.auth_failed", "AES-256-GCM authentication failed (wrong password or tampered vault)");
+        }
+        if !os::write_file(out_path, plain[..]) {
+            return emit_err(as_json, "office.io.write_failed", str("Cannot write plaintext: ", out_path));
+        }
+        emit_ok(as_json, str("Decrypted ", plain.len, " bytes -> ", out_path),
+            str("{\"action\":\"decrypt\",\"algorithm\":\"aes-256-gcm\",\"plaintextBytes\":", plain.len, "}"));
+        return 0;
+    }
+    if cmd == "sign" {
+        if pos.len != base + 2 { return emit_err(as_json, "use.office.usage", "sign requires <file> --key-hex <64-hex-seed>"); }
+        let key_hex = flag_val(argv, "--key-hex");
+        if key_hex.len == 0 { return emit_err(as_json, "use.office.usage", "sign requires --key-hex"); }
+        var raw: u8[>..] = [];
+        if !os::read_file(pos[base + 1], raw) {
+            return emit_err(as_json, "office.io.read_failed", str("Cannot read file: ", pos[base + 1]));
+        }
+        var receipt: u8[>..] = [];
+        if !kcrypto::sign_audit_receipt_json(key_hex, pos[base + 1], raw[..], receipt) {
+            return emit_err(as_json, "office.crypto.sign_failed", "Ed25519 signing failed (expect 64-hex-char 32-byte seed)");
+        }
+        if out_path.len > 0 { let _ = os::write_file(out_path, receipt[..]); }
+        emit_ok(as_json, receipt[..], receipt[..]);
+        return 0;
+    }
+    if cmd == "verify-sig" {
+        if pos.len != base + 2 { return emit_err(as_json, "use.office.usage", "verify-sig requires <file> --pub-hex <hex> --sig-hex <hex>"); }
+        let pub_hex = flag_val(argv, "--pub-hex");
+        let sig_hex = flag_val(argv, "--sig-hex");
+        if pub_hex.len == 0 || sig_hex.len == 0 {
+            return emit_err(as_json, "use.office.usage", "verify-sig requires --pub-hex and --sig-hex");
+        }
+        var raw: u8[>..] = [];
+        if !os::read_file(pos[base + 1], raw) {
+            return emit_err(as_json, "office.io.read_failed", str("Cannot read file: ", pos[base + 1]));
+        }
+        let okv = kcrypto::ed25519_verify_hex(pub_hex, raw[..], sig_hex);
+        if !okv {
+            return emit_err(as_json, "office.crypto.sig_invalid", "Ed25519 signature verification failed");
+        }
+        emit_ok(as_json, "Ed25519 signature verified.", "{\"action\":\"verify-sig\",\"algorithm\":\"ed25519\",\"valid\":true}");
+        return 0;
+    }
+    if cmd == "bench" {
+        // 1. 100,000-cell sparse spreadsheet + 10,000 formula recalculations
+        let t0 = clock_ns();
+        var wb = formula::Workbook { .. };
+        let s = formula::add_sheet(wb, "Scale100K");
+        for r in 90000 {
+            let _ = formula::set_cell_value(wb, s, r, 0, formula::val_num(r + 1));
+        }
+        for r in 10000 {
+            let f = str("=A", r + 1, "*2+1");
+            let _ = formula::set_cell_formula(wb, s, r, 1, f[..]);
+        }
+        let recalced = formula::recalculate_all(wb);
+        let sheet_ms = (clock_ns() - t0) / 1000000;
+
+        // 2. 500-page Writer layout pagination (20,000 blocks)
+        let t1 = clock_ns();
+        var blocks: layout::Block[>..] = [];
+        for _ in 20000 { blocks.push(layout::Block { height: 24.0, .. }); }
+        var lres = layout::LayoutResult { .. };
+        let pm = layout::PageMetrics { width: 794.0, height: 1123.0, margin_top: 96.0, margin_bottom: 96.0, .. };
+        let _ = layout::paginate(pm, blocks[..], 0, 1, lres);
+        let pages = lres.pages.len;
+        let page_ms = (clock_ns() - t1) / 1000000;
+
+        // 3. 10,000-line Markdown parse
+        let t2 = clock_ns();
+        var md_src: u8[>..] = [];
+        for i in 10000 {
+            if i % 50 == 0 { md_src.append("## Section Heading\n"); }
+            else { md_src.append("- Enterprise markdown benchmark bullet line.\n"); }
+        }
+        var mdoc = markdown::MdDocument { .. };
+        let _ = markdown::parse(md_src[..], mdoc);
+        let md_ms = (clock_ns() - t2) / 1000000;
+
+        // 4. 10,000 O(1) virtual viewport culling queries on 100k-row grid
+        let t3 = clock_ns();
+        var vis_acc: i64 = 0;
+        for q in 10000 {
+            let sy = (q * 239) % (100000 * 24);
+            let r0 = max(0, (sy / 24) - 2);
+            let r1 = min(100000, ((sy + 720 + 23) / 24) + 2);
+            if policy::virtual_row_bounds_ok(r0, r1 - r0, 100000) { vis_acc += r1 - r0; }
+        }
+        let vp_ms = (clock_ns() - t3) / 1000000;
+
+        emit_ok(as_json,
+            str("Benchmarks: sheet100k=", sheet_ms, "ms, pages500=", page_ms, "ms, md10k=", md_ms, "ms, vp10k=", vp_ms, "ms"),
+            str("{\"spreadsheetMs\":", sheet_ms, ",\"spreadsheetCells\":", wb.cells.len,
+                ",\"spreadsheetFormulas\":", recalced, ",\"paginationMs\":", page_ms,
+                ",\"writerPages\":", pages, ",\"markdownMs\":", md_ms,
+                ",\"markdownBlocks\":", mdoc.blocks.len, ",\"viewportMs\":", vp_ms,
+                ",\"viewportSamples\":", vis_acc, "}"));
+        return 0;
     }
     return emit_err(as_json, "use.office.usage", str("Unknown command: ", cmd));
 }

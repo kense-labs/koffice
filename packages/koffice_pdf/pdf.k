@@ -4,6 +4,8 @@
 namespace pdf;
 import std;
 import koffice_policy;
+import .flate;
+import .vector_render;
 
 const TOOL_SELECT: i64 = 0;
 const TOOL_HIGHLIGHT: i64 = 1;
@@ -82,6 +84,9 @@ root struct PdfDocument {
     form_fields: FormField[>..] = [],
     annotations: PdfAnnotation[>..] = [],
     evidence: EvidenceRegion[>..] = [],
+    draw_cmds: PdfDrawCmd[>..] = [],
+    cmd_text_pool: u8[>..] = [],
+    flate_streams_decoded: i64 = 0,
     undo_ops: AnnoOp[..64] = [],
     redo_ops: AnnoOp[..64] = [],
 }
@@ -95,6 +100,9 @@ fn open_bytes(raw: const u8[:], doc: PdfDocument&) -> bool {
     doc.form_fields.clear();
     doc.annotations.clear();
     doc.evidence.clear();
+    doc.draw_cmds.clear();
+    doc.cmd_text_pool.clear();
+    doc.flate_streams_decoded = 0;
     doc.undo_ops.clear();
     doc.redo_ops.clear();
     doc.active_page = 0;
@@ -111,37 +119,42 @@ fn open_bytes(raw: const u8[:], doc: PdfDocument&) -> bool {
         doc.version_minor = raw[7] - '0';
     }
 
-    // Collect all extracted text literals (...) Tj from streams in order
+    // Decode all streams (plain or RFC 1950/1951 /FlateDecode) and extract text + vector draw commands
     var all_text_offs: i64[>..] = [];
     var all_text_lens: i64[>..] = [];
     var sp = 0;
+    var stream_idx = 0;
+    var inflated: u8[>..] = [];
     while sp < raw.len {
         let st = find(raw[sp..], "stream");
         if st < 0 { break; }
-        let s0 = sp + st + 6;
+        let hdr_start = max(sp, sp + st - 256);
+        let dict_hdr = raw[hdr_start..sp + st];
+        let is_flate = find(dict_hdr, "/FlateDecode") >= 0;
+        var s0 = sp + st + 6;
+        // Skip single EOL after 'stream' keyword per PDF spec (CRLF or LF)
+        if s0 < raw.len && raw[s0] == '\r' { s0++; }
+        if s0 < raw.len && raw[s0] == '\n' { s0++; }
         let en = find(raw[s0..], "endstream");
         if en < 0 { break; }
-        let chunk = raw[s0..s0 + en];
-        let toff = doc.text_pool.len;
-        var ci = 0;
-        while ci < chunk.len {
-            if chunk[ci] == '(' {
-                ci++;
-                if doc.text_pool.len > toff { doc.text_pool.push(' '); }
-                while ci < chunk.len && chunk[ci] != ')' {
-                    if chunk[ci] == '\\' && ci + 1 < chunk.len {
-                        ci++;
-                        doc.text_pool.push(chunk[ci]);
-                    } else {
-                        doc.text_pool.push(chunk[ci]);
-                    }
-                    ci++;
-                }
-            }
-            ci++;
+        var s_end = s0 + en;
+        if s_end > s0 && raw[s_end - 1] == '\n' { s_end--; }
+        if s_end > s0 && raw[s_end - 1] == '\r' { s_end--; }
+        let chunk = raw[s0..s_end];
+
+        var toff = doc.text_pool.len;
+        var tlen = 0;
+        if is_flate && inflate_zlib(chunk, FLATE_DEFAULT_MAX_OUT, inflated) {
+            doc.flate_streams_decoded++;
+            let a, b = parse_content_stream(inflated[..], stream_idx, doc.text_pool, doc.draw_cmds, doc.cmd_text_pool);
+            toff = a; tlen = b;
+        } else {
+            let a, b = parse_content_stream(chunk, stream_idx, doc.text_pool, doc.draw_cmds, doc.cmd_text_pool);
+            toff = a; tlen = b;
         }
         all_text_offs.push(toff);
-        all_text_lens.push(doc.text_pool.len - toff);
+        all_text_lens.push(tlen);
+        stream_idx++;
         sp = s0 + en + 9;
     }
 

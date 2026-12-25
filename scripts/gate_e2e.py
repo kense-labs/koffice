@@ -212,9 +212,97 @@ def main() -> None:
             raise RuntimeError(f"Multi-tab UI journey mismatch: state={st_mt}")
         journeys["multitab"] = {"tabs": st_mt["tabCount"], "theme": st_mt["theme"], "locale": st_mt["locale"]}
 
-    report = {"gate": "e2e", "ok": True, "fixtures": counts, "ui_journeys": journeys}
+        # 7. Enterprise Corpus (42 fixtures: sharedStrings+styles XLSX, lossless DOCX, PPTX, FlateDecode PDF, GFM MD)
+        ent_root = ROOT / "tests/fixtures"
+        ent_counts = {"xlsx": 0, "docx": 0, "pptx": 0, "pdf": 0, "md": 0}
+        for fmt_k in ("xlsx", "docx", "pptx", "pdf", "md"):
+            fdir = ent_root / fmt_k
+            if fdir.is_dir():
+                for fp in sorted(fdir.iterdir()):
+                    if not fp.is_file():
+                        continue
+                    v = subprocess.run([str(cli), "validate", str(fp), "--json"], text=True, capture_output=True, check=True)
+                    if json.loads(v.stdout).get("ok") is not True:
+                        raise RuntimeError(f"Enterprise fixture failed validation: {fp}")
+                    ent_counts[fmt_k] += 1
+        ent_total = sum(ent_counts.values())
+        if ent_total < 40:
+            raise RuntimeError(f"Expected >= 40 enterprise fixtures in tests/fixtures/, found {ent_total}")
+
+        # 8. Live 2-Process RFC 6455 WebSocket Sync + Bearer 401 E2E
+        import time as _time
+        store_a = td / "e2e_ws_a.json"
+        store_b = td / "e2e_ws_b.json"
+        port_file = td / "e2e_ws.port"
+        subprocess.run([str(cli), "collab", "create", str(store_a), "--artifact-id", "e2e-ws", "--kind", "markdown",
+                        "--actor-id", "alice", "--operation-id", "a1", "--client-id", "101", "--json"], check=True, capture_output=True)
+        subprocess.run([str(cli), "collab", "mutate", str(store_a), "--actor-id", "alice", "--operation-id", "a2",
+                        "--mutation", "{\"type\":\"markdown.replace_all\",\"text\":\"GA-WS-PeerA\"}", "--json"], check=True, capture_output=True)
+        subprocess.run([str(cli), "collab", "create", str(store_b), "--artifact-id", "e2e-ws", "--kind", "markdown",
+                        "--actor-id", "bob", "--operation-id", "b1", "--client-id", "202", "--json"], check=True, capture_output=True)
+        subprocess.run([str(cli), "collab", "mutate", str(store_b), "--actor-id", "bob", "--operation-id", "b2",
+                        "--mutation", "{\"type\":\"markdown.replace_all\",\"text\":\"+GA-WS-PeerB\"}", "--json"], check=True, capture_output=True)
+        srv = subprocess.Popen(
+            [str(cli), "collab", "serve", str(store_a), "--host", "127.0.0.1", "--port", "0",
+             "--auth-token", "e2e-tok-2026", "--max-sessions", "1", "--port-file", str(port_file), "--json"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        for _ in range(60):
+            if port_file.is_file() and port_file.read_text().strip():
+                break
+            _time.sleep(0.05)
+        ws_url = f"ws://127.0.0.1:{int(port_file.read_text().strip())}/collab"
+        bad_ws = subprocess.run([str(cli), "collab", "sync-ws", str(store_b), "--url", ws_url, "--auth-token", "wrong", "--json"],
+                                capture_output=True, text=True)
+        if bad_ws.returncode == 0 or "unauthorized" not in bad_ws.stdout:
+            srv.kill()
+            raise RuntimeError(f"Expected 401 unauthorized on wrong WS token: {bad_ws.stdout}")
+        subprocess.run([str(cli), "collab", "sync-ws", str(store_b), "--url", ws_url, "--auth-token", "e2e-tok-2026", "--json"],
+                       capture_output=True, text=True, check=True)
+        srv.communicate(timeout=10)
+        if srv.returncode != 0:
+            raise RuntimeError("WebSocket server exited non-zero")
+        ra = json.loads(subprocess.run([str(cli), "collab", "read", str(store_a), "--json"], capture_output=True, text=True, check=True).stdout)["data"]["content"]
+        rb = json.loads(subprocess.run([str(cli), "collab", "read", str(store_b), "--json"], capture_output=True, text=True, check=True).stdout)["data"]["content"]
+        if ra != rb or "GA-WS-PeerA" not in ra or "GA-WS-PeerB" not in ra:
+            raise RuntimeError(f"Live WS sync diverged: {ra!r} vs {rb!r}")
+        journeys["live_ws_sync"] = {"converged": True, "auth_401_rejected": True, "content": ra}
+
+        # 9. AES-256-GCM Vault Encrypt/Decrypt/Tamper & Ed25519 Sign/Verify E2E
+        vlt = td / "e2e.kvlt"
+        dec = td / "e2e.dec.docx"
+        src_ent = ROOT / "tests/fixtures/docx/ent_lossless_01.docx"
+        subprocess.run([str(cli), "encrypt", str(src_ent), "--output", str(vlt), "--password", "E2E-Secret-2026!", "--iterations", "2048", "--json"],
+                       check=True, capture_output=True)
+        subprocess.run([str(cli), "decrypt", str(vlt), "--output", str(dec), "--password", "E2E-Secret-2026!", "--json"],
+                       check=True, capture_output=True)
+        if dec.read_bytes() != src_ent.read_bytes():
+            raise RuntimeError("AES-256-GCM decrypted DOCX bytes differ from original")
+        tampered = bytearray(vlt.read_bytes())
+        tampered[-1] ^= 0x01
+        bad_vlt = td / "e2e_bad.kvlt"
+        bad_vlt.write_bytes(bytes(tampered))
+        t_res = subprocess.run([str(cli), "decrypt", str(bad_vlt), "--output", str(td / "no.docx"), "--password", "E2E-Secret-2026!", "--json"],
+                               capture_output=True, text=True)
+        if t_res.returncode == 0 or "auth_failed" not in t_res.stdout:
+            raise RuntimeError("Tampered AES-256-GCM vault was not rejected!")
+        seed_hex = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+        sig_out = json.loads(subprocess.run([str(cli), "sign", str(src_ent), "--key-hex", seed_hex, "--json"],
+                                            capture_output=True, text=True, check=True).stdout)["data"]
+        subprocess.run([str(cli), "verify-sig", str(src_ent), "--pub-hex", sig_out["publicKeyHex"], "--sig-hex", sig_out["signatureHex"], "--json"],
+                       capture_output=True, text=True, check=True)
+        journeys["enterprise_crypto"] = {"aes256_gcm_ok": True, "tamper_rejected": True, "ed25519_verified": True}
+
+        # 10. Native GPU Hardware Probe E2E
+        gpu_res = json.loads(subprocess.run([str(gui), "--probe-gpu"], capture_output=True, text=True, check=True).stdout)
+        if gpu_res.get("ok") is not True or not gpu_res["data"].get("driver"):
+            raise RuntimeError(f"Native GPU probe failed: {gpu_res}")
+        journeys["native_gpu"] = gpu_res["data"]
+
+    total_fixtures = 60 + ent_total
+    report = {"gate": "e2e", "ok": True, "fixtures": counts, "enterprise_fixtures": ent_counts, "total_fixtures": total_fixtures, "ui_journeys": journeys}
     dump_json(out / "report.json", report)
-    print(f"E2E GATE PASSED (60 fixtures + 6 scripted interactive desktop UI journeys across all 5 formats: {counts})")
+    print(f"E2E GATE PASSED ({total_fixtures} fixtures + 6 desktop UI journeys + live WS sync + AES-256-GCM/Ed25519 + native GPU '{journeys['native_gpu']['driver']}')")
 
 
 if __name__ == "__main__":

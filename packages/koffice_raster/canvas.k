@@ -41,12 +41,36 @@ fn clamp_u8(v: i64) -> u8 {
     return v as! u8;
 }
 
+// Parsed TrueType/OpenType SFNT font metadata & table offsets (stored on Canvas for AA vector text).
+struct TtfFace {
+    valid: bool = false,
+    is_otf: bool = false,
+    units_per_em: i64 = 1000,
+    ascent: i64 = 800,
+    descent: i64 = -200,
+    num_glyphs: i64 = 0,
+    num_hmetrics: i64 = 0,
+    index_to_loc_fmt: i64 = 0,
+    cmap_off: i64 = -1,
+    hmtx_off: i64 = -1,
+    head_off: i64 = -1,
+    hhea_off: i64 = -1,
+    maxp_off: i64 = -1,
+    loca_off: i64 = -1,
+    glyf_off: i64 = -1,
+    cmap4_off: i64 = -1,
+    cmap12_off: i64 = -1,
+}
+
 // PNG scanline buffer: each row is (1 filter byte + width * 4 RGBA bytes).
+// Optionally holds an attached TrueType font for 4x4 supersampled AA vector outline rendering.
 root struct Canvas {
     width: i64 = 0,
     height: i64 = 0,
     stride: i64 = 0,
     pixels: u8[>..] = [],
+    font_face: TtfFace = TtfFace { .. },
+    font_bytes: u8[>..] = [],
 }
 
 fn init(c: Canvas&, width: i64, height: i64, bg: Rgba) -> bool {

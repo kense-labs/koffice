@@ -142,6 +142,8 @@ fn load_xlsx_into_model(raw: const u8[:], sheet: xlsx::SpreadsheetModel&, calc: 
     let sxml = opc::read(book, "xl/worksheets/sheet1.xml");
     if sxml.len == 0 { return false; }
     xlsx::model_init(sheet, calc);
+    var sst = xlsx_ops::SharedStringTable { .. };
+    let _ = xlsx_ops::sst_parse(book, sst);
     var pos = 0;
     while pos < sxml.len {
         let c0 = find(sxml[pos..], "<c ");
@@ -165,10 +167,17 @@ fn load_xlsx_into_model(raw: const u8[:], sheet: xlsx::SpreadsheetModel&, calc: 
                     let t1 = find(chunk, "</t>");
                     let v0 = find(chunk, "<v>");
                     let v1 = find(chunk, "</v>");
+                    let is_shared = find(chunk, "t=\"s\"") >= 0;
                     if f0 >= 0 && f1 > f0 + 3 {
                         var expr: u8[>..] = [];
                         xlsx_ops::unescape_xml_into(chunk[f0 + 3..f1], expr);
                         xlsx::user_set_formula(sheet, calc, 0, row0, col0, expr[..]);
+                    } else if is_shared && v0 >= 0 && v1 > v0 + 3 {
+                        let sidx_val, ok_si = parse_int(trim(chunk[v0 + 3..v1]));
+                        if ok_si {
+                            let txt, ok_t = xlsx_ops::sst_get(sst, sidx_val);
+                            if ok_t { xlsx::user_set_text(sheet, calc, 0, row0, col0, txt); }
+                        }
                     } else if t0 >= 0 && t1 > t0 + 3 {
                         var txt: u8[>..] = [];
                         xlsx_ops::unescape_xml_into(chunk[t0 + 3..t1], txt);

@@ -1,0 +1,8 @@
+// Native OS GPU & Windowing Bridge for KGPUI (Layer 3 FFI-allowlisted).
+// Uses Apple Clang -fmodules autolinking for Metal + Cocoa + CoreGraphics on macOS,
+// and portable C fallback on Linux/Windows.
+c_sources_macos = ["c_src/kgpui_macos.m"];
+c_flags_cc_macos = ["-fobjc-arc", "-fmodules"];
+c_sources_linux = ["c_src/kgpui_stub.c"];
+c_sources_windows = ["c_src/kgpui_stub.c"];
+main_thread_only = true;

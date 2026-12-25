@@ -7,6 +7,7 @@ import fmt;
 import koffice_policy;
 import koffice_opc;
 import koffice_formula;
+import .shared_strings;
 import .workbook;
 
 fn tag_attr(tag: const u8[:], key: const u8[:]) -> const u8[:] {
@@ -129,6 +130,9 @@ fn recalculate_book(book: opc::Book&) -> i64, bool {
         pos = s0 + re + 1;
     }
 
+    var sst = SharedStringTable { .. };
+    let _ = sst_parse(book, sst);
+
     for si in sp_offs.len {
         let ppath = sheet_parts[sp_offs[si]..sp_offs[si] + sp_lens[si]];
         let sxml = opc::read(book, ppath);
@@ -160,6 +164,22 @@ fn recalculate_book(book: opc::Book&) -> i64, bool {
                             unescape_xml_into(inner[f0 + fgt + 1..f0 + fend], fdec);
                             formula::set_cell_formula(calc, si, row, col, fdec[..]);
                         }
+                    } else if ctype == "s" {
+                        let v0 = find(inner, "<v>");
+                        let vend = find(inner, "</v>");
+                        if v0 >= 0 && vend > v0 + 3 {
+                            let sidx_val, ok_s = parse_int(trim(inner[v0 + 3..vend]));
+                            if ok_s {
+                                let txt, ok_t = sst_get(sst, sidx_val);
+                                if ok_t { formula::set_cell_value(calc, si, row, col, formula::val_text(txt)); }
+                            }
+                        }
+                    } else if ctype == "b" {
+                        let v0 = find(inner, "<v>");
+                        let vend = find(inner, "</v>");
+                        if v0 >= 0 && vend > v0 + 3 {
+                            formula::set_cell_value(calc, si, row, col, formula::val_bool(trim(inner[v0 + 3..vend]) == "1"));
+                        }
                     } else if ctype == "inlineStr" {
                         let t0 = find(inner, "<t");
                         if t0 >= 0 {
@@ -176,7 +196,7 @@ fn recalculate_book(book: opc::Book&) -> i64, bool {
                         let vend = find(inner, "</v>");
                         if v0 >= 0 && vend > v0 + 3 {
                             let vs = inner[v0 + 3..vend];
-                            let n, nok = fmt::parse_f64(vs);
+                            let n, nok = formula::parse_f64_strict(vs);
                             if nok { formula::set_cell_value(calc, si, row, col, formula::val_num(n)); }
                             else { formula::set_cell_value(calc, si, row, col, formula::val_text(vs)); }
                         }
@@ -190,6 +210,9 @@ fn recalculate_book(book: opc::Book&) -> i64, bool {
     }
 
     let evaluated = formula::recalculate_all(calc);
+
+    var sst = SharedStringTable { .. };
+    let _ = sst_parse(book, sst);
 
     for si in sp_offs.len {
         let ppath = sheet_parts[sp_offs[si]..sp_offs[si] + sp_lens[si]];
@@ -447,7 +470,7 @@ fn import_delimited(book: opc::Book&, sheet_sel: const u8[:], raw: const u8[:], 
                 let fv = pool[fields[fi].off..fields[fi].off + fields[fi].len];
                 var a1: u8[>..] = [];
                 make_a1(row_idx, start_col0 + fi, a1);
-                let n, nok = fmt::parse_f64(trim(fv));
+                let n, nok = formula::parse_f64_strict(trim(fv));
                 if nok && trim(fv).len > 0 {
                     rows_xml.append("<c r=\""); rows_xml.append(a1[..]); rows_xml.append("\"><v>");
                     var nb: u8[>..] = [];
@@ -764,7 +787,7 @@ fn sort_sheet_rows(book: opc::Book&, sheet_sel: const u8[:], key_col0: i64, asce
                 let te = find(cblk, "</t>");
                 if v0 >= 0 && ve > v0 + 3 {
                     let vs = cblk[v0 + 3..ve];
-                    let nv, nok = fmt::parse_f64(vs);
+                    let nv, nok = formula::parse_f64_strict(vs);
                     if nok { kn = nv; isn = true; }
                     ktext_pool.append(vs);
                 } else if t0 >= 0 && te > t0 + 3 {

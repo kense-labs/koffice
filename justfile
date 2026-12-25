@@ -1,4 +1,4 @@
-# KOffice build & six-gate verification recipes
+# KOffice build & seven-gate verification recipes
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -16,6 +16,10 @@ build:
 # Regenerate bounded synthetic fixtures (5 formats x 12+ samples)
 fixtures:
     python3 scripts/generate_fixtures.py
+
+# Regenerate enterprise GA corpus fixtures
+enterprise-fixtures:
+    python3 scripts/generate_enterprise_corpus.py
 
 # Gate 1: Architecture boundaries, dependency DAG, FFI allowlist, zero forbidden runtimes
 gate-boundaries:
@@ -41,9 +45,17 @@ gate-ab-cli-mcp:
 gate-e2e:
     python3 scripts/gate_e2e.py
 
-# Gate 6: KGPUI offscreen visual-parity verification (1280x800 & 768x1024, Light & Dark)
+# Gate 6: KGPUI offscreen visual-parity verification (1280x800, 900x700 & 640x900, Light & Dark)
 gate-visual-parity:
     python3 scripts/gate_visual_parity.py
 
-# Run all 6 milestone gates in order
-gates: gate-boundaries gate-formal gate-unit gate-ab-cli-mcp gate-e2e gate-visual-parity
+# Gate 7: Enterprise GA performance & scalability SLA benchmark gate
+gate-perf:
+    python3 scripts/gate_perf.py
+
+# Package reproducible Ed25519-signed Enterprise GA release bundle
+package-release:
+    python3 scripts/package_release.py
+
+# Run all 7 milestone gates in order
+gates: gate-boundaries gate-formal gate-unit gate-ab-cli-mcp gate-e2e gate-visual-parity gate-perf

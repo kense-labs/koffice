@@ -4,24 +4,7 @@ namespace raster;
 import std;
 import koffice_policy;
 import .canvas;
-
-// Parsed TrueType/OpenType SFNT font metadata & table offsets.
-struct TtfFace {
-    valid: bool = false,
-    is_otf: bool = false,
-    units_per_em: i64 = 1000,
-    ascent: i64 = 800,
-    descent: i64 = -200,
-    num_glyphs: i64 = 0,
-    num_hmetrics: i64 = 0,
-    cmap_off: i64 = -1,
-    hmtx_off: i64 = -1,
-    head_off: i64 = -1,
-    hhea_off: i64 = -1,
-    maxp_off: i64 = -1,
-    cmap4_off: i64 = -1,
-    cmap12_off: i64 = -1,
-}
+import .outline_raster;
 
 fn be16(b: const u8[:], off: i64) -> i64 {
     if off < 0 || off + 2 > b.len { return 0; }
@@ -66,11 +49,14 @@ fn parse_ttf_face(data: const u8[:]) -> TtfFace {
         else if tag == "maxp" { f.maxp_off = toff; }
         else if tag == "hmtx" { f.hmtx_off = toff; }
         else if tag == "cmap" { f.cmap_off = toff; }
+        else if tag == "loca" { f.loca_off = toff; }
+        else if tag == "glyf" { f.glyf_off = toff; }
     }
 
-    if f.head_off >= 0 && f.head_off + 20 <= data.len {
+    if f.head_off >= 0 && f.head_off + 52 <= data.len {
         let upem = be16(data, f.head_off + 18);
         if upem > 0 { f.units_per_em = upem; }
+        f.index_to_loc_fmt = be16_signed(data, f.head_off + 50);
     }
     if f.hhea_off >= 0 && f.hhea_off + 36 <= data.len {
         f.ascent = be16_signed(data, f.hhea_off + 4);
@@ -326,7 +312,18 @@ fn draw_glyph_clipped(c: Canvas&, x: i64, y: i64, cp: i64, px_size: i64, color: 
     }
 }
 
+// Attach a TrueType font buffer to a Canvas so all draw_text calls render 4x4 AA vector outlines!
+fn attach_ttf_font(c: Canvas&, ttf_bytes: const u8[:]) -> bool {
+    let face = parse_ttf_face(ttf_bytes);
+    if !face.valid { return false; }
+    c.font_bytes.clear();
+    c.font_bytes.append(ttf_bytes);
+    c.font_face = face;
+    return true;
+}
+
 // Draw UTF-8 text clipped to [cx0, cx1) x [cy0, cy1), returning total width drawn.
+// Uses true 4x4 supersampled TrueType vector outlines whenever a TTF font is attached to `c`!
 fn draw_text_clipped(
     c: Canvas&,
     x: i64,
@@ -345,16 +342,37 @@ fn draw_text_clipped(
     let ax1 = min(c.width, cx1);
     let ay1 = min(c.height, cy1);
     if ax0 >= ax1 || ay0 >= ay1 { return 0; }
+    let has_ttf = c.font_face.valid && c.font_face.glyf_off >= 0 && c.font_bytes.len > 0;
     var cur_x = x;
     each_utf8(text) { cp =>
         if cur_x < ax1 {
-            let adv = if cp >= 0x2E80 { px_size }
-                else if cp == ' ' { max(4, (px_size * 4) / 10) }
-                else { max(6, (px_size * 6) / 10) };
-            if cur_x + adv > ax0 {
-                draw_glyph_clipped(c, cur_x, y, cp, px_size, color, ax0, ay0, ax1, ay1);
+            var rendered_ttf = false;
+            var adv: i64 = 0;
+            if has_ttf {
+                var gid: i64 = 0;
+                {
+                    gid = ttf_glyph_id(c.font_face, c.font_bytes[..], cp);
+                    if gid > 0 {
+                        adv = ttf_advance_px(c.font_face, c.font_bytes[..], gid, px_size);
+                    }
+                }
+                if gid > 0 {
+                    if cur_x + adv > ax0 {
+                        rendered_ttf = draw_ttf_glyph_aa_on_canvas(c, gid, cur_x, y, px_size, color, ax0, ay0, ax1, ay1);
+                    } else {
+                        rendered_ttf = true;
+                    }
+                }
             }
-            cur_x += adv;
+            if !rendered_ttf {
+                adv = if cp >= 0x2E80 { px_size }
+                    else if cp == ' ' { max(4, (px_size * 4) / 10) }
+                    else { max(6, (px_size * 6) / 10) };
+                if cur_x + adv > ax0 {
+                    draw_glyph_clipped(c, cur_x, y, cp, px_size, color, ax0, ay0, ax1, ay1);
+                }
+            }
+            cur_x += max(1, adv);
         }
     }
     return cur_x - x;

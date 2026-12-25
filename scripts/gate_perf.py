@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Gate 7: Enterprise GA Performance & Scalability SLA Benchmark Gate.
+Runs real compiled native K benchmarks (`koffice-cli bench` + `koffice --capture-surface`)
+and asserts strict Enterprise SLA latency ceilings:
+  1. 100,000-cell sparse spreadsheet + 10,000 formula recalculations < 2,000 ms
+  2. 500-page Writer layout pagination (20,000 blocks) < 500 ms
+  3. 10,000-line Markdown document parse < 500 ms
+  4. 10,000 Virtual Viewport Culling queries on 100k-row sheet < 50 ms
+  5. Full 1280x800 Anti-Aliased TrueType desktop surface frame capture < 500 ms
+"""
+import json
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from toolchain import ROOT, dump_json
+
+CLI = ROOT / "target/bin/koffice-cli"
+APP = ROOT / "target/bin/koffice"
+
+SLA_MS = {
+    "spreadsheet_100k_cells_10k_formulas_ms": 2000,
+    "writer_500_page_pagination_ms": 500,
+    "markdown_10k_lines_parse_ms": 500,
+    "virtual_viewport_10k_queries_ms": 50,
+    "desktop_1280x800_aa_frame_capture_ms": 500,
+}
+
+
+def main() -> None:
+    if not CLI.is_file() or not APP.is_file():
+        raise SystemExit("Missing compiled binaries; run `python3 scripts/toolchain.py build` first.")
+
+    out_dir = ROOT / "target/verification/perf"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Native K engine benchmark suite via `koffice-cli bench --json`
+    proc = subprocess.run([str(CLI), "bench", "--json"], cwd=ROOT, capture_output=True, text=True, check=True)
+    bench_data = json.loads(proc.stdout)["data"]
+
+    # 2. Measure wall-clock 1280x800 AA TrueType frame capture via `koffice`
+    with tempfile.TemporaryDirectory(dir=out_dir) as td:
+        png = Path(td) / "perf_frame.png"
+        t0 = time.perf_counter()
+        subprocess.run(
+            [str(APP), "--headless-capture", str(png), "--surface", "document",
+             "--width", "1280", "--height", "800", "--theme", "light"],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        )
+        frame_ms = int((time.perf_counter() - t0) * 1000)
+        raw_png = png.read_bytes()
+        assert raw_png.startswith(b"\x89PNG\r\n\x1a\n") and len(raw_png) > 4096
+
+    metrics = {
+        "spreadsheet_100k_cells_10k_formulas_ms": int(bench_data["spreadsheetMs"]),
+        "spreadsheet_cells": int(bench_data["spreadsheetCells"]),
+        "spreadsheet_formulas_recalced": int(bench_data["spreadsheetFormulas"]),
+        "writer_500_page_pagination_ms": int(bench_data["paginationMs"]),
+        "writer_pages": int(bench_data["writerPages"]),
+        "markdown_10k_lines_parse_ms": int(bench_data["markdownMs"]),
+        "markdown_blocks": int(bench_data["markdownBlocks"]),
+        "virtual_viewport_10k_queries_ms": int(bench_data["viewportMs"]),
+        "desktop_1280x800_aa_frame_capture_ms": frame_ms,
+    }
+
+    failures = []
+    for k, budget in SLA_MS.items():
+        if metrics[k] > budget:
+            failures.append(f"{k}={metrics[k]}ms exceeded SLA budget {budget}ms")
+
+    assert metrics["spreadsheet_cells"] == 100000, f"Expected 100k cells, got {metrics['spreadsheet_cells']}"
+    assert metrics["spreadsheet_formulas_recalced"] == 10000
+    assert metrics["writer_pages"] >= 500
+    assert metrics["markdown_blocks"] >= 5000
+
+    report = {
+        "gate": "perf",
+        "ok": len(failures) == 0,
+        "metrics": metrics,
+        "sla_ms": SLA_MS,
+        "failures": failures,
+    }
+    dump_json(out_dir / "report.json", report)
+    if failures:
+        raise RuntimeError("PERF GATE FAILED:\n" + "\n".join(failures))
+    print(
+        f"PERF GATE PASSED (100k-cell+10k-formula={metrics['spreadsheet_100k_cells_10k_formulas_ms']}ms, "
+        f"500p-pagination={metrics['writer_500_page_pagination_ms']}ms, "
+        f"10k-md={metrics['markdown_10k_lines_parse_ms']}ms, "
+        f"10k-viewport={metrics['virtual_viewport_10k_queries_ms']}ms, "
+        f"1280x800-AA-frame={metrics['desktop_1280x800_aa_frame_capture_ms']}ms)"
+    )
+
+
+if __name__ == "__main__":
+    main()

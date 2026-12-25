@@ -505,6 +505,204 @@ fn color_channel_byte_ok(v: i64) -> bool
     return v >= 0 && v <= 255;
 }
 
+// TrueType glyf contour and point count guard against malformed font DoS.
+fn glyf_contour_bounds_ok(num_contours: i64, num_points: i64) -> bool
+    ensures bounded: result == (num_contours >= 0 && num_contours <= 256 && num_points >= 0 && num_points <= 4096)
+{
+    return num_contours >= 0 && num_contours <= 256 && num_points >= 0 && num_points <= 4096;
+}
+
+// Anti-aliasing alpha coverage byte must lie in [0, 255].
+fn alpha_blend_byte_ok(alpha: i64) -> bool
+    ensures valid: result == (alpha >= 0 && alpha <= 255)
+{
+    return alpha >= 0 && alpha <= 255;
+}
+
+// Native display HiDPI scale percentage must stay within [50%, 400%].
+fn dpi_scale_bounded(scale_pct: i64) -> bool
+    ensures valid: result == (scale_pct >= 50 && scale_pct <= 400)
+{
+    return scale_pct >= 50 && scale_pct <= 400;
+}
+
+// System clipboard transfer payload size must be bounded within [0, 16 MiB].
+fn clipboard_size_bounded(bytes: i64) -> bool
+    ensures bounded: result == (bytes >= 0 && bytes <= 16777216)
+{
+    return bytes >= 0 && bytes <= 16777216;
+}
+
+// VLOOKUP/HLOOKUP/INDEX 1-based column index must lie in [1, table_cols].
+fn lookup_col_index_valid(col_idx: i64, table_cols: i64) -> bool
+    ensures valid: result == (table_cols >= 1 && col_idx >= 1 && col_idx <= table_cols)
+{
+    return table_cols >= 1 && col_idx >= 1 && col_idx <= table_cols;
+}
+
+// Financial PMT/PV/FV/NPER period count must be positive and bounded [1, 120000].
+fn financial_nper_valid(nper: i64) -> bool
+    ensures valid: result == (nper >= 1 && nper <= 120000)
+{
+    return nper >= 1 && nper <= 120000;
+}
+
+// Open-addressed sparse cell hash table slot index must lie in [0, cap - 1].
+fn hash_slot_bounded(slot: i64, cap: i64) -> bool
+    ensures valid: result == (cap >= 1 && slot >= 0 && slot < cap)
+{
+    return cap >= 1 && slot >= 0 && slot < cap;
+}
+
+// Gregorian spreadsheet date components year in [1900, 9999], month in [1, 12], day in [1, 31].
+fn date_ymd_valid(year: i64, month: i64, day: i64) -> bool
+    ensures valid: result == (year >= 1900 && year <= 9999 && month >= 1 && month <= 12 && day >= 1 && day <= 31)
+{
+    return year >= 1900 && year <= 9999 && month >= 1 && month <= 12 && day >= 1 && day <= 31;
+}
+
+// DEFLATE/zlib FlateDecode decompressed output must respect hard zip-bomb ceiling (<= 16 MiB).
+fn flate_output_bounded(out_bytes: i64, max_bytes: i64) -> bool
+    ensures valid: result == (max_bytes >= 1 && max_bytes <= 16777216 && out_bytes >= 0 && out_bytes <= max_bytes)
+{
+    return max_bytes >= 1 && max_bytes <= 16777216 && out_bytes >= 0 && out_bytes <= max_bytes;
+}
+
+// OOXML xl/sharedStrings.xml table index must lie within [0, table_len - 1].
+fn shared_string_idx_valid(idx: i64, table_len: i64) -> bool
+    ensures valid: result == (table_len >= 1 && idx >= 0 && idx < table_len)
+{
+    return table_len >= 1 && idx >= 0 && idx < table_len;
+}
+
+// PDF CTM affine matrix scaled determinant must be non-zero and bounded against overflow.
+fn pdf_matrix_det_ok(det_scaled: i64) -> bool
+    ensures valid: result == (det_scaled != 0 && det_scaled >= -1000000000 && det_scaled <= 1000000000)
+{
+    return det_scaled != 0 && det_scaled >= -1000000000 && det_scaled <= 1000000000;
+}
+
+// OOXML xl/styles.xml cellXfs style index must lie within [0, xf_count - 1].
+fn style_xf_idx_valid(xf_idx: i64, xf_count: i64) -> bool
+    ensures valid: result == (xf_count >= 1 && xf_idx >= 0 && xf_idx < xf_count)
+{
+    return xf_count >= 1 && xf_idx >= 0 && xf_idx < xf_count;
+}
+
+// RFC 6455 WebSocket collaboration frame payload must stay within [0, max_bytes] (<= 16 MiB).
+fn ws_frame_size_bounded(payload_bytes: i64, max_bytes: i64) -> bool
+    ensures valid: result == (max_bytes >= 1 && max_bytes <= 16777216 && payload_bytes >= 0 && payload_bytes <= max_bytes)
+{
+    return max_bytes >= 1 && max_bytes <= 16777216 && payload_bytes >= 0 && payload_bytes <= max_bytes;
+}
+
+// Bearer authentication gate: if authentication is required, a valid token is mandatory.
+fn auth_token_required(require_auth: bool, token_valid: bool) -> bool
+    ensures fail_closed: (!require_auth || token_valid) == result
+{
+    return !require_auth || token_valid;
+}
+
+// CRDT snapshot compaction must preserve monotonic state-vector clocks without rewind.
+fn compaction_clock_safe(before_clock: i64, after_clock: i64) -> bool
+    ensures monotonic: result == (before_clock >= 0 && after_clock >= before_clock)
+{
+    return before_clock >= 0 && after_clock >= before_clock;
+}
+
+// Yjs shared type root name (YXmlFragment/YMap/YArray/YText) must be non-empty and <= 64 bytes.
+fn xml_fragment_parent_valid(parent_len: i64) -> bool
+    ensures valid: result == (parent_len >= 1 && parent_len <= 64)
+{
+    return parent_len >= 1 && parent_len <= 64;
+}
+
+// NIST SP 800-38D AES-256-GCM requires an exact 96-bit (12-byte) IV/nonce.
+fn aead_nonce_len_ok(nonce_len: i64) -> bool
+    ensures exact_96bit: result == (nonce_len == 12)
+{
+    return nonce_len == 12;
+}
+
+// NIST SP 800-38D AES-256-GCM requires a full 128-bit (16-byte) authentication tag.
+fn aead_tag_len_ok(tag_len: i64) -> bool
+    ensures exact_128bit: result == (tag_len == 16)
+{
+    return tag_len == 16;
+}
+
+// Password KDF iterations must meet security floor (>= 1000) and DoS cap (<= 1,000,000).
+fn kdf_iterations_safe(iters: i64) -> bool
+    ensures bounded: result == (iters >= 1000 && iters <= 1000000)
+{
+    return iters >= 1000 && iters <= 1000000;
+}
+
+// PDF /Encrypt permission gate: encrypted PDFs require either explicit permission bit or owner unlock.
+fn pdf_perm_allows_op(is_encrypted: bool, perm_granted: bool, owner_unlocked: bool) -> bool
+    ensures enforced: result == (!is_encrypted || perm_granted || owner_unlocked)
+{
+    return !is_encrypted || perm_granted || owner_unlocked;
+}
+
+// Virtual viewport visible window [first_vis, last_vis) must remain bounded within [0, total_items].
+fn viewport_window_valid(first_vis: i64, last_vis: i64, total_items: i64) -> bool
+    ensures valid: result == (total_items >= 0 && first_vis >= 0 && last_vis >= first_vis && last_vis <= total_items)
+{
+    return total_items >= 0 && first_vis >= 0 && last_vis >= first_vis && last_vis <= total_items;
+}
+
+// Crash recovery WAL replay gate: a journal record may only be replayed if its SHA-256 checksum verified.
+fn wal_checksum_required(checksum_ok: bool, record_complete: bool) -> bool
+    ensures fail_closed: result == (checksum_ok && record_complete)
+{
+    return checksum_ok && record_complete;
+}
+
+// Enterprise SLA performance gate: observed latency must lie in [0, budget_ms] with positive budget.
+fn perf_budget_ms_ok(elapsed_ms: i64, budget_ms: i64) -> bool
+    ensures within_sla: result == (budget_ms >= 1 && elapsed_ms >= 0 && elapsed_ms <= budget_ms)
+{
+    return budget_ms >= 1 && elapsed_ms >= 0 && elapsed_ms <= budget_ms;
+}
+
+// Virtualized spreadsheet row slice [start_row, start_row + vis_rows) must fit Excel grid [0, max_rows] without overflow.
+fn virtual_row_bounds_ok(start_row: i64, vis_rows: i64, max_rows: i64) -> bool
+    ensures bounded: result == (max_rows >= 1 && max_rows <= 1048576 && start_row >= 0 && start_row <= max_rows && vis_rows >= 0 && vis_rows <= max_rows - start_row)
+{
+    return max_rows >= 1 && max_rows <= 1048576 && start_row >= 0 && start_row <= max_rows && vis_rows >= 0 && vis_rows <= max_rows - start_row;
+}
+
+// Release bundle verification gate: all artifact SHA-256 hashes AND Ed25519 manifest signature must pass.
+fn release_bundle_verified(hashes_ok: bool, sig_ok: bool, gates_passed: i64) -> bool
+    ensures ga_ready: result == (hashes_ok && sig_ok && gates_passed >= 7)
+{
+    return hashes_ok && sig_ok && gates_passed >= 7;
+}
+
+// BiDi RTL text run span [start_idx, end_idx) must remain within [0, run_len] and bounded <= 65536.
+fn bidi_run_bounds_ok(start_idx: i64, end_idx: i64, run_len: i64) -> bool
+    ensures valid: result == (run_len >= 0 && run_len <= 65536 && start_idx >= 0 && end_idx >= start_idx && end_idx <= run_len)
+{
+    return run_len >= 0 && run_len <= 65536 && start_idx >= 0 && end_idx >= start_idx && end_idx <= run_len;
+}
+
+// 4x4 supersampled AA grid coverage hits must lie in [0, 16] before scaling to [0, 255].
+fn aa_supersample_hits_ok(hits: i64) -> bool
+    ensures bounded: result == (hits >= 0 && hits <= 16)
+{
+    return hits >= 0 && hits <= 16;
+}
+
+// CRDT state-vector merge clock dominates both peer clocks without overflow.
+fn crdt_merged_clock_ok(clk_a: i64, clk_b: i64, merged: i64) -> bool
+    ensures dominates: result == (clk_a >= 0 && clk_b >= 0 && merged >= clk_a && merged >= clk_b)
+{
+    return clk_a >= 0 && clk_b >= 0 && merged >= clk_a && merged >= clk_b;
+}
+
+
+
 
 
 

@@ -6,6 +6,7 @@ import os;
 import koffice_raster;
 import koffice_i18n;
 import kgpui;
+import kgpui.native_host;
 import koffice_ui;
 import koffice_docx;
 import koffice_formula;
@@ -36,6 +37,8 @@ fn run_app() -> i64 {
     var locale: i64 = i18n::LOCALE_ZH_CN;
     var surface: i64 = kgpui_theme::SURFACE_DOCUMENT;
     var ribbon_collapsed = false;
+    var launch_gui = false;
+    var probe_gpu = false;
 
     var i = 1;
     while i < argv.len {
@@ -78,6 +81,12 @@ fn run_app() -> i64 {
         } else if a == "--ribbon-collapsed" {
             ribbon_collapsed = true;
             i += 1;
+        } else if a == "--gui" {
+            launch_gui = true;
+            i += 1;
+        } else if a == "--probe-gpu" {
+            probe_gpu = true;
+            i += 1;
         } else if a == "--version" || a == "-V" {
             print("{\"schemaVersion\":1,\"ok\":true,\"data\":{\"app\":\"koffice\",\"version\":\"0.1.0\",\"surfaces\":[\"document\",\"spreadsheet\",\"presentation\",\"markdown\",\"pdf\"]}}");
             return 0;
@@ -91,6 +100,17 @@ fn run_app() -> i64 {
             i += 1;
         }
     }
+
+    if probe_gpu {
+        var drv: u8[>..] = [];
+        let ok_gpu = kgpui_native::probe_headless_gpu(64, 64, drv);
+        print("{\"schemaVersion\":1,\"ok\":", ok_gpu, ",\"data\":{\"driver\":\"", drv[..], "\",\"backend\":\"native-metal\"}}");
+        return if ok_gpu { 0 } else { 1 };
+    }
+
+    // Load bundled Noto Sans TrueType font once for crisp 4x4 AA vector outline rendering!
+    var fonts = kgpui_window::FontBundle { .. };
+    let has_fonts = kgpui_window::load_fonts(fonts, "assets/fonts");
 
     // Real Multi-Tab Desktop Workspace Flow (--open <file> [--script <actions.json>] [--headless-capture <png>])
     if open_paths.len > 0 {
@@ -123,14 +143,23 @@ fn run_app() -> i64 {
                 return 1;
             }
         }
-        if capture_path.len > 0 {
+        if capture_path.len > 0 || launch_gui {
             var frame = raster::Canvas { .. };
-            var png_bytes: u8[>..] = [];
-            if !koffice_workspace::render_active_frame(ws, frame, doc, sheet, deck, md, pdoc, cm) ||
-               !raster::encode_png(frame, png_bytes) ||
-               !write_file_atomic(capture_path[..], png_bytes[..]) {
-                write_stderr("koffice: failed to encode/write workspace capture PNG\n");
+            if has_fonts { let _ = raster::attach_ttf_font(frame, fonts.latin_bytes[..]); }
+            if !koffice_workspace::render_active_frame(ws, frame, doc, sheet, deck, md, pdoc, cm) {
+                write_stderr("koffice: failed to render workspace frame\n");
                 return 1;
+            }
+            if capture_path.len > 0 {
+                var png_bytes: u8[>..] = [];
+                if !raster::encode_png(frame, png_bytes) ||
+                   !write_file_atomic(capture_path[..], png_bytes[..]) {
+                    write_stderr("koffice: failed to encode/write workspace capture PNG\n");
+                    return 1;
+                }
+            }
+            if launch_gui {
+                let _ = kgpui_native::open_and_present_window("KOffice", frame, 0);
             }
         }
         var st_json: u8[>..] = [];
@@ -145,9 +174,10 @@ fn run_app() -> i64 {
         return 0;
     }
 
-    // Standalone Offscreen Surface Capture Flow (--surface <name> --headless-capture <png>)
-    if capture_path.len > 0 {
+    // Standalone Offscreen Surface Capture or Native GUI Window (--surface <name> --headless-capture <png> | --gui)
+    if capture_path.len > 0 || launch_gui {
         var frame = raster::Canvas { .. };
+        if has_fonts { let _ = raster::attach_ttf_font(frame, fonts.latin_bytes[..]); }
         var png_bytes: u8[>..] = [];
         var ok_render = false;
         if surface == kgpui_theme::SURFACE_DOCUMENT {
@@ -209,10 +239,18 @@ fn run_app() -> i64 {
         } else {
             ok_render = kgpui_scene::render_shell_frame(frame, width, height, theme_mode, surface, ribbon_collapsed);
         }
-        if !ok_render ||
-            !raster::encode_png(frame, png_bytes) || !write_file_atomic(capture_path[..], png_bytes) {
-            write_stderr("koffice: failed to encode/write headless capture PNG\n");
+        if !ok_render {
+            write_stderr("koffice: failed to render surface frame\n");
             return 1;
+        }
+        if capture_path.len > 0 {
+            if !raster::encode_png(frame, png_bytes) || !write_file_atomic(capture_path[..], png_bytes) {
+                write_stderr("koffice: failed to encode/write headless capture PNG\n");
+                return 1;
+            }
+        }
+        if launch_gui {
+            let _ = kgpui_native::open_and_present_window("KOffice", frame, 0);
         }
         print("{\"ok\":true,\"width\":", frame.width, ",\"height\":", frame.height, ",\"bytes\":", png_bytes.len, "}");
         return 0;
