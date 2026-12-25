@@ -1,0 +1,9 @@
+target/
+.k-cache/
+.k-state/
+.aster-test/
+*.o
+*.c
+.DS_Store
+__pycache__/
+*.pyc

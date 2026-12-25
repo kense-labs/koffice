@@ -1,0 +1,252 @@
+{
+  "docx": [
+    {
+      "path": "verification/fixtures/docx/doc_01.docx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/docx/doc_02.docx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/docx/doc_03.docx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/docx/doc_04.docx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/docx/doc_05.docx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/docx/doc_06.docx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/docx/doc_07.docx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/docx/doc_08.docx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/docx/doc_09.docx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/docx/doc_10.docx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/docx/doc_11_corrupt.docx",
+      "valid": false
+    },
+    {
+      "path": "verification/fixtures/docx/doc_12_xxe.docx",
+      "valid": false
+    }
+  ],
+  "xlsx": [
+    {
+      "path": "verification/fixtures/xlsx/sheet_01.xlsx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_02.xlsx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_03.xlsx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_04.xlsx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_05.xlsx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_06.xlsx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_07.xlsx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_08.xlsx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_09.xlsx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_10.xlsx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_11_corrupt.xlsx",
+      "valid": false
+    },
+    {
+      "path": "verification/fixtures/xlsx/sheet_12_corrupt.xlsx",
+      "valid": false
+    }
+  ],
+  "pptx": [
+    {
+      "path": "verification/fixtures/pptx/deck_01.pptx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_02.pptx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_03.pptx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_04.pptx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_05.pptx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_06.pptx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_07.pptx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_08.pptx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_09.pptx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_10.pptx",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_11_corrupt.pptx",
+      "valid": false
+    },
+    {
+      "path": "verification/fixtures/pptx/deck_12_corrupt.pptx",
+      "valid": false
+    }
+  ],
+  "md": [
+    {
+      "path": "verification/fixtures/md/note_01.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_02.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_03.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_04.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_05.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_06.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_07.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_08.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_09.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_10.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_11.md",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/md/note_12.md",
+      "valid": true
+    }
+  ],
+  "pdf": [
+    {
+      "path": "verification/fixtures/pdf/page_01.pdf",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pdf/page_02.pdf",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pdf/page_03.pdf",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pdf/page_04.pdf",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pdf/page_05.pdf",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pdf/page_06.pdf",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pdf/page_07.pdf",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pdf/page_08.pdf",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pdf/page_09.pdf",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pdf/page_10.pdf",
+      "valid": true
+    },
+    {
+      "path": "verification/fixtures/pdf/page_11_corrupt.pdf",
+      "valid": false
+    },
+    {
+      "path": "verification/fixtures/pdf/page_12_corrupt.pdf",
+      "valid": false
+    }
+  ]
+}

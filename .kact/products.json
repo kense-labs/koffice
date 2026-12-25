@@ -1,0 +1,25 @@
+{
+  "repository": "kense-labs/koffice",
+  "klang": "0.9.2",
+  "tla2tools": {
+    "version": "1.7.4",
+    "sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+  },
+  "baseline": {
+    "aster_root": "/Users/roylin/code/aster",
+    "packages_office_version": "0.312.0",
+    "crates_office_version": "0.45.0"
+  },
+  "limits": {
+    "opc_max_file_bytes": 20971520,
+    "opc_max_inflated_bytes": 67108864,
+    "opc_max_parts": 4096,
+    "layout_protocol_version": 16,
+    "layout_max_blocks": 200000,
+    "formula_max_rows": 1048576,
+    "formula_max_cols": 16384,
+    "formula_max_cells": 100000,
+    "batch_max_bytes": 8388608,
+    "raw_xml_max_bytes": 1048576
+  }
+}

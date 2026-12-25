@@ -1,0 +1,157 @@
+"""Gate 2: Formal verification — k verify (Z3 cross-check + proof cert + freeze) + independent Z3 replay + TLC TLA+."""
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from toolchain import ROOT, dump_json, java_binary, k_compiler, sha256_file, tla_jar, tool_env, z3_binary
+
+POLICY = Path("packages/koffice_policy/policy.k")
+LOCK = Path("verification/policy.lock")
+TLA_DIR = ROOT / "verification" / "tla"
+
+
+def run_k_json(cmd: list, timeout: int = 300) -> dict:
+    res = subprocess.run(cmd, cwd=ROOT, env=tool_env(), text=True, capture_output=True, timeout=timeout)
+    try:
+        data = json.loads(res.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Non-JSON k verify output (rc={res.returncode}): {res.stderr[-1500:] or res.stdout[-1500:]}") from exc
+    if res.returncode != 0 or data.get("ok") is not True:
+        raise RuntimeError(f"k verify failed (rc={res.returncode}): {json.dumps(data.get('summary'), ensure_ascii=False)} {res.stderr[-800:]}")
+    return data
+
+
+def prove_policy(compiler: Path, out: Path, freeze: bool) -> dict:
+    z3 = z3_binary()
+    smt_dir = out / "smt"
+    if smt_dir.exists():
+        shutil.rmtree(smt_dir)
+    smt_dir.mkdir(parents=True, exist_ok=True)
+    cert = out / "proof.cert"
+
+    if freeze:
+        subprocess.run([str(compiler), "verify", str(POLICY), "--freeze", str(LOCK), "--no-cache"],
+                       cwd=ROOT, env=tool_env(), check=True)
+        print(f"Froze {LOCK} ({sha256_file(ROOT / LOCK)[:12]})")
+
+    if not (ROOT / LOCK).is_file():
+        raise SystemExit(f"Missing {LOCK}; run `just formal-freeze` first.")
+
+    result = run_k_json([
+        str(compiler), "verify", str(POLICY),
+        "--json", "--no-cache", "--cross-check",
+        "--check-freeze", str(LOCK),
+        "--emit-smt2", str(smt_dir),
+        "--proof-cert", str(cert),
+    ])
+    dump_json(out / "k-proof.json", result)
+
+    summary = result["summary"]
+    for bad in ("counterexamples", "unknown", "failed", "weak_spec", "vacuous",
+                "assumed_ffi", "cached_hits", "cross_disagreements"):
+        if summary.get(bad, 0) != 0:
+            raise RuntimeError(f"Non-zero formal failure metric '{bad}': {summary[bad]}")
+    if result.get("escape_hatches") or not summary.get("freeze_ok"):
+        raise RuntimeError("Unexpected escape hatches or freeze mismatch")
+
+    count = summary["cross_checked"]
+    if not count or count != summary["smt_verified"] or count != summary["smt2_emitted"]:
+        raise RuntimeError(f"Count mismatch in proof summary: {summary}")
+
+    verified = run_k_json([str(compiler), "verify", str(POLICY), "--json", "--verify-cert", str(cert)])
+    if not verified.get("cert_verified"):
+        raise RuntimeError("Proof certificate verification failed")
+    dump_json(out / "certificate.json", verified)
+
+    replayed = []
+    for smt in sorted(smt_dir.glob("*.smt2")):
+        text = smt.read_text("utf-8")
+        if text.count("(check-sat)") != 3:
+            raise RuntimeError(f"Unexpected SMT script shape in {smt.name}")
+        audit = "\n".join(line for line in text.splitlines() if not line.startswith("(get-value "))
+        ans = subprocess.run([str(z3), "-in", "-smt2"], input=audit, text=True, capture_output=True, check=True, timeout=30)
+        lines = [ln.strip() for ln in ans.stdout.splitlines() if ln.strip()]
+        if lines != ["K_WITNESS", "sat", "K_MUTANT", "sat", "K_PROOF", "unsat"]:
+            raise RuntimeError(f"Independent Z3 replay failed for {smt.name}: {lines}")
+        replayed.append({"file": smt.name, "sha256": sha256_file(smt), "result": lines})
+
+    if len(replayed) != count:
+        raise RuntimeError(f"SMT replay count mismatch: {len(replayed)} != {count}")
+    dump_json(out / "z3-replay.json", replayed)
+    return {
+        "obligations_verified": count,
+        "z3_replayed": len(replayed),
+        "cert_verified": True,
+        "freeze_ok": True,
+        "z3_version": subprocess.check_output([str(z3), "--version"], text=True).strip(),
+        "policy_sha256": sha256_file(ROOT / POLICY),
+        "lock_sha256": sha256_file(ROOT / LOCK),
+    }
+
+
+def run_tla_models(out: Path) -> list:
+    java = java_binary()
+    jar = tla_jar()
+    models = []
+    tla_files = sorted(TLA_DIR.glob("*.tla"))
+    if not tla_files:
+        raise RuntimeError(f"No TLA+ models found in {TLA_DIR}")
+    for tla in tla_files:
+        name = tla.stem
+        cfg = TLA_DIR / f"{name}.cfg"
+        if not cfg.is_file():
+            raise RuntimeError(f"Missing TLC config: {cfg}")
+        work = out / "tla" / name
+        if work.exists():
+            shutil.rmtree(work)
+        work.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tla, work / tla.name)
+        shutil.copyfile(cfg, work / cfg.name)
+        cmd = [str(java), "-XX:+UseParallelGC", "-Xmx512m", "-cp", str(jar),
+               "tlc2.TLC", "-workers", "2", "-config", cfg.name, tla.name]
+        proc = subprocess.run(cmd, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=240)
+        (out / "tla" / f"{name}.log").write_text(proc.stdout, encoding="utf-8")
+        m = re.search(r"(\d+) states generated, (\d+) distinct states found, 0 states left on queue\.", proc.stdout)
+        if proc.returncode != 0 or not m or "Model checking completed. No error has been found." not in proc.stdout:
+            raise RuntimeError(f"TLC failed for {name}:\n{proc.stdout[-1500:]}")
+        depth_m = re.search(r"depth of the complete state graph search is (\d+)", proc.stdout)
+        models.append({
+            "model": name,
+            "generated_states": int(m.group(1)),
+            "distinct_states": int(m.group(2)),
+            "depth": int(depth_m.group(1)) if depth_m else 0,
+            "tla_sha256": sha256_file(tla),
+            "cfg_sha256": sha256_file(cfg),
+        })
+    return models
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--freeze", action="store_true")
+    args = parser.parse_args()
+
+    compiler = k_compiler()
+    out = ROOT / "target/verification/formal"
+    out.mkdir(parents=True, exist_ok=True)
+
+    subprocess.run([str(compiler), "lock", "--offline", "--locked"], cwd=ROOT, env=tool_env(), check=True)
+    smt_report = prove_policy(compiler, out, freeze=args.freeze)
+    tla_report = run_tla_models(out)
+    report = {
+        "gate": "formal",
+        "ok": True,
+        "smt": smt_report,
+        "tla": tla_report,
+    }
+    dump_json(out / "report.json", report)
+    total_distinct = sum(m["distinct_states"] for m in tla_report)
+    print(f"FORMAL GATE PASSED ({smt_report['z3_replayed']} Z3 SMT obligations replayed, {total_distinct} TLA+ distinct states across {len(tla_report)} model(s))")
+
+
+if __name__ == "__main__":
+    main()

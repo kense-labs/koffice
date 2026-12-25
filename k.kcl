@@ -1,0 +1,28 @@
+package {
+    name = "koffice"
+    version = "0.1.0"
+    license = "MIT"
+    edition = "2026"
+}
+toolchain { version = "0.9.2" }
+
+dependencies {
+    koffice_policy = { path = "packages/koffice_policy" }
+    koffice_grapheme = { path = "packages/koffice_grapheme" }
+    koffice_opc = { path = "packages/koffice_opc" }
+    koffice_xml = { path = "packages/koffice_xml" }
+    koffice_formula = { path = "packages/koffice_formula" }
+    koffice_layout = { path = "packages/koffice_layout" }
+    koffice_geometry = { path = "packages/koffice_geometry" }
+    koffice_docx = { path = "packages/koffice_docx" }
+    koffice_xlsx = { path = "packages/koffice_xlsx" }
+    koffice_pptx = { path = "packages/koffice_pptx" }
+    koffice_pdf = { path = "packages/koffice_pdf" }
+    koffice_markdown = { path = "packages/koffice_markdown" }
+    koffice_collab = { path = "packages/koffice_collab" }
+    koffice_i18n = { path = "packages/koffice_i18n" }
+    koffice_raster = { path = "packages/koffice_raster" }
+    kgpui = { path = "packages/kgpui" }
+    koffice_ui = { path = "packages/koffice_ui" }
+    koffice_surface = { path = "packages/koffice_surface" }
+}
