@@ -28,7 +28,7 @@
       "scenario.studio-host.presentation-native-notes-save-and-reopen"
     ],
     "scripts/test_room_drafts.py": ["wps.collaboration", "enterprise.convergence", "enterprise.customer-contract", "enterprise.customer-report"],
-    "scripts/test_aster_cli_native.py": ["cli.add", "cli.copy", "cli.copy-sheet", "cli.delete-columns", "cli.delete-rows", "cli.insert-columns", "cli.insert-rows", "cli.move", "cli.move-sheet", "cli.raw", "cli.raw-set", "cli.recalculate", "cli.remove", "cli.rename-sheet", "cli.set", "cli.swap", "cli.view", "wps.collaboration"],
+    "scripts/test_aster_cli_native.py": ["cli.add", "cli.add-part", "cli.batch", "cli.copy", "cli.copy-sheet", "cli.delete-columns", "cli.delete-rows", "cli.dump", "cli.insert-columns", "cli.insert-rows", "cli.move", "cli.move-sheet", "cli.raw", "cli.raw-set", "cli.recalculate", "cli.remove", "cli.rename-sheet", "cli.set", "cli.swap", "cli.view", "wps.collaboration"],
     "scripts/test_aster_pilot.py": ["wps.collaboration", "wps.interchange", "sdk.ai", "enterprise.customer-contract", "enterprise.customer-report"],
     "scripts/aster_files.py": ["wps.interchange", "wps.preservation"],
     "scripts/test_aster_migration.py": ["wps.interchange"],

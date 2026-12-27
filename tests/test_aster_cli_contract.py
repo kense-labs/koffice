@@ -67,6 +67,14 @@ class AsterContractTests(unittest.TestCase):
             self.assertEqual(set(row["options"]) - set(row["independentSamples"]),
                              set(row["optionsWithoutIndependentOracle"]))
         self.assertEqual(self.commands["set"]["status"], "partial")
+        for cmd, flags in (("dump", {"--json", "--output"}),
+                           ("add-part", {"--json", "--output", "--type"}),
+                           ("batch", {"--json", "--output", "--input"})):
+            sources = self.commands[cmd]["sampleSources"]
+            native = [r for r in sources if r["file"] == "scripts/test_aster_cli_native.py"]
+            self.assertEqual(len(native), 1)
+            self.assertEqual(set(native[0]["options"]), flags)
+            self.assertEqual(native[0]["key"], "cli." + cmd)
         self.assertEqual(set(self.commands["raw"]["independentSamples"]), {"--json", "--output"})
         self.assertEqual(self.commands["raw"]["optionsWithoutIndependentOracle"], [])
         self.assertIn("--occurrence", self.commands["set"]["independentSamples"])
