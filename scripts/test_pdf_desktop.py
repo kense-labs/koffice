@@ -115,6 +115,16 @@ def exercise(path):
         cases.append(name)
         return state
 
+    for width in (640, 899, 900, 1280):
+        path.write_bytes(source)
+        back, forward = (width-120, width-14) if width < 900 else (width-336, width-234)
+        for label, xs, page in (("next", [back, forward], 2), ("edge", [forward]*3, 3),
+                                ("back", [forward, forward, back], 2)):
+            state = desktop([path], [click(x) for x in xs], width=width)
+            require(state["pdfPage"] == page and state["undoDepth"] == state["saveCount"] == 0
+                    and not state["dirty"] and path.read_bytes() == source, f"PDF {label} at {width}")
+            cases.append(f"page-{label}-{width}")
+
     tool = click(434)
     place = [tool, click(610, 260), text("Reviewed")]
 
