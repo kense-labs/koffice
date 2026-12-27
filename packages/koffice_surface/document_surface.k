@@ -403,20 +403,20 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
     if spec.english { status.append(str("Page ", first + 1, " of ", pages, "     Words: ", document_word_count(doc))); }
     else { status.append(str("第 ", first + 1, " 页，共 ", pages, " 页    字数：", document_word_count(doc))); }
     if spec.dirty { status.append(if spec.english { "     Unsaved changes" } else { "     未保存" }); }
-    let selected = spec.caret_paragraph > 0 && spec.caret_byte != spec.anchor_byte;
+    let selected = word_proofing::has_selection(spec.caret_paragraph,spec.caret_byte,spec.anchor_byte);
     let compact_zoom = spec.width <= 420;
     let zoom_minus,_,_,_ = zoom_geometry(spec.width,compact_zoom);
     if spec.proofing_enabled && selected {
         let bx,by = word_proofing::button(spec.width,spec.height);
         let narrow = spec.width <= 420;
-        let status_x = if narrow { 120 } else { 12 };
+        let status_x = 12;
         let status_right = if narrow { zoom_minus-16 } else { bx-8 };
         raster::draw_text_clipped(c,status_x,sy+(if narrow { 2 } else { 6 }),status[..],12,pal.muted,
             status_x,sy,status_right,if narrow { by } else { spec.height });
         raster::fill_rounded_rect(c,bx,by,98,20,4,pal.panel_strong);
         raster::draw_text(c,bx+7,by+3,if spec.english { "Language…" } else { "校对语言…" }, 11,pal.blue);
     } else {
-        let status_right = if compact_zoom { zoom_minus-16 } else { spec.width };
+        let status_right = zoom_minus-16;
         raster::draw_text_clipped(c,12,sy+(if compact_zoom { 2 } else { 6 }),status[..],12,pal.muted,
             12,sy,status_right,spec.height);
     }

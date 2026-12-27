@@ -175,8 +175,17 @@ fn zoom_geometry(w: i64, compact: bool) -> i64,i64,i64,i64 {
 // wider than the glyphs so a real click remains usable on a touch-sized window.
 fn zoom_hit(w: i64, surface: i64, status_y: i64, x: i64, y: i64) -> i64 {
     let compact = w <= 420 || (surface == kgpui_theme::SURFACE_PRESENTATION && w <= 640);
-    if y < status_y { return 0; }
+    if y < status_y || w < 320 { return 0; }
     let minus,_,plus,_ = zoom_geometry(w,compact);
+    return zoom_button_at(minus,plus,x);
+}
+
+fn zoom_button_at(minus: i64, plus: i64, x: i64) -> i64
+    requires targets: minus >= -62 && plus <= 9223372036854775795 && plus >= minus+24
+    ensures known_action: result >= 0 && result <= 2
+    ensures zoom_out: (result == 1) == (x >= minus-12 && x < minus+12)
+    ensures zoom_in: (result == 2) == (x >= plus-12 && x < plus+12)
+{
     if x >= minus-12 && x < minus+12 { return 1; }
     if x >= plus-12 && x < plus+12 { return 2; }
     return 0;

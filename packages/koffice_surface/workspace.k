@@ -924,7 +924,7 @@ fn set_proofing_language(ws: DesktopWorkspace&,
 
 fn open_proofing(ws: DesktopWorkspace&) -> bool {
     var t = ws.tabs[ws.active_tab];
-    if t.caret_paragraph < 1 || t.anchor_byte == t.caret_byte { return true; }
+    if !word_proofing::has_selection(t.caret_paragraph,t.caret_byte,t.anchor_byte) { return true; }
     var book = opc::Book { .. };
     var state = docx_format::LanguageSelection { .. };
     var draft = word_proofing::Draft { .. };

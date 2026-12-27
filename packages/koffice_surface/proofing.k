@@ -40,6 +40,14 @@ fn layout(width: i64, height: i64) -> Layout {
     return Layout { x:(width-w)/2, y:y, width:w, rows:rows, buttons:y+h-46 };
 }
 
+fn has_selection(paragraph: i64, caret: i64, anchor: i64) -> bool
+    ensures valid_paragraph: !result || paragraph > 0
+    ensures nonempty: !result || caret != anchor
+    ensures selected: paragraph <= 0 || caret == anchor || result
+{
+    return paragraph > 0 && caret != anchor;
+}
+
 fn button(width: i64, height: i64) -> i64,i64 {
     if width <= 420 { return 10,height-20; }
     return width-290,height-25;

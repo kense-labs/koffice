@@ -270,6 +270,23 @@ class DesktopArguments(unittest.TestCase):
         read = self.data("get", "sheet.xlsx", "/Sheet1/B3", "--json")
         self.assertEqual(read["data"]["node"]["text"], "选中 B3")
 
+    def test_narrow_word_proofing_requires_selection(self):
+        source = Path(__file__).resolve().parents[1] / "verification/fixtures/docx/doc_01.docx"
+        doc = self.work / "word.docx"
+        doc.write_bytes(source.read_bytes())
+        script = self.work / "selection.json"
+        for width in (320, 375, 420):
+            for end in (0, 3):
+                with self.subTest(width=width, end=end):
+                    steps = [dict(action="select_text", paragraph=1, start=0, end=end),
+                             dict(action="input", type="click", x=56, y=709)]
+                    script.write_text(json.dumps(steps), encoding="utf-8")
+                    state = self.data("--open", doc, "--script", script, "--width", str(width),
+                                      "--height", "720", "--json")["data"]
+                    self.assertEqual(state["dialog"], 7 if end else 0)
+                    self.assertFalse(state["dirty"])
+                    self.assertEqual(doc.read_bytes(), source.read_bytes())
+
     def test_controls_take_priority_over_file_switching(self):
         other = self.work / "notes.md"
         other.write_text("# Notes\n", encoding="utf-8")
