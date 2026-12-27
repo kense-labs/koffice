@@ -8,6 +8,11 @@
     "质量、形式化与发行": ["sdk.formal", "sdk.pure-k", "sdk.distribution", "enterprise.support"]
   },
   "partial_tests": {
+    "tests/sheet_format_dialog_test.k": [
+      "scenario.controls-journeys.dialog-motion-lifetime",
+      "scenario.controls-reduced-motion.dialog-reduced-motion-lifetime"
+    ],
+    "scripts/test_sheet_alignment.py": ["wps.calc-grid"],
     "scripts/test_pdf_desktop.py": [
       "scenario.pdf-journeys.rotation-undo-redo-file-fidelity",
       "scenario.pdf-journeys.search-navigation-and-clear",

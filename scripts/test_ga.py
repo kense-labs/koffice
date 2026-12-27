@@ -59,6 +59,15 @@ class Matrix(unittest.TestCase):
         self.assertIn("scripts/gate_ab_cli_mcp.py", rows["cli.get"]["partial_tests"])
         self.assertTrue(all(not row["verified"] for row in rows.values()))
 
+    def test_injected_motion_preferences_are_partial_on_all_platforms(self):
+        rows = ga.inventory(ga.ROOT)
+        for key in ("scenario.controls-journeys.dialog-motion-lifetime",
+                    "scenario.controls-reduced-motion.dialog-reduced-motion-lifetime"):
+            row = rows[key]
+            self.assertIn("tests/sheet_format_dialog_test.k", row["partial_tests"])
+            self.assertEqual(row["stage"], {platform: "partial" for platform in ga.PLATFORMS})
+            self.assertFalse(row["verified"])
+
     def test_deployment_sources_and_local_ledger_never_authorize(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

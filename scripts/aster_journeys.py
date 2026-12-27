@@ -36,10 +36,11 @@ def require(ok, msg):
 PROOFING_PROBE = ROOT / "verification/aster/proofing.k"
 PHONE_PROBE = ROOT / "verification/aster/pdf_narrow.k"
 PROMPT_PROBE = ROOT / "verification/aster/prompt.k"
+MOTION_PROBE = ROOT / "verification/aster/sheet_motion.k"
 
 
 def inputs():
-    paths = [BASELINE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
+    paths = [BASELINE, MOTION_PROBE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
@@ -515,6 +516,25 @@ def raster_probe(source, directory, *args, exe=None):
     return subprocess.check_output([exe, *args], cwd=ROOT, env=tool_env(), text=True, timeout=60).strip()
 
 
+def format_motion(row, directory, *, exe=None):
+    reduced = row["suite"] == "controls-reduced-motion"
+    steps = {s["id"]: s["acl"] for s in row["steps"]}
+    require('role("button", "Format")' in steps["open-dialog"] and
+            'role("button", "关闭")' in steps["close-dialog"], "Changed dialog actions")
+    if not reduced:
+        require("aster-dialog-in:end:0.16" in steps["entrance-complete"] and
+                "aster-dialog-out:end:0.2" in steps["exit-complete"], "Changed dialog durations")
+    result = raster_probe(MOTION_PROBE, directory, "reduce" if reduced else "normal", exe=exe)
+    enter, leave, frames, shown, removed, focus = map(int, result.split("|"))
+    require(all(bit in (0, 1) for bit in (shown, removed, focus)) and frames >= 0, "Invalid format sample")
+    observed = {"removed": bool(removed), "invoker-focus": bool(focus)}
+    if reduced:
+        observed.update({"shown": bool(shown), "no-dialog-animation": "" if enter == leave == frames == 0 else "animated"})
+    else:
+        require(shown and (enter, leave) == (160, 200) and frames >= 2, "Missing dialog transition")
+    return observed
+
+
 def prompt_escape(row, directory):
     steps = {s["id"]: s["acl"] for s in row["steps"]}
     require('key = "Escape"' in steps["cancel-prompt"] and "stable_for_ms = 300" in steps["stays-closed"]
@@ -628,6 +648,8 @@ def markdown_events(row, directory):
 # Keys are original ACL assertion IDs. File-level projections of visible labels
 # and dirty flags never count as native presentation or focus evidence.
 PROBES = {
+    "dialog-motion-lifetime": (format_motion, "removed invoker-focus"),
+    "dialog-reduced-motion-lifetime": (format_motion, "shown removed invoker-focus no-dialog-animation"),
     "prompt-escape-stays-closed": (prompt_escape, "field-focus stays-closed"),
     "localized-dialog-close": (proofing_events, "localized-title dialog-closed"),
     "picker-search-and-nested-escape": (proofing_events, "dialog-retained dialog-closed"),
@@ -684,6 +706,13 @@ PROBES = {
 
 
 def expected(row, key):
+    if row["name"] in ("dialog-motion-lifetime", "dialog-reduced-motion-lifetime"):
+        if key == "no-dialog-animation":
+            return value(row, key)
+        predicate = {"shown": 'visible = role("dialog", "Format")', "removed": 'hidden = role("dialog", "Format")',
+                     "invoker-focus": 'focused = role("button", "Format")'}[key]
+        require(predicate in next(step["acl"] for step in row["steps"] if step["id"] == key), "Changed format target")
+        return True
     if key == "history-retained":
         acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
         require('enabled = role("button", "撤销")' in acl, "Missing enabled Undo assertion")
@@ -779,7 +808,7 @@ def expected(row, key):
 def evaluate(row, observed):
     item = PROBES.get(row["name"])
     channel = "uncovered" if not item else ("sdk_c_abi" if item[0] in (word, pdf_host) else "desktop_script")
-    if item and (item[0] in (pdf_phone, prompt_escape) or row["name"] == "spreadsheet-remains-editable-after-xlsx"
+    if item and (item[0] in (pdf_phone, prompt_escape, format_motion) or row["name"] == "spreadsheet-remains-editable-after-xlsx"
                  or item[0] == proofing_events and row["name"] != "picker-search-and-nested-escape"):
         channel = "desktop_raster"
     keys = item[1].split() if item else []
@@ -820,12 +849,15 @@ def exercise():
     rows = []
     with tempfile.TemporaryDirectory(prefix="koffice-proofing-") as builds:
         exe = build_probe(PROOFING_PROBE, Path(builds))
+        motion = build_probe(MOTION_PROBE, Path(builds))
         for row in raw:
             observed = {}
             item = PROBES.get(row["name"])
             if item:
                 with tempfile.TemporaryDirectory(prefix="koffice-journey-") as temp:
                     options = {"exe": exe} if item[0] == proofing_events else {}
+                    if item[0] == format_motion:
+                        options = {"exe": motion}
                     observed = item[0](row, Path(temp), **options)
             rows.append(evaluate(row, observed))
     report = dict(gate=OUT.name, ok=False, diagnostic_only=True, revision=revision,

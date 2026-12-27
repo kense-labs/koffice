@@ -14,6 +14,28 @@ class AsterJourneys(unittest.TestCase):
         rows, cls.revision = j.reference()
         cls.rows = {r["name"]: r for r in rows}
 
+    def test_motion_does_not_claim_native_preferences(self):
+        for name, sample, preference in (
+                ("dialog-motion-lifetime", "160|200|9|1|1|1", "normal-motion"),
+                ("dialog-reduced-motion-lifetime", "0|0|0|1|1|1", "platform-preference")):
+            row = self.rows[name]
+            with patch.object(j, "raster_probe", return_value=sample):
+                observed = j.format_motion(row, Path.cwd())
+            probe = j.evaluate(row, observed)["probe"]
+            self.assertEqual(probe["channel"], "desktop_raster")
+            self.assertEqual(probe["unmapped"], [preference])
+            self.assertEqual(probe["mismatches"], [])
+            self.assertEqual(j.evaluate(row, dict(observed, removed=False))["probe"]["mismatches"], ["removed"])
+            with self.assertRaises(ValueError):
+                j.evaluate(row, {**observed, preference: "reduce"})
+            with patch.object(j, "raster_probe", return_value="160|199|9|1|1|1"):
+                if preference == "normal-motion":
+                    with self.assertRaises(ValueError):
+                        j.format_motion(row, Path.cwd())
+                else:
+                    data = j.format_motion(row, Path.cwd())
+                    self.assertEqual(j.evaluate(row, data)["probe"]["mismatches"], ["no-dialog-animation"])
+
     def test_all_original_ids_and_multiline_assertions(self):
         self.assertEqual(len(self.rows), 44)
         self.assertEqual(sum(len(r["steps"]) for r in self.rows.values()), 664)
