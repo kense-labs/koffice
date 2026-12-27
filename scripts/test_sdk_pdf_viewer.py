@@ -8,7 +8,35 @@ from sdk_build import SDK, check
 from sdk_walk import Library, Slice
 from test_pdf_desktop import fixture, inspect
 
-READ_ONLY = -4
+INVALID_FILE, READ_ONLY, STALE, DIRTY, REJECTED, CANCELLED = -3, -4, -5, -6, -8, -16
+
+
+def check_save_retry(sdk, data, rotate, refusal):
+    """Retain rotation across a failed conditional write, then retry and reopen."""
+    call, read = sdk.call, sdk.read
+    doc = call("session_open", sdk.runtime, b"pdf", data, 0)
+    check(doc > 0 and call("storage_bind", doc, b"original") == 0, "bind PDF host")
+    check(call("session_execute", doc, 0, rotate) == 1, "rotate for host write")
+    ticket = call("storage_begin", doc, 1, b"original")
+    check(ticket > 0, "begin PDF save")
+    draft = read("storage_export", doc, ticket)
+    check(inspect(draft) == [(420, 90, ["Page 1"]), (421, 90, ["Page 2"]), (422, 180, ["Page 3"])],
+          "unexpected PDF draft")
+    check(call("storage_finish", doc, ticket, refusal, b"") == refusal and
+          call("storage_finish", doc, ticket, 0, b"late") == STALE and
+          read("storage_version", doc) == b"original" and call("session_close", doc, 0) == DIRTY,
+          "failed write incorrectly acknowledged")
+    check(call("session_undo", doc, 1) == 2 and read("session_export", doc, 2) == data and
+          call("session_redo", doc, 2) == 3, "failed write changed history")
+    retry = call("storage_begin", doc, 3, b"original")
+    check(retry > 0 and retry != ticket, "retry reused PDF ticket")
+    saved = read("storage_export", doc, retry)
+    check(saved == draft and call("storage_finish", doc, retry, 0, b"saved") == 0 and
+          read("storage_version", doc) == b"saved" and call("session_close", doc, 0) == 0,
+          "retry failed to commit the original draft")
+    reopened = call("session_open", sdk.runtime, b"pdf", saved, 0)
+    check(reopened > 0 and read("session_export", reopened, 0) == draft and
+          call("session_close", reopened, 0) == 0, "reopen saved PDF")
 
 
 def run(root):
@@ -26,6 +54,10 @@ def run(root):
 
     try:
         check(call("runtime_fonts", sdk.runtime, bytes(root / "assets/fonts")) == 0, "load fonts")
+        check(call("session_open", sdk.runtime, b"pdf", data[:16], 0) == INVALID_FILE,
+              "truncated PDF opened")
+        for refusal in (REJECTED, CANCELLED):
+            check_save_retry(sdk, data, rotate, refusal)
         doc, locked = [call("session_open", sdk.runtime, b"pdf", data, flag) for flag in (0, 1)]
         check(min(doc, locked) > 0, "open PDF sessions")
         editor, viewer, restricted = [call("editor_create", s, flag) for s, flag in
@@ -71,7 +103,7 @@ def run(root):
         status = call("runtime_destroy", sdk.runtime)
         sdk.lib.k_exit()
     check(status == 0, "destroy SDK runtime")
-    return dict(ok=True, widths=[640, 1280], viewer=True, readonly=True, writableRestored=True)
+    return dict(ok=True, widths=[640, 1280], viewer=True, readonly=True, writableRestored=True, sourceRetry=True, saveRetries=2)
 
 
 if __name__ == "__main__":
