@@ -323,6 +323,7 @@ gate-room-drafts:
     python3 -B scripts/gate_room_drafts.py
 
 aster-journeys:
+    python3 -B scripts/test_aster_markdown_journeys.py
     python3 -B scripts/test_aster_journeys.py
     python3 -B scripts/aster_journeys.py --report-only
 

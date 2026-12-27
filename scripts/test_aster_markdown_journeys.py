@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 
@@ -14,7 +15,7 @@ from aster_journeys import reference, require, value
 from test_aster_markdown_interactions import (
     REDO, SOURCE, SPLIT, TABLE, UNDO, VISUAL, click, desktop, key, text,
 )
-from toolchain import ROOT, sha256_file
+from toolchain import ASTER_ROOT, ROOT, sha256_file
 
 TABLE_HISTORY = "table-history-keeps-cell-selection"
 SHORTCUTS = "shortcuts-stay-inside-editor"
@@ -106,14 +107,54 @@ def replay(app, path, row, visual):
                 observations=assertions, differences=mismatch)
 
 
+def source_table_history(app, folder, revision):
+    """Compare source and split mode against Aster's actual source command."""
+    base = "packages/office/src/internal/features/work/editors/"
+
+    def pinned(name):
+        return subprocess.check_output(["git", "show", f"{revision}:{base}{name}"],
+                                       cwd=ASTER_ROOT, timeout=30)
+
+    require(b"sourceEditing={viewMode !== 'visual'}" in pinned("markdown-editor.tsx"),
+            "Recheck the reference routing for split mode")
+    for name in ("markdown-source-commands.ts", "markdown-align-syntax.ts"):
+        (folder / name).write_bytes(pinned(name))
+    probe = """import {applyMarkdownSourceCommand} from './markdown-source-commands.ts';
+        const table = applyMarkdownSourceCommand('', {start:0, end:0, direction:'none'}, 'table');
+        console.log(JSON.stringify(table));"""
+    table = json.loads(subprocess.check_output(["bun", "-e", probe], cwd=folder, timeout=30))
+    start, end = (table["selection"][key] for key in ("start", "end"))
+    original = table["markdown"]
+    require(original.isascii() and 0 <= start < end <= len(original), "Recheck UTF-16 fixture offsets")
+    edited = original[:start] + "X" + original[end:]
+    results = {}
+    for mode, setup in (("default", []), ("split", [SPLIT]), ("source", [SOURCE])):
+        path = folder / f"{mode}.md"
+        steps = setup + [TABLE]
+        for name, actions, expected, selection, history in (
+            ("insert", [], original, (start, end), (1, 0)),
+            ("edit", [text("X")], edited, (start+1, start+1), (2, 0)),
+            ("undo", [text("X"), UNDO], original, (start, end), (1, 1)),
+            ("redo", [text("X"), UNDO, REDO], edited, (start+1, start+1), (2, 0)),
+        ):
+            path.write_bytes(b"")
+            state = desktop(app, path, steps + actions)
+            require((state["mdAnchor"], state["mdHead"]) == selection and
+                    (state["undoDepth"], state["redoDepth"]) == history and
+                    saved_source(app, path, b"", steps + actions) == expected,
+                    f"{mode} table {name}: selection, history or saved source differs")
+        results[mode] = ["insert", "edit", "undo", "redo"]
+    return dict(selection=[start, end], header=original[start:end], checked=results)
+
+
 def audit(app, folder):
     rows, revision = reference()
     cases = {r["name"]: r for r in rows if r["suite"] == "markdown-journeys"}
     path = folder / "操作 Markdown.md"
     results = [replay(app, path, cases[name], name != SHORTCUTS) for name in (SHORTCUTS, TABLE_HISTORY, TASKS)]
-    default_table = replay(app, path, cases[TABLE_HISTORY], False)
+    source_tables = source_table_history(app, folder, revision)
     return dict(revision=revision, acl_sha256=cases[TASKS]["source_sha256"], app_sha256=sha256_file(app),
-                cases=results, default_table=default_table,
+                cases=results, source_tables=source_tables,
                 limitations=["split preview instead of host textbox", "no host save callback",
                              "no native focus, CSS visibility or rendered-text observation"])
 
