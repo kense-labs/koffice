@@ -6,87 +6,6 @@ import koffice_markdown;
 import .review_panel;
 import koffice_grapheme;
 
-// A link draft lives in its tab, independently of the source and its undo stack.
-struct MarkdownPrompt {
-    kind: u8[..12] = "",
-    label: ReviewInput = ReviewInput { .. },
-    url: ReviewInput = ReviewInput { .. },
-    on_url: bool = true,
-    invalid: bool = false,
-    select_all: bool = true,
-}
-
-fn md_prompt_frame(w: i64, h: i64) -> i64, i64, i64 {
-    let width = min(416,w-24);
-    return (w-width)/2,(h-218)/2,width;
-}
-
-fn md_prompt_render(c: raster::Canvas&, width: i64, height: i64, p: MarkdownPrompt, pal: kgpui_theme::Palette, en: bool) {
-    let x,y,w = md_prompt_frame(width,height);
-    raster::fill_rounded_rect(c,x,y,w,218,10,pal.panel);
-    raster::stroke_rect(c,x,y,w,218,1,pal.line_strong);
-    let title = if p.kind[..] == "image" { if en { "Insert image" } else { "插入图片" } }
-        else { if en { "Link" } else { "链接" } };
-    raster::draw_text(c,x+18,y+15,title,16,pal.ink);
-    raster::draw_text(c,x+w-32,y+14,"×",16,pal.body);
-    for i in 2 {
-        let row = y+50+i*46;
-        let active = (i == 1) == p.on_url;
-        let field = if i == 1 { p.url } else { p.label };
-        let text = str(field.draft[..],field.preedit[..]);
-        raster::draw_text(c,x+16,row+7,if i == 1 { "URL" } else if en { "Text" } else { "文字" },13,pal.body);
-        raster::fill_rect(c,x+66,row,w-84,32,if active && p.select_all { pal.panel_strong } else { pal.bg });
-        raster::stroke_rect(c,x+66,row,w-84,32,1,if active { pal.blue } else { pal.line_strong });
-        raster::draw_text_clipped(c,x+72,row+7,text[..],14,pal.ink,x+70,row,x+w-23,row+32);
-    }
-    if p.invalid { raster::draw_text(c,x+16,y+139,if en { "Invalid link or text" } else { "请检查地址和文字" },13,pal.red); }
-    raster::draw_text(c,x+w-158,y+179,if en { "Cancel" } else { "取消" },14,pal.body);
-    raster::fill_rounded_rect(c,x+w-90,y+170,72,34,6,pal.panel_strong);
-    raster::draw_text(c,x+w-72,y+179,if en { "Apply" } else { "确定" },14,pal.ink);
-}
-
-// 0 keeps the dialog open, 1 cancels, 2 requests validation and a single edit.
-fn md_prompt_event(p: MarkdownPrompt&, ev: const kgpui_input::UiEvent&, width: i64, height: i64) -> i64 {
-    if ev.kind == kgpui_input::EVT_MOUSE_DOWN {
-        let x,y,w = md_prompt_frame(width,height);
-        let dx = ev.x-x;
-        let dy = ev.y-y;
-        if dx < 0 || dx >= w { return 0; }
-        if dy >= 6 && dy <= 36 && dx >= w-44 { return 1; }
-        if dy >= 170 && dy <= 204 {
-            if dx >= w-90 && dx < w-18 { return 2; }
-            if dx >= w-172 && dx < w-96 { return 1; }
-        }
-        if dy >= 50 && dy < 128 { p.on_url = dy >= 92; p.select_all = true; }
-        return 0;
-    }
-    var field = if p.on_url { p.url } else { p.label };
-    if ev.kind == kgpui_input::EVT_KEY_DOWN {
-        let key = ev.key[..];
-        if field.composing { return 0; }
-        if key == "Escape" { return 1; }
-        if key == "Enter" { return 2; }
-        if key == "Tab" { p.on_url = !p.on_url; p.select_all = true; return 0; }
-        if (ev.mods & (kgpui_input::MOD_CMD | kgpui_input::MOD_CTRL)) != 0 && (key == "A" || key == "a") {
-            p.select_all = true; return 0;
-        }
-        if key != "Backspace" { return 0; }
-        if p.select_all { field.draft.clear(); field.invalid = false; } else { review_backspace(field); }
-        p.select_all = false;
-    } else if ev.kind == kgpui_input::EVT_IME_CANCEL {
-        field.composing = false;
-        field.preedit.clear();
-    } else if ev.kind == kgpui_input::EVT_TEXT_INPUT || ev.kind == kgpui_input::EVT_IME_COMMIT ||
-              ev.kind == kgpui_input::EVT_IME_PREEDIT {
-        let marking = ev.kind == kgpui_input::EVT_IME_PREEDIT;
-        if !marking && p.select_all { field.draft.clear(); p.select_all = false; }
-        review_insert(field,ev.text[..],marking);
-    } else { return 0; }
-    if p.on_url { p.url = field; } else { p.label = field; }
-    p.invalid = field.invalid || (p.url.draft.len > 0 && !markdown::validate_url(p.url.draft[..]));
-    return 0;
-}
-
 fn md_toolbar_left(i: i64) -> i64 {
     let starts: i64[18] = [200,232,264,296,339,371,403,435,478,508,538,568,611,643,675,707,739,771];
     return starts[i];
@@ -105,6 +24,7 @@ fn md_toolbar_command(x: i64, y: i64, width: i64, en: bool) -> const u8[:] {
 }
 
 struct MarkdownSurfaceSpec {
+    toolbar_focus: i64 = 0,
     width: i64 = 1280,
     height: i64 = 800,
     theme_mode: i64 = kgpui_theme::THEME_LIGHT,
@@ -176,6 +96,7 @@ fn md_toolbar(c: raster::Canvas&, spec: MarkdownSurfaceSpec, doc: const markdown
     for i in labels.len {
         let x = md_toolbar_left(i);
         if x+30 > right { break; }
+        if i > 0 && spec.toolbar_focus == i { raster::stroke_rect(c,x,4,30,30,1,pal.blue); }
         if i == 17 {
             raster::draw_icon(c,raster::ICON_TABLE,x+8,12,14,pal.body);
         } else if i >= 8 && i <= 11 {

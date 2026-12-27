@@ -117,6 +117,29 @@ def exercise(app, root):
     dismissed = prompt + [key("Escape", 0)]
     check("Alpha", dismissed, "Alpha", (0, 0), save=False)
     check("Alpha", dismissed + [key("b")], "**Alpha**", (1, 0))
+    for x, prefix in ((625, ""), (690, "!")):
+        show = [SOURCE, key("a"), click(x)]
+        cancelled = show + [text("discard-me"), key("Escape", 0), key("Enter", 0)]
+        state = desktop(app, path, cancelled)
+        assert state["mdPromptOpen"] and not state["dirty"]
+        edit = cancelled + [text("https://example.org"), key("Tab", 0), text("甲👩🏽‍💻é乙"),
+                            key("ArrowLeft", 0), key("Backspace", 0), key("ArrowLeft", 4),
+                            text("新", "ime_commit"), key("Enter", 0)]
+        expected = prefix + "[甲新乙](https://example.org)"
+        check("Alpha", edit, expected, (1, 0))
+        check("Alpha", edit + [key("z")], "Alpha", (0, 1))
+        check("Alpha", edit + [key("z"), key("y", 2)], expected, (1, 0))
+        check("Alpha", show + [text("https://example.org"), click(710, 530)], "Alpha", (0, 0), save=False)
+        path.write_text("Alpha")
+        invalid = show + [text("https://example.org/"), text("a"*240), key("Enter", 0)]
+        state = desktop(app, path, invalid)
+        assert state["mdPromptOpen"] and state["mdInvalid"] and not state["dirty"]
+        check("Alpha", invalid + [key("a", 2), text("https://ok.org"), key("Enter", 0)],
+              prefix + "[Alpha](https://ok.org)", (1, 0))
+    source = "[Alpha](https://example.org)"
+    check(source, [SOURCE, key("a"), key("k"), key("End", 0), key("ArrowLeft", 4),
+                   key("ArrowLeft", 4), key("ArrowLeft", 4), text("net"), key("Enter", 0)],
+          "[Alpha](https://example.net)", (1, 0))
     return count
 
 

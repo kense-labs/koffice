@@ -48,6 +48,7 @@ import .workspace_tabs;
 import .workspace_cell;
 import .workspace_pdf_pages;
 import .markdown_surface;
+import .md_prompt;
 import .pdf_surface;
 import .overlay_render;
 
@@ -155,6 +156,7 @@ struct TabEntry {
     ime_composing: bool = false,
     md_styles: bool = false,
     md_preview_focused: bool = false,
+    md_invoker: i64 = 0,
     md_prompt: koffice_surface::MarkdownPrompt = koffice_surface::MarkdownPrompt { .. },
     md_anchor: i64 = -1,
     md_head: i64 = -1,
@@ -1063,7 +1065,7 @@ fn document_key(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
 
 // The public selection is in UTF-16. History stores only the changed UTF-8
 // bytes plus both selections, so branch replay never reapplies a shortcut.
-fn md_open_prompt(ws: DesktopWorkspace&, image: bool) -> bool {
+fn md_open_prompt(ws: DesktopWorkspace&, image: bool, toolbar: bool = false) -> bool {
     let t = ws.tabs[ws.active_tab];
     if t.ime_composing || ws.session.port != 0 { return false; }
     var p = koffice_surface::MarkdownPrompt { .. };
@@ -1080,15 +1082,46 @@ fn md_open_prompt(ws: DesktopWorkspace&, image: bool) -> bool {
     }
     if p.label.invalid || p.url.invalid { return fail(ws,"markdown_link_too_long"); }
     if p.kind.len == 0 { p.kind.append(if image { "image" } else { "link" }); }
+    koffice_surface::prompt_focus(p,true);
+    ws.tabs[ws.active_tab].md_invoker = if !toolbar { 0 } else if image { 14 } else { 12 };
     ws.tabs[ws.active_tab].md_prompt = p;
     return true;
 }
 
 fn md_prompt_input(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
-    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&) -> bool {
+    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&,
+    canvas: const raster::Canvas&, native_clipboard: bool) -> bool {
     var p = ws.tabs[ws.active_tab].md_prompt;
-    let action = koffice_surface::md_prompt_event(p,ev,ws.width,editor_height(ws));
+    var input = ev;
+    if input.kind == kgpui_input::EVT_KEY_DOWN && (input.mods == kgpui_input::MOD_CMD || input.mods == kgpui_input::MOD_CTRL) {
+        let key = input.key[..];
+        let paste = key == "v" || key == "V";
+        let cut = key == "x" || key == "X";
+        if paste || cut || key == "c" || key == "C" {
+            if !native_clipboard || p.label.composing || p.url.composing { return true; }
+            if paste {
+                var text: u8[>..] = [];
+                if !kgpui_native::read_host_clipboard(text) || text.len == 0 { return true; }
+                if text.len > 256 {
+                    p.invalid = true;
+                    if p.on_url { p.url.invalid = true; } else { p.label.invalid = true; }
+                    ws.tabs[ws.active_tab].md_prompt = p;
+                    return true;
+                }
+                input.kind = kgpui_input::EVT_TEXT_INPUT;
+                input.text.append(text[..]);
+            } else {
+                let field = if p.on_url { p.url } else { p.label };
+                let lo = min(p.anchor,p.caret);
+                let hi = max(p.anchor,p.caret);
+                if hi == lo || !kgpui_native::write_host_clipboard(field.draft[lo..hi]) || !cut { return true; }
+                input.key.clear();
+                input.key.append("Delete");
+            }
+        }
+    }
+    let action = koffice_surface::md_prompt_event(p,input,ws.width,editor_height(ws),canvas);
     if action == 1 { p = koffice_surface::MarkdownPrompt { .. }; }
     if action == 2 && !p.label.composing && !p.url.composing {
         if !p.label.invalid && !p.url.invalid && markdown::validate_url(p.url.draft[..]) &&
@@ -2424,6 +2457,7 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
         let spec = koffice_surface::MarkdownSurfaceSpec {
             width: ws.width, height: height, theme_mode: ws.theme_mode,
             edit_mode: t.md_mode, split_ratio_pct: t.md_split_pct,
+            toolbar_focus: if t.md_prompt.kind.len == 0 { t.md_invoker } else { 0 },
             ribbon_collapsed: t.ribbon.collapsed, anchor: t.md_anchor, head: t.md_head,
         };
         ok = koffice_surface::render_markdown_source(frame, spec, md, ws.md_source[..], ws.locale == i18n::LOCALE_EN_US);
@@ -2879,6 +2913,10 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         ws.height = nh;
         for i in ws.tabs.len {
             ui_chrome::resize(ws.tabs[i].ribbon, nw);
+            let owner = ws.tabs[i].md_invoker;
+            if owner > 0 && koffice_surface::md_toolbar_left(owner)+30 > koffice_surface::md_mode_edge(nw,0,ws.locale == i18n::LOCALE_EN_US)-6 {
+                ws.tabs[i].md_invoker = 0;
+            }
             if ws.tabs[i].surface == kgpui_theme::SURFACE_DOCUMENT {
                 let tabs = koffice_surface::word_tabs(nw,ws.locale == i18n::LOCALE_EN_US,ws.tabs[i].word_first);
                 let active = ws.tabs[i].ribbon.active_tab;
@@ -2900,6 +2938,16 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     if !policy::tab_index_valid(ws.active_tab, ws.tabs.len) { return false; }
     let height = editor_height(ws);
     var rt = ws.tabs[ws.active_tab];
+    if rt.md_prompt.kind.len > 0 { return md_prompt_input(ws,ev,doc,sheet,calc,deck,md,pdoc,canvas,native_clipboard); }
+    if rt.md_invoker != 0 && (ev.kind == kgpui_input::EVT_KEY_DOWN || ev.kind == kgpui_input::EVT_MOUSE_DOWN ||
+       ev.kind == kgpui_input::EVT_TEXT_INPUT || ev.kind == kgpui_input::EVT_IME_PREEDIT || ev.kind == kgpui_input::EVT_IME_COMMIT) {
+        if ev.kind == kgpui_input::EVT_KEY_DOWN && ev.mods == 0 && (ev.key[..] == "Enter" || ev.key[..] == "Space" || ev.key[..] == " ") {
+            return md_open_prompt(ws,rt.md_invoker == 14,true);
+        }
+        rt.md_invoker = 0;
+        ws.tabs[ws.active_tab].md_invoker = 0;
+        if ev.kind == kgpui_input::EVT_KEY_DOWN && ev.key[..] == "Escape" { return true; }
+    }
     if rt.overlay.active_dialog == word_proofing::DIALOG {
         return proofing_input(ws,ev,doc,sheet,calc,deck,md,pdoc);
     }
@@ -3021,7 +3069,6 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         }
         return true;
     }
-    if rt.md_prompt.kind.len > 0 { return md_prompt_input(ws,ev,doc,sheet,calc,deck,md,pdoc); }
     if ws.session.port > 0 && !rt.ime_composing && !rt.review.composing &&
         !cm.open && rt.overlay.active_dialog == ui_dialogs::DIALOG_NONE {
         let action = version_history::event(ws.history,ws.session,ws.width,height,ev);
@@ -3226,7 +3273,7 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
                 return true;
             }
             let op = koffice_surface::md_toolbar_command(x,y,ws.width,ws.locale == i18n::LOCALE_EN_US);
-            if op == "link" || op == "image" { return md_open_prompt(ws,op == "image"); }
+            if op == "link" || op == "image" { return md_open_prompt(ws,op == "image",true); }
             if op.len > 0 { return md_format(ws,doc,sheet,calc,deck,md,pdoc,op,"",""); }
             let at = koffice_surface::md_source_hit(ws.md_source[..],t.md_mode,t.md_split_pct,ws.width,height,x,y);
             if at >= 0 {
