@@ -57,6 +57,22 @@ cat "$workbook_dir/state.json"
 
 本地 XLSX 的自动重算可解析支持的命名区域和表格引用。手动计算工作簿保留已有缓存值。显式数组公式和已有溢出区域不会在打字时扩展。核对结果时，请同时检查公式文本和保存后重开的值。
 
+在窄窗中，Word 状态栏会在选中文字后显示校对语言入口。点击弹窗右上角的“关闭”可放弃草稿。焦点返回入口后，按 Enter 可重新打开。
+
+在 Markdown 源码中选中文字，按 ⌘K 打开链接弹窗。按 Tab 在文字和网址之间切换。长网址会随光标水平滚动，用 Shift 加左右方向键选择要替换的部分。每个输入框最多容纳 256 个 UTF-8 字节，超限时保留原内容。按 Enter 确认，或按 Escape 放弃草稿。
+
+下面的[脚本](evidence/office/2026-12-28-prompts/link.json)使用 1280 像素宽的工具栏坐标，从链接按钮打开弹窗。它先取消一次，再按 Enter 重新打开，修正相对路径中的一个字母，确认后撤销、重做并保存。在仓库根目录运行，使用临时副本。
+
+```sh
+d=$(mktemp -d)
+printf '合同📋审阅' > "$d/input.md"
+target/bin/koffice --open "$d/input.md" --width 1280 --height 900 \
+  --script docs/evidence/office/2026-12-28-prompts/link.json --output-state "$d/state.json"
+cat "$d/input.md"
+```
+
+结果应为 `[合同📋审阅](docs/plan.md)`。自动化调用方可以检查状态中的 `eventsProcessed` 为 17、`saveCount` 为 1、`dirty` 为 false。选区从 `mdAnchor=1` 到 `mdHead=7`，其中 📋 占两个 UTF-16 代码单元。
+
 在长 Markdown 文档中，将鼠标移到源码栏或预览栏，再用滚轮浏览。两个区域和各个文件分别记住滚动位置。在源码中设置选区或编辑时，光标会回到可见区域。脚本中的 `select_markdown` 以 UTF-16 计数，选区端点不能放在 CRLF 两个字符之间。
 
 在本地 PDF 上可拖动添加高亮、下划线或删除线。要修改已保存的文字批注，重开后用选择工具点原批注再输入。参见 [PDF 编辑和脚本示例](pdf.md#在指定页面添加标记)。
