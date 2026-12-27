@@ -349,6 +349,24 @@ def markdown(row, directory):
     return result
 
 
+def pdf_host(row, directory):
+    run = subprocess.run([sys.executable, "-B", Path(__file__).resolve(), "--pdf-host"],
+                         cwd=directory, input=json.dumps(row), text=True, capture_output=True, timeout=40)
+    require(run.returncode == 0, run.stderr[-600:] or f"PDF host exit {run.returncode}")
+    return json.loads(run.stdout)
+
+
+def run_pdf_host():
+    from aster_pdf_journeys import host_project
+    lib = Library()
+    try:
+        result = host_project(json.load(sys.stdin), Path.cwd(), lib, require)
+        require(lib.call("runtime_destroy", lib.runtime) == 0, "PDF host session leak")
+        print(json.dumps(result))
+    finally:
+        lib.lib.k_exit()
+
+
 def run_word_host():
     row = json.load(sys.stdin)
     lib = Library()
@@ -373,6 +391,11 @@ def markdown_events(row, directory):
 # Keys are original ACL assertion IDs. File-level projections of visible labels
 # and dirty flags never count as native presentation or focus evidence.
 PROBES = {
+    "text-edit-after-toolbar-focus": (pdf_events, "actual-annotation-contents"),
+    "source-failure-retry": (pdf_host, "retried-source"),
+    "read-only-pdf": (pdf_host, "no-host-write"),
+    "rotation-save-refused-recovery": (pdf_host, "saved-status"),
+    "rotation-save-rejection-recovery": (pdf_host, "saved-status correct-pages source-loaded-twice"),
     "page-extraction-file-fidelity": (pdf_events, "physical-extracted-page original-source-untouched"),
     "page-splitting-file-fidelity": (pdf_events, "both-physical-output-files source-untouched"),
     "merge-file-upload-and-undo": (pdf_events, "merged-page-rotation-preserved original-rotations"),
@@ -450,7 +473,7 @@ def expected(row, key):
 
 def evaluate(row, observed):
     item = PROBES.get(row["name"])
-    channel = "uncovered" if not item else ("sdk_c_abi" if item[0] == word else "desktop_script")
+    channel = "uncovered" if not item else ("sdk_c_abi" if item[0] in (word, pdf_host) else "desktop_script")
     keys = item[1].split() if item else []
     require(set(observed) == set(keys) <= set(row["assertions"]), f"Invalid probe IDs {row['id']}")
     targets = {k: expected(row, k) for k in keys}
@@ -530,7 +553,9 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--word-host"]:
+    if sys.argv[1:] == ["--pdf-host"]:
+        run_pdf_host()
+    elif sys.argv[1:] == ["--word-host"]:
         run_word_host()
     else:
         sys.exit(main())

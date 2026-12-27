@@ -124,6 +124,10 @@ def project(row, directory, desktop, reopen, require):
         return {"merged-page-rotation-preserved": rotations, "original-rotations": sequence("rotation")}
 
     place = [click(434), click(610, 260), text("Reviewed")]
+    if name == "text-edit-after-toolbar-focus":
+        resume = click(617, 270)
+        run(place[:2] + [click(274), resume, resume, text("Reviewed"), save])
+        return {"actual-annotation-contents": structure()}
     if name == "new-text-annotation-save-reopen":
         first = run(place + [save])
         pages = structure()
@@ -147,3 +151,77 @@ def project(row, directory, desktop, reopen, require):
         run(place + [undo, redo, save])
         return {"text-history-preserves-annotation": structure()}
     raise ValueError(name)
+
+
+def host_project(row, directory, lib, require):
+    """Observe SDK receipts, versioned exports and physical files in an isolated host."""
+    from sdk_walk import Slice
+    path = directory / "quality.pdf"
+    source, structure = reference_pdf(row, path)
+    call, read = lib.call, lib.read
+    name = row["name"]
+    loads = []
+
+    def load():
+        data = path.read_bytes()
+        loads.append(len(data))
+        return call("session_open", lib.runtime, b"pdf", data, int(name == "read-only-pdf"))
+
+    if name == "source-failure-retry":
+        path.write_bytes(source[:16])
+        require(load() == -3, "Truncated source accepted")
+        path.write_bytes(source)
+    doc = load()
+    require(doc > 0, "PDF did not open")
+    rotate = b'{"action":"rotate_pdf","page":0,"delta":90}'
+    if name in {"source-failure-retry", "read-only-pdf"}:
+        if name == "read-only-pdf":
+            require(call("session_execute", doc, 0, rotate) == -4 and
+                    call("storage_begin", doc, 0, b"original") == -4, "Read-only write accepted")
+        data = read("session_export", doc, 0)
+        require(data == source and call("session_close", doc, 0) == 0, "Changed initial PDF")
+        if name == "source-failure-retry":
+            path.write_bytes(data)
+            require([p["rotation"] for p in structure()] == [0, 90, 180], "Corrupt recovered source")
+            return {"retried-source": str(len(loads))}
+        writes = 0
+        while call("event_poll", lib.runtime, Slice(None, 0)) > 0:
+            event = json.loads(read("event_poll", lib.runtime))
+            writes += event["type"] == "SaveStarted"
+        require(path.read_bytes() == source, "Read-only source changed")
+        return {"no-host-write": str(writes)}
+
+    require(call("storage_bind", doc, b"original") == 0 and
+            call("session_execute", doc, 0, rotate) == 1, "Failed to stage rotation")
+    ticket = call("storage_begin", doc, 1, b"original")
+    require(ticket > 0, "No initial write ticket")
+    draft = read("storage_export", doc, ticket)
+    # Model cancellation and explicit rejection separately in the SDK protocol.
+    failure = -16 if name == "rotation-save-refused-recovery" else -8
+    require(call("storage_finish", doc, ticket, failure, b"") == failure and
+            call("session_close", doc, 0) == -6 and read("storage_version", doc) == b"original" and
+            path.read_bytes() == source, "Failed write lost the pending edit or changed storage")
+    retry = call("storage_begin", doc, 1, b"original")
+    require(retry > 0 and retry != ticket, "Save ticket reused")
+    saved = read("storage_export", doc, retry)
+    require(saved == draft, "Retry changed draft")
+    path.write_bytes(saved)
+    require(call("storage_finish", doc, retry, 0, b"updated") == 0, "Retry failed")
+    events = []
+    while call("event_poll", lib.runtime, Slice(None, 0)) > 0:
+        event = json.loads(read("event_poll", lib.runtime))
+        if event["session"] == doc and event["type"] in ("SaveAborted", "Saved"):
+            events.append(event)
+    require([(e["request"], e["status"], e["dirty"]) for e in events] ==
+            [(ticket, failure, True), (retry, 0, False)], "Wrong SDK save receipts")
+    require(call("session_close", doc, 0) == 0, "Clean close rejected")
+    pages = structure()
+    require([p["rotation"] for p in pages] == [90, 90, 180], "Lost rotation on save")
+    result = {"saved-status": events[-1]["type"]}
+    if name == "rotation-save-rejection-recovery":
+        reopened = load()
+        require(reopened > 0 and read("session_export", reopened, 0) == saved and
+                call("session_close", reopened, 0) == 0, "Committed PDF did not reopen")
+        result["correct-pages"] = ",".join(str(p["width"]) for p in pages)
+        result["source-loaded-twice"] = str(len(loads))
+    return result

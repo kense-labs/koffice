@@ -53,6 +53,16 @@ class AsterJourneys(unittest.TestCase):
         with self.assertRaises(ValueError):
             j.evaluate(row, observed)
 
+    def test_pdf_retry_does_not_claim_visible_controls(self):
+        row = self.rows["rotation-save-rejection-recovery"]
+        data = {"saved-status": "Saved", "correct-pages": "420,421,422", "source-loaded-twice": "2"}
+        probe = j.evaluate(row, data)["probe"]
+        self.assertEqual(probe["channel"], "sdk_c_abi")
+        self.assertEqual(probe["unmapped"], ["failure-visible", "last-saved-file-retained", "undo-available"])
+        self.assertEqual(probe["mismatches"], [])
+        data["saved-status"] = "SaveAborted"
+        self.assertEqual(j.evaluate(row, data)["probe"]["mismatches"], ["saved-status"])
+
     def test_pdf_reopen_checks_the_saved_annotation_and_keeps_input_unverified(self):
         row = self.rows["new-text-annotation-save-reopen"]
         observed = {key: j.expected(row, key) for key in j.PROBES[row["name"]][1].split()}
