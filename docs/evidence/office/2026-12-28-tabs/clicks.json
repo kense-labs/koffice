@@ -1,0 +1,272 @@
+[
+  {
+    "capture": "view-zh-CN-320.png",
+    "width": 320,
+    "actions": [
+      {
+        "action": "input",
+        "type": "click",
+        "x": 271,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 271,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 271,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 199,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 157,
+        "y": 72
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 258,
+        "y": 72
+      }
+    ],
+    "locale": "zh-CN",
+    "zoomPct": 110,
+    "dirty": false,
+    "eventsProcessed": 6,
+    "undoDepth": 0,
+    "saveCount": 0
+  },
+  {
+    "capture": "view-zh-CN-375.png",
+    "width": 375,
+    "actions": [
+      {
+        "action": "input",
+        "type": "click",
+        "x": 326,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 326,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 246,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 185,
+        "y": 72
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 304,
+        "y": 72
+      }
+    ],
+    "locale": "zh-CN",
+    "zoomPct": 110,
+    "dirty": false,
+    "eventsProcessed": 5,
+    "undoDepth": 0,
+    "saveCount": 0
+  },
+  {
+    "capture": "view-zh-CN-420.png",
+    "width": 420,
+    "actions": [
+      {
+        "action": "input",
+        "type": "click",
+        "x": 340,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 204,
+        "y": 72
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 336,
+        "y": 72
+      }
+    ],
+    "locale": "zh-CN",
+    "zoomPct": 110,
+    "dirty": false,
+    "eventsProcessed": 3,
+    "undoDepth": 0,
+    "saveCount": 0
+  },
+  {
+    "capture": "view-en-US-320.png",
+    "width": 320,
+    "actions": [
+      {
+        "action": "input",
+        "type": "click",
+        "x": 271,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 271,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 271,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 271,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 169,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 157,
+        "y": 72
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 258,
+        "y": 72
+      }
+    ],
+    "locale": "en-US",
+    "zoomPct": 110,
+    "dirty": false,
+    "eventsProcessed": 7,
+    "undoDepth": 0,
+    "saveCount": 0
+  },
+  {
+    "capture": "view-en-US-375.png",
+    "width": 375,
+    "actions": [
+      {
+        "action": "input",
+        "type": "click",
+        "x": 326,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 326,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 326,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 255,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 185,
+        "y": 72
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 304,
+        "y": 72
+      }
+    ],
+    "locale": "en-US",
+    "zoomPct": 110,
+    "dirty": false,
+    "eventsProcessed": 6,
+    "undoDepth": 0,
+    "saveCount": 0
+  },
+  {
+    "capture": "view-en-US-420.png",
+    "width": 420,
+    "actions": [
+      {
+        "action": "input",
+        "type": "click",
+        "x": 371,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 371,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 371,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 255,
+        "y": 18
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 204,
+        "y": 72
+      },
+      {
+        "action": "input",
+        "type": "click",
+        "x": 336,
+        "y": 72
+      }
+    ],
+    "locale": "en-US",
+    "zoomPct": 110,
+    "dirty": false,
+    "eventsProcessed": 6,
+    "undoDepth": 0,
+    "saveCount": 0
+  }
+]
