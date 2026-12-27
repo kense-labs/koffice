@@ -62,6 +62,15 @@ class AsterJourneys(unittest.TestCase):
         observed["exact-editor-patch"]["languages"]["latin"] = "en-GB"
         self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["exact-editor-patch"])
 
+    def test_prompt_does_not_claim_invoker_focus_or_host_result(self):
+        row = self.rows["prompt-escape-stays-closed"]
+        for receipt, mismatches in [("url|closed|13", []), ("url|closed|12", ["stays-closed"]),
+                                    ("url|open|13", ["stays-closed"]), ("label|closed|13", ["field-focus"])]:
+            with patch.object(j, "raster_probe", return_value=receipt):
+                probe = j.evaluate(row, j.prompt_escape(row, Path(".")))["probe"]
+            self.assertEqual(probe["mismatches"], mismatches)
+            self.assertEqual(probe["unmapped"], ["invoker-focus", "cancel-result"])
+
     def test_pdf_phone_rejects_clipping_and_does_not_claim_auto_save(self):
         row = self.rows["narrow-search-and-save-failure-feedback"]
         data = {"search-result-inside-toolbar": True, "search-result-in-viewport": True,

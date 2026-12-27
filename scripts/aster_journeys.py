@@ -34,10 +34,11 @@ def require(ok, msg):
 
 
 PHONE_PROBE = ROOT / "verification/aster/pdf_narrow.k"
+PROMPT_PROBE = ROOT / "verification/aster/prompt.k"
 
 
 def inputs():
-    paths = [BASELINE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
+    paths = [BASELINE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
@@ -379,6 +380,21 @@ def run_word_host():
         lib.lib.k_exit()
 
 
+def raster_probe(source, directory, *args):
+    exe = directory / source.stem
+    subprocess.run([k_compiler(), "build", source, "--offline", "--locked", "--debug", "-o", exe],
+                   cwd=ROOT, check=True, env=tool_env(), timeout=300, stdout=sys.stderr)
+    return subprocess.check_output([exe, *args], cwd=ROOT, env=tool_env(), text=True, timeout=60).strip()
+
+
+def prompt_escape(row, directory):
+    steps = {s["id"]: s["acl"] for s in row["steps"]}
+    require('key = "Escape"' in steps["cancel-prompt"] and "stable_for_ms = 300" in steps["stays-closed"]
+            and "sample_interval_ms = 25" in steps["stays-closed"], "Prompt timing or key changed")
+    field, state, samples = raster_probe(PROMPT_PROBE, directory).split("|")
+    return {"field-focus": field == "url", "stays-closed": state == "closed" and samples == "13"}
+
+
 def pdf_phone(row, directory):
     from aster_pdf_journeys import reference_pdf
     phone = next(s["acl"] for s in row["steps"] if s["id"] == "phone")
@@ -386,11 +402,7 @@ def pdf_phone(row, directory):
             "Narrow PDF input changed")
     path = directory / "feedback.pdf"
     source, _ = reference_pdf(row, path)
-    exe = directory / "phone"
-    subprocess.run([k_compiler(), "build", PHONE_PROBE, "--offline", "--locked", "--debug", "-o", exe],
-                   cwd=ROOT, check=True, env=tool_env(), timeout=300, stdout=sys.stderr)
-    observed = subprocess.check_output([exe, path], cwd=ROOT, env=tool_env(), text=True, timeout=60)
-    count, status, retry = observed.strip().split("|")
+    count, status, retry = raster_probe(PHONE_PROBE, directory, path).split("|")
     require(count == "1 / 3" and retry == "retry" and path.read_bytes() == source,
             "Missing search count, retry or unchanged reference")
     # The K probe checks all ink pixels of uncut reference labels against
@@ -464,6 +476,7 @@ def markdown_events(row, directory):
 # Keys are original ACL assertion IDs. File-level projections of visible labels
 # and dirty flags never count as native presentation or focus evidence.
 PROBES = {
+    "prompt-escape-stays-closed": (prompt_escape, "field-focus stays-closed"),
     "localized-dialog-close": (proofing_events, "dialog-closed"),
     "picker-search-and-nested-escape": (proofing_events, "dialog-retained dialog-closed"),
     "proofing-pointer-close": (proofing_events, "input-collapsed exact-editor-patch"),
@@ -521,7 +534,7 @@ def expected(row, key):
     if row["suite"] == "controls-journeys":
         if key == "exact-editor-patch":
             return json.loads(value(row, key))
-        predicate = {"dialog-closed": "hidden", "dialog-retained": "visible",
+        predicate = {"field-focus": "focused", "stays-closed": "hidden", "dialog-closed": "hidden", "dialog-retained": "visible",
                      "input-collapsed": "collapsed", "apply-reachable": "pointer_reachable"}[key]
         acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
         require(f"{predicate} = role(" in acl, f"Missing {predicate} assertion")
@@ -568,7 +581,7 @@ def expected(row, key):
 def evaluate(row, observed):
     item = PROBES.get(row["name"])
     channel = "uncovered" if not item else ("sdk_c_abi" if item[0] in (word, pdf_host) else "desktop_script")
-    if item and item[0] == pdf_phone:
+    if item and item[0] in (pdf_phone, prompt_escape):
         channel = "desktop_raster"
     keys = item[1].split() if item else []
     require(set(observed) == set(keys) <= set(row["assertions"]), f"Invalid probe IDs {row['id']}")
