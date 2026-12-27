@@ -31,6 +31,20 @@ def run(command, cwd, env, timeout):
     return process
 
 
+def run_driver(command, cwd, env, timeout):
+    # AppKit may finish the frame budget before the process gets a key
+    # window. Retry only an idle launch, never a dispatched input or error.
+    for attempt in range(3):
+        if "--output-state" in command:
+            Path(command[command.index("--output-state") + 1]).unlink(missing_ok=True)
+        process = run(command, cwd, env, timeout)
+        if "KOFFICE_APPKIT_READY" in process.stderr:
+            windows = re.findall(r"KOFFICE_APPKIT_READY window=(\d+)", process.stderr)
+            require(len(windows) == 1 and int(windows[0]) > 0, "Expected exactly one key window")
+            return process
+    raise RuntimeError(f"No key window for {env.get('KOFFICE_APPKIT_SCENARIO', 'file tabs')}")
+
+
 def build_driver(stage, env):
     # Keep the distributed application unmodified. The only link difference
     # in the GUI driver is an additional translation unit that posts NSEvents.
@@ -48,7 +62,9 @@ def build_driver(stage, env):
     build.write_text(original.replace(old, old[:-2] + f', "c_src/{DRIVER.name}"];'), encoding="utf-8")
     exe = stage / "koffice"
     run([compiler, "lock", "--offline"], stage, env, 120)
-    run([compiler, "build", "apps/koffice/main.k", "--offline", "--locked", "-o", exe], stage, env, 300)
+    # A cold optimized link competes with the frozen unit builds on CI.
+    # Keep the per-window deadlines independent of the build budget.
+    run([compiler, "build", "apps/koffice/main.k", "--offline", "--locked", "-o", exe], stage, env, 1800)
     return exe
 
 
@@ -98,12 +114,33 @@ def check_review_xml(path, initial_text):
             "Resolved status or reply linkage did not persist")
 
 
+def check_narrow_zoom(driver, stage, env, report):
+    doc = stage / "narrow.docx"
+    shutil.copyfile(ROOT / "verification/fixtures/docx/doc_01.docx", doc)
+    original = sha256_file(doc)
+    results = report["word_narrow_zoom"] = []
+    for width in (320, 375, 420):
+        for scenario, expected in (("word-minus", 80), ("word-plus", 100)):
+            out = stage / f"{scenario}-{width}.json"
+            launch = run_driver([driver, "--gui", "--gui-max-frames", "100", "--output-state", out,
+                          "--width", str(width), "--height", "720", "--open", doc],
+                         stage, dict(env, KOFFICE_APPKIT_SCENARIO=scenario), 60)
+            windows = re.findall(r"KOFFICE_APPKIT_ZOOM window=(\d+) width=(\d+)", launch.stderr)
+            require(len(windows) == 1 and int(windows[0][0]) > 0 and int(windows[0][1]) == width,
+                    f"{scenario} did not reach a {width}px key window: {windows}")
+            state = json.loads(out.read_text(encoding="utf-8"))
+            require(state["ok"] and state["surface"] == "document" and state["path"] == str(doc)
+                    and not state["dirty"] and state["zoomPct"] == expected and sha256_file(doc) == original,
+                    f"{scenario} at {width}px: {state}")
+            results.append({"width": width, "action": scenario, "zoomPct": state["zoomPct"]})
+
+
 def check_review_window(driver, stage, env, report):
     doc = stage / "review.docx"
     shutil.copyfile(ROOT / "verification/fixtures/docx/doc_01.docx", doc)
     initial_text = document_text(doc)
     out = stage / "review-state.json"
-    launch = run([driver, "--gui", "--gui-max-frames", "100", "--output-state", out,
+    launch = run_driver([driver, "--gui", "--gui-max-frames", "100", "--output-state", out,
                   "--width", "1280", "--height", "800", "--locale", "zh-CN", "--open", doc],
                  stage, dict(env, KOFFICE_APPKIT_SCENARIO="docx-review"), 60)
     windows = re.findall(r"KOFFICE_APPKIT_REVIEW window=(\d+)", launch.stderr)
@@ -158,7 +195,7 @@ def check_live_notes(driver, stage, env, report):
                 attempt += 1
                 time.sleep(0.1)
             require(state["room"]["revision"] == 0, "Reader did not start on an unedited version")
-            run_editor = run([driver, "--gui", "--gui-max-frames", "100", "--open", editor,
+            run_editor = run_driver([driver, "--gui", "--gui-max-frames", "100", "--open", editor,
                               "--room-port", port], stage, dict(env, KOFFICE_APPKIT_SCENARIO="pptx-notes",
                                                                KOFFICE_ROOM_TOKEN=room.tokens["edit"]), 60)
             require(listener.poll() is None, "Reader exited before editor finished")
@@ -197,7 +234,7 @@ def check_native_edits(driver, stage, env, report):
     def execute(name, target, prepare):
         setup = stage / (name + ".json")
         setup.write_text(json.dumps(prepare), encoding="utf-8")
-        proc = run([driver, "--gui", "--gui-max-frames", "75", "--open", target, "--script", setup],
+        proc = run_driver([driver, "--gui", "--gui-max-frames", "75", "--open", target, "--script", setup],
                    stage, dict(env, KOFFICE_APPKIT_SCENARIO=name), 60)
         state = json.loads(proc.stdout)
         require(not state["dirty"] and state["saveCount"] == 1, f"{name} did not save")
@@ -227,7 +264,7 @@ def check_native_edits(driver, stage, env, report):
     shutil.copyfile(room.seed, local)
     with room.serving():
         room.client("edit", [dict(action="type_text", text="draft")], "draft")
-        proc = run([driver, "--gui", "--gui-max-frames", "80", "--open", local, "--room-port", str(room.port)],
+        proc = run_driver([driver, "--gui", "--gui-max-frames", "80", "--open", local, "--room-port", str(room.port)],
                    stage, dict(env, KOFFICE_APPKIT_SCENARIO="room-history", KOFFICE_ROOM_TOKEN=room.tokens["owner"]), 60)
         result = json.loads(proc.stdout)
         require(result["room"]["revision"] == 2 and result["room"]["versions"][-1]["kind"] == 9
@@ -245,7 +282,7 @@ def check_markdown_window(driver, stage, env, report):
     def launch(name):
         path = stage / f"{name}.md"
         path.write_bytes(original.encode("utf-8"))
-        proc = run([driver, "--gui", "--gui-max-frames", "75", "--open", path],
+        proc = run_driver([driver, "--gui", "--gui-max-frames", "75", "--open", path],
                    stage, dict(env, KOFFICE_APPKIT_SCENARIO=name), 60)
         windows = re.findall(r"KOFFICE_APPKIT_MARKDOWN window=(\d+)", proc.stderr)
         require(len(windows) == 1 and int(windows[0]) > 0, f"No native input for {name}")
@@ -302,7 +339,7 @@ def check_window(stage, env, report):
     driver = build_driver(stage, env)
     report["driver_sha256"] = sha256_file(driver)
     out = stage / "window-state.json"
-    launch = run([driver, "--gui", "--gui-max-frames", "100", "--output-state", out,
+    launch = run_driver([driver, "--gui", "--gui-max-frames", "100", "--output-state", out,
                   "--open", first, "--open", second, "--open", sheet, "--open", doc], stage, env, 60)
     windows = re.findall(r"KOFFICE_APPKIT_QUEUE window=(\d+)", launch.stderr)
     require(len(windows) == 1 and int(windows[0]) > 0,
@@ -324,6 +361,7 @@ def check_window(stage, env, report):
         reopened = json.loads(run([PRODUCTION, "--open", file], stage, env, 30).stdout)
         require(reopened["ok"] and not reopened["dirty"] and reopened["path"] == str(file),
                 f"Production reopen failed for {file.name}")
+    check_narrow_zoom(driver, stage, env, report)
     check_review_window(driver, stage, env, report)
     check_live_notes(driver, stage, env, report)
     check_native_edits(driver, stage, env, report)

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from gate_collaboration import verify_notes, workspace_state
 from gate_e2e import check_pdf_revision
-from gate_native_e2e import DRIVER, OUT, build_driver, document_text, require, run, worksheet
+from gate_native_e2e import DRIVER, OUT, build_driver, document_text, require, run_driver, worksheet
 from toolchain import ROOT, sha256_file, tool_env
 
 FIXTURES = {"docx": "doc_01.docx", "xlsx": "sheet_01.xlsx", "pptx": "deck_01.pptx",
@@ -61,13 +61,13 @@ class Native:
         stage = self.driver.parent
         env = environment(stage)
         env.update(KOFFICE_APPKIT_SCENARIO="bombadil-" + ext, KOFFICE_TEST_VALUE=str(value))
-        args = [self.driver, "--open", doc, "--gui", "--gui-max-frames", "40"]
+        args = [self.driver, "--open", doc, "--gui", "--gui-max-frames", "100"]
         if ext == "pdf":
             # The desktop keyboard adds the annotation after a scripted rotation.
             setup = self.work / "rotate.json"
             setup.write_text('[{"action":"rotate_pdf","delta":90}]', encoding="utf-8")
             args.extend(["--script", setup])
-        proc = run(args, stage, env, 60)
+        proc = run_driver(args, stage, env, 60)
         hit = re.findall(r"KOFFICE_BOMBADIL window=(\d+) value=(\d+)", proc.stderr)
         require(len(hit) == 1 and int(hit[0][0]) > 0 and int(hit[0][1]) == value,
                 f"{name} did not reach a real key window")

@@ -53,6 +53,7 @@ static void exercise(NSWindow *window) {
     static BOOL submitted = NO;
     if (submitted) return;
     submitted = YES;
+    fprintf(stderr, "KOFFICE_APPKIT_READY window=%ld\n", (long)window.windowNumber);
     if ([NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"] isEqualToString:@"docx-review"]) {
         reviewDocument(window);
         return;
@@ -67,6 +68,14 @@ static void exercise(NSWindow *window) {
     }
     const NSEventModifierFlags cmd = NSEventModifierFlagCommand;
     NSString *scenario = NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"];
+    if ([scenario isEqualToString:@"word-minus"] || [scenario isEqualToString:@"word-plus"]) {
+        NSSize size = window.contentView.bounds.size;
+        CGFloat x = size.width - ([scenario isEqualToString:@"word-minus"] ? 148 : 22);
+        click(window, x, size.height - 14);
+        fprintf(stderr, "KOFFICE_APPKIT_ZOOM window=%ld width=%ld\n",
+                (long)window.windowNumber, (long)size.width);
+        return;
+    }
     if ([scenario isEqualToString:@"md-format"] || [scenario isEqualToString:@"md-modal"]) {
         key(window, @"2", 19, cmd); // Source mode.
         key(window, @"a", 0, cmd);
@@ -135,22 +144,23 @@ static void exercise(NSWindow *window) {
     }
     // Two Markdown files, a spreadsheet, then a DOCX. The application starts
     // on the last file. Both save operations and tab changes are user events.
-    click(window, 60, 18);
+    CGFloat fileBar = NSHeight(window.contentView.bounds) - 16;
+    click(window, 60, fileBar);
     key(window, @"a", 0, 0);
     key(window, @"z", 6, cmd);
     key(window, @"z", 6, cmd | NSEventModifierFlagShift);
     key(window, @"s", 1, cmd);
-    click(window, 240, 18);
+    click(window, 240, fileBar);
     key(window, @"b", 11, 0);
     key(window, @"s", 1, cmd);
-    click(window, 420, 18);
+    click(window, 420, fileBar);
     click(window, 187, 202); // B2, center of the second visible row and column.
     key(window, @"7", 26, 0);
     key(window, @"s", 1, cmd);
-    click(window, 600, 18);
+    click(window, 600, fileBar);
     key(window, @"d", 2, 0);
     key(window, @"s", 1, cmd);
-    click(window, 60, 18);
+    click(window, 60, fileBar);
     fprintf(stderr, "KOFFICE_APPKIT_QUEUE window=%ld\n", (long)window.windowNumber);
 }
 
