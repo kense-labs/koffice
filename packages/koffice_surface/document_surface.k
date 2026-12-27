@@ -22,6 +22,7 @@ struct DocumentSurfaceSpec {
     english: bool = false,
     dirty: bool = false,
     proofing_enabled: bool = false,
+    proofing_focus: i64 = 0,
     // Paragraphs are one-based. Zero deliberately paints no editing affordances.
     caret_paragraph: i64 = 0,
     caret_byte: i64 = 0,
@@ -495,6 +496,11 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
         12,sy,status_right,if compact_zoom && show_language { by } else { spec.height });
     if show_language {
         raster::fill_rounded_rect(c,bx,by,98,20,4,pal.panel_strong);
+        if spec.proofing_focus == word_proofing::STATUS_BUTTON { raster::stroke_rect(c,bx,by,98,20,1,pal.blue); }
+        if spec.proofing_focus == word_proofing::REVIEW_BUTTON && spec.ribbon_tab == WORD_REVIEW && !spec.ribbon_collapsed {
+            let span = word_tool_width(clamp(spec.width,320,4096));
+            raster::stroke_rect(c,8+2*span,42,span-4,62,1,pal.blue);
+        }
         raster::draw_text(c,bx+7,by+3,if spec.english { "Language…" } else { "校对语言…" }, 11,pal.blue);
     }
     draw_status_zoom(c, spec.width, sy, z, pal, pal.blue, compact_zoom);

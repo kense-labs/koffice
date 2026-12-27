@@ -6,6 +6,8 @@ import koffice_docx;
 import koffice_raster;
 
 const DIALOG: i64 = 7;
+const STATUS_BUTTON: i64 = 1;
+const REVIEW_BUTTON: i64 = 2;
 const CANCEL: i64 = -1;
 const APPLY: i64 = 1;
 const STYLE_FOCUS: i64 = 1;
@@ -89,6 +91,14 @@ fn choose(d: Draft&) {
     d.expanded = false;
 }
 
+fn close_hit(dx: i64, dy: i64) -> bool
+    ensures horizontal: !result || (dx >= 12 && dx < 68)
+    ensures vertical: !result || (dy >= 4 && dy < 33)
+    ensures reachable: dx < 12 || dx >= 68 || dy < 4 || dy >= 33 || result
+{
+    return dx >= 12 && dx < 68 && dy >= 4 && dy < 33;
+}
+
 fn event(d: Draft&, box: Layout, ev: const kgpui_input::UiEvent&) -> i64 {
     let key = ev.key[..];
     if ev.kind == kgpui_input::EVT_IME_PREEDIT { d.composing = true; return 0; }
@@ -98,6 +108,7 @@ fn event(d: Draft&, box: Layout, ev: const kgpui_input::UiEvent&) -> i64 {
     let right = box.x+box.width;
     if ev.kind == kgpui_input::EVT_MOUSE_DOWN {
         if ev.x < box.x || ev.x >= right || ev.y < box.y || ev.y >= box.buttons+46 { return CANCEL; }
+        if close_hit(right-1-ev.x,ev.y-box.y) { return CANCEL; }
         if ev.y >= box.buttons && ev.y < box.buttons+30 {
             if ev.x >= right-198 && ev.x < right-112 { return CANCEL; }
             if ev.x >= right-102 && ev.x < right-16 && !d.unsupported { return APPLY; }
@@ -175,6 +186,8 @@ fn render(c: raster::Canvas&, box: Layout, d: Draft, p: kgpui_theme::Palette, en
     raster::fill_rounded_rect(c,box.x,y,box.width,h,8,p.panel);
     raster::stroke_rect(c,box.x,y,box.width,h,1,p.line_strong);
     raster::draw_text(c,x,y+14,if en { "Set proofing language" } else { "设置校对语言" },15,p.ink);
+    let close = if en { "Close" } else { "关闭" };
+    raster::draw_text(c,right-40-raster::measure_canvas_text(c,close,13)/2,y+11,close,13,p.blue);
     let caption = if en { if width < 240 { "Latin" } else { "Latin text in selection" } }
         else if width < 240 { "拉丁文字" } else { "选区的拉丁文字校对语言" };
     raster::draw_text(c,x,y+42,caption,12,p.muted);

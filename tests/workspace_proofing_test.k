@@ -121,3 +121,26 @@ fn test_inherit_latin_preserves_other_languages_and_skips_unset_runs() {
     var after = docx_format::LanguageSelection { .. };
     assert(docx_format::edit_selection(book,1,1,4,0,false,"",after,true) == 0 && !after.mixed && after.value.len == 0);
 }
+
+fn test_localized_close_button_dismisses_both_layers() {
+    for w in [320,375,420,1280] {
+        let box = word_proofing::layout(w,720);
+        let right = box.x+box.width;
+        for x in [right-68,right-40,right-13] {
+            for y in [box.y+4,box.y+18,box.y+32] {
+                var d = word_proofing::Draft { .. };
+                let ev = kgpui_input::UiEvent { kind:kgpui_input::EVT_MOUSE_DOWN,x:x,y:y,.. };
+                assert(word_proofing::event(d,box,ev) == word_proofing::CANCEL);
+            }
+        }
+        var d = word_proofing::Draft { .. };
+        var ev = kgpui_input::UiEvent { kind:kgpui_input::EVT_MOUSE_DOWN,x:right-40,y:box.y+33,.. };
+        assert(word_proofing::event(d,box,ev) == 0 && d.expanded);
+        ev.x = right-69;
+        ev.y = box.y+12;
+        assert(word_proofing::event(d,box,ev) == 0 && d.expanded);
+        ev.x = right-40;
+        d.composing = true;
+        assert(word_proofing::event(d,box,ev) == 0 && d.composing);
+    }
+}

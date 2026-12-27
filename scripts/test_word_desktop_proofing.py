@@ -80,6 +80,21 @@ def exercise(app, aster, root):
             assert fmt["language"] == tag and fmt["bold"] == "true", fmt
             assert fmt["language.eastAsia"] == "zh-CN" and fmt["language.complexScript"] == "ar-SA", fmt
 
+    for width, trigger, close_x in ((320, click(56, 709), 270), (375, click(56, 709), 325),
+                                    (420, click(56, 709), 364), (1280, open_button, 794)):
+        for locale in ("zh-CN", "en-US"):
+            for dpr in (1, 2):
+                close = click(close_x, 154)
+                steps = [trigger, text("fr-CA"), close]
+                for reopen in (False, True):
+                    extra = [key("Enter")] if reopen else []
+                    _, state, saved = attempt(f"close-{width}-{locale}-{dpr}-{reopen}", steps + extra,
+                                               width=width, locale=locale, dpr=dpr)
+                    assert state["dialog"] == (7 if reopen else 0) and not state["dirty"], state
+                    assert state["undoDepth"] == state["saveCount"] == 0 and saved == xml
+    review = [click(293, 18), click(336, 72), click(364, 154), key("Enter")]
+    _, state, saved = attempt("review-return", review, width=420)
+    assert state["dialog"] == 7 and not state["dirty"] and saved == xml
     check("pointer", [open_button, choose, apply], "en-GB")
     check("custom", custom, "pt-BR", locale="en-US")
     for width in (320, 375, 420):

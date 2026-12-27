@@ -165,6 +165,7 @@ struct TabEntry {
     word_first: i64 = 0,
     word_ruler: bool = false,
     ribbon: ui_chrome::RibbonState = ui_chrome::RibbonState { .. },
+    proofing_owner: i64 = 0,
     proofing: word_proofing::Draft = word_proofing::Draft { .. },
     overlay: ui_dialogs::OverlayState = ui_dialogs::OverlayState { .. },
 }
@@ -932,7 +933,7 @@ fn set_proofing_language(ws: DesktopWorkspace&,
     },patch.language[..]);
 }
 
-fn open_proofing(ws: DesktopWorkspace&) -> bool {
+fn open_proofing(ws: DesktopWorkspace&, owner: i64 = word_proofing::STATUS_BUTTON) -> bool {
     var t = ws.tabs[ws.active_tab];
     if !word_proofing::has_selection(t.caret_paragraph,t.caret_byte,t.anchor_byte) { return true; }
     var book = opc::Book { .. };
@@ -954,6 +955,7 @@ fn open_proofing(ws: DesktopWorkspace&) -> bool {
         let rows = word_proofing::layout(ws.width,editor_height(ws)).rows;
         draft.offset = max(0,draft.index-rows+1);
     }
+    t.proofing_owner = owner;
     t.proofing = draft;
     t.overlay.active_dialog = word_proofing::DIALOG;
     t.ribbon.dialog_open = true;
@@ -989,7 +991,7 @@ fn proofing_input(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         ws.tabs[index].proofing = draft;
         ws.tabs[index].overlay.active_dialog = word_proofing::DIALOG;
         ws.tabs[index].ribbon.dialog_open = true;
-    }
+    } else { ws.tabs[index].proofing_owner = 0; }
     return true;
 }
 
@@ -2431,6 +2433,7 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
             zoom_pct: t.zoom_pct, scroll_y: t.scroll_y, dirty: t.dirty, english: ws.locale == i18n::LOCALE_EN_US,
             show_review_pane: t.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS,
             proofing_enabled: ws.session.port == 0 && t.text_format == 0,
+            proofing_focus: if t.overlay.active_dialog == ui_dialogs::DIALOG_NONE { t.proofing_owner } else { 0 },
             contextual_tab: 0, caret_paragraph: t.caret_paragraph, caret_byte: t.caret_byte, anchor_byte: t.anchor_byte,
         };
         ok = koffice_surface::render_document_surface(frame, spec, doc);
@@ -2832,7 +2835,7 @@ fn word_tool(ws: DesktopWorkspace&, action: i64, doc: writer::WriterDocument&, s
         enter.key.append("Enter");
         return document_key(ws,enter,doc,sheet,calc,deck,md,pdoc);
     }
-    if action == koffice_surface::WORD_LANGUAGE { return open_proofing(ws); }
+    if action == koffice_surface::WORD_LANGUAGE { return open_proofing(ws,word_proofing::REVIEW_BUTTON); }
     if action == koffice_surface::WORD_FIND { return command(ws,doc,sheet,calc,deck,md,pdoc,cm,ui_shortcuts::CMD_FIND); }
     if action == koffice_surface::WORD_COMMENT {
         t.overlay.active_pane = ui_dialogs::PANE_REVIEW_COMMENTS;
@@ -2967,6 +2970,18 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         rt.format_focus = false;
         ws.tabs[ws.active_tab].format_focus = false;
         if ev.kind == kgpui_input::EVT_KEY_DOWN && ev.key[..] == "Escape" { return true; }
+    }
+    if rt.proofing_owner != 0 && (ev.kind == kgpui_input::EVT_KEY_DOWN || ev.kind == kgpui_input::EVT_MOUSE_DOWN ||
+       ev.kind == kgpui_input::EVT_TEXT_INPUT || ev.kind == kgpui_input::EVT_IME_PREEDIT || ev.kind == kgpui_input::EVT_IME_COMMIT) {
+        let owner = rt.proofing_owner;
+        rt.proofing_owner = 0;
+        ws.tabs[ws.active_tab].proofing_owner = 0;
+        if ev.kind == kgpui_input::EVT_KEY_DOWN && ev.mods == 0 && !rt.ime_composing && !cm.open &&
+           rt.overlay.active_dialog == ui_dialogs::DIALOG_NONE && rt.text_format == 0 && ws.session.port == 0 &&
+           word_proofing::has_selection(rt.caret_paragraph,rt.caret_byte,rt.anchor_byte) {
+            if ev.key[..] == "Enter" || ev.key[..] == "Space" || ev.key[..] == " " { return open_proofing(ws,owner); }
+            if ev.key[..] == "Escape" { return true; }
+        }
     }
     let cycle = ev.kind == kgpui_input::EVT_KEY_DOWN && ev.key[..] == "Tab" &&
         (ev.mods == kgpui_input::MOD_CTRL || ev.mods == (kgpui_input::MOD_CTRL | kgpui_input::MOD_SHIFT));
