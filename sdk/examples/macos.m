@@ -902,6 +902,25 @@ static void installMenus(void) {
     [NSApp postEvent:wake atStart:NO];
 }
 
+// Ordering a window is asynchronous. Yield to AppKit until drawRect:
+// has consumed a real K frame. Never replay a proposal or approval.
+- (void)runSmokeWhenDrawnBefore:(NSTimeInterval)deadline {
+    [_surface displayIfNeeded];
+    if (_surface.draws == 0) {
+        if (NSProcessInfo.processInfo.systemUptime >= deadline) {
+            fprintf(stderr, "No initial editor frame within two seconds\n");
+            [self stopHost];
+            return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 16 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            [self runSmokeWhenDrawnBefore:deadline];
+        });
+        return;
+    }
+    self.passed = [self runSmoke];
+    [self stopHost];
+}
+
 - (void)startHost {
     if (!self.smoke) {
         installMenus();
@@ -911,7 +930,11 @@ static void installMenus(void) {
     }
     [_window orderWindow:NSWindowBelow relativeTo:0];
     dispatch_async(dispatch_get_main_queue(), ^{
-        self.passed = self.fileSmoke ? [self runFileSmoke] : self.output ? [self runEditSmoke] : [self runSmoke];
+        if (!self.output && !self.fileSmoke) {
+            [self runSmokeWhenDrawnBefore:NSProcessInfo.processInfo.systemUptime + 2.0];
+            return;
+        }
+        self.passed = self.fileSmoke ? [self runFileSmoke] : [self runEditSmoke];
         [self stopHost];
     });
 }
