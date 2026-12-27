@@ -63,6 +63,17 @@ def check_collaboration_reports(collaboration: dict, native: dict) -> None:
         raise SystemExit("Missing native formatting, fill or restore evidence")
 
 
+def check_native_word(native):
+    zoom, find = native.get("word_narrow_zoom"), native.get("word_narrow_find")
+    widths = (320, 375, 420)
+    expected = [dict(width=w, action=action, zoomPct=pct) for w in widths
+                for action, pct in (("word-minus", 80), ("word-plus", 100))]
+    dialogs = [dict(width=w, dialog=1) for w in widths]
+    # JSON equality also distinguishes booleans from dialog 1 and integer widths.
+    if json.dumps([zoom, find], sort_keys=True) != json.dumps([expected, dialogs], sort_keys=True):
+        raise SystemExit("Missing native narrow Word zoom or Find evidence")
+
+
 def check_model_reports(formal: dict) -> None:
     locked = json.loads((ROOT / "verification/models.lock").read_text(encoding="utf-8"))
     current = {p.name: sha256_file(p) for p in TLA_DIR.iterdir() if p.suffix in (".tla", ".cfg")}
@@ -114,6 +125,7 @@ def check_release_reports() -> None:
         raise SystemExit("Native or performance evidence refers to a different build")
 
     native = reports["native-e2e"]
+    check_native_word(native)
     formatting = native.get("native_markdown", {})
     modal = native.get("native_markdown_modal", {})
     if (native.get("driver_builder") != sha256_file(ROOT / "scripts/gate_native_e2e.py")

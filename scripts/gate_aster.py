@@ -1,5 +1,6 @@
 """Aster replacement checks. Local probes can block a release, never grant a receipt."""
 import argparse
+from contextlib import contextmanager
 from collections import Counter
 import importlib
 import json
@@ -104,12 +105,23 @@ def check_files(rows, lock):
 
 def native_report(binaries):
     native = report("native-e2e")
-    require(native["ok"] is True and native["production_sha256"] == binaries["koffice"]
+    require(native["ok"] is True, f"native-e2e: {native.get('error', 'incomplete run')}")
+    require(native["production_sha256"] == binaries["koffice"]
             and native["build_manifest"] == sha256_file(ROOT / "target/bin/build.json")
             and native["driver_builder"] == sha256_file(ROOT / "scripts/gate_native_e2e.py")
             and native["driver_source_sha256"] == sha256_file(ROOT / "scripts/native/workspace_events.m"),
             "missing or stale native evidence")
+    package_release.check_native_word(native)
     return native
+
+
+@contextmanager
+def independent_check(gaps, label):
+    """Retain successful sibling checks while keeping the group blocked."""
+    try:
+        yield
+    except (SystemExit, RuntimeError, ImportError, AssertionError, *ga.ERRORS) as exc:
+        gaps.append(f"{label}: {type(exc).__name__}: {exc}")
 
 
 def probe(group, lock, binaries):
@@ -150,40 +162,54 @@ def probe(group, lock, binaries):
         expected = ga.inventory(ROOT)[enterprise_mcp.KEY]["binding"]["assertions"][0]["expected"]
         require(ga.canonical(items["office_install_compat"]) == ga.canonical(expected), "offline install mismatch")
     if group == "editors":
-        items["markdown"] = markdown_summary(report("enterprise-markdown"))
-        gaps.extend(items["markdown"]["failures"])
-        summary = aster_journeys.check_report(report("aster-journeys"))
-        items["journeys"] = summary
-        if summary["mismatches"]:
-            gaps.append(f'{summary["mismatches"]} mismatched journey assertions')
-        native = native_report(binaries)
-        items["native"] = {k: native[k] for k in ("native_markdown", "native_markdown_modal")}
-        package_release.check_bombadil_report(report("bombadil"))
-        package_release.check_markdown_walk(report("bombadil-markdown"))
-        items["bombadil_markdown"] = "walk and replay"
+        with independent_check(gaps, "enterprise-markdown"):
+            items["markdown"] = markdown_summary(report("enterprise-markdown"))
+            gaps.extend(items["markdown"]["failures"])
+        with independent_check(gaps, "aster-journeys"):
+            summary = aster_journeys.check_report(report("aster-journeys"))
+            items["journeys"] = summary
+            if summary["mismatches"]:
+                gaps.append(f'{summary["mismatches"]} mismatched journey assertions')
+        with independent_check(gaps, "native"):
+            native = native_report(binaries)
+            items["native"] = {k: native[k] for k in ("native_markdown", "native_markdown_modal",
+                                                       "word_narrow_zoom", "word_narrow_find")}
+        with independent_check(gaps, "bombadil"):
+            package_release.check_bombadil_report(report("bombadil"))
+            items["bombadil"] = "walk and replay"
+        with independent_check(gaps, "bombadil-markdown"):
+            package_release.check_markdown_walk(report("bombadil-markdown"))
+            items["bombadil_markdown"] = "walk and replay"
     if group == "collab":
-        data = report("collaboration")
-        require(data["ok"] is True and data["binary_sha256"] == binaries["koffice"]
-                and data["cli_sha256"] == binaries["koffice-cli"], "stale collaboration evidence")
-        package_release.check_collaboration_reports(data, native_report(binaries))
-        pilot = report("aster-pilot")
-        package_release.check_pilot(pilot)
-        items["synthetic_migration_pilot"] = pilot["formats"]
-        drafts = report("room-drafts")
-        package_release.check_drafts(drafts)
-        items["offline_drafts"] = drafts["formats"]
-        items["roster"] = drafts["roster"]
-        items["controlled"] = drafts["controlled"]
-        walk = report("bombadil-drafts")
-        package_release.check_draft_walk(walk)
-        items["draft_walk"] = walk["walk"]
-        items["two_writers"] = [row["format"] for row in data["formats"]]
+        with independent_check(gaps, "collaboration"):
+            data = report("collaboration")
+            require(data["ok"] is True and data["binary_sha256"] == binaries["koffice"]
+                    and data["cli_sha256"] == binaries["koffice-cli"], "stale collaboration evidence")
+            package_release.check_collaboration_reports(data, native_report(binaries))
+            items["two_writers"] = [row["format"] for row in data["formats"]]
+        with independent_check(gaps, "aster-pilot"):
+            pilot = report("aster-pilot")
+            package_release.check_pilot(pilot)
+            items["synthetic_migration_pilot"] = pilot["formats"]
+        with independent_check(gaps, "room-drafts"):
+            drafts = report("room-drafts")
+            package_release.check_drafts(drafts)
+            items.update(offline_drafts=drafts["formats"], roster=drafts["roster"], controlled=drafts["controlled"])
+        with independent_check(gaps, "bombadil-drafts"):
+            walk = report("bombadil-drafts")
+            package_release.check_draft_walk(walk)
+            items["draft_walk"] = walk["walk"]
     if group == "sdk":
-        sdk = report("sdk")
-        gate_sdk.check_report(sdk)
-        package_release.check_sdk_walk(report("bombadil-sdk"))
-        package_release.check_format_walk(report("bombadil-formats"))
-        items.update(embedded=sdk["embedded"], abi=len(sdk["abi"]), review=sdk["review"])
+        with independent_check(gaps, "sdk"):
+            sdk = report("sdk")
+            gate_sdk.check_report(sdk)
+            items.update(embedded=sdk["embedded"], abi=len(sdk["abi"]), review=sdk["review"])
+        with independent_check(gaps, "bombadil-sdk"):
+            package_release.check_sdk_walk(report("bombadil-sdk"))
+            items["bombadil_sdk"] = "walk and replay"
+        with independent_check(gaps, "bombadil-formats"):
+            package_release.check_format_walk(report("bombadil-formats"))
+            items["bombadil_formats"] = "walk and replay"
     return items, gaps
 
 

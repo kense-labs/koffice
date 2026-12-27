@@ -62,6 +62,36 @@ class ReplacementChecks(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "changed ACL"):
                     a.markdown_summary(data)
 
+    def test_native_word_requires_both_directions_and_find_at_all_widths(self):
+        native = dict(word_narrow_zoom=[], word_narrow_find=[])
+        for width in (320, 375, 420):
+            native["word_narrow_find"].append(dict(width=width, dialog=1))
+            for name, pct in (("minus", 80), ("plus", 100)):
+                native["word_narrow_zoom"].append(dict(width=width, action="word-"+name, zoomPct=pct))
+        a.package_release.check_native_word(native)
+        for field in native:
+            for index in range(len(native[field])):
+                data = copy.deepcopy(native)
+                del data[field][index]
+                with self.assertRaises(SystemExit):
+                    a.package_release.check_native_word(data)
+        for value in (True, 0, 1.0):
+            native["word_narrow_find"][0]["dialog"] = value
+            with self.assertRaises(SystemExit):
+                a.package_release.check_native_word(native)
+
+    def test_multiple_failures_keep_successful_sibling_probes(self):
+        with patch.object(a, "report", return_value={}), \
+                patch.object(a, "markdown_summary", return_value={"failures": []}), \
+                patch.object(a.aster_journeys, "check_report", return_value={"mismatches": 1}), \
+                patch.object(a, "native_report", side_effect=ValueError("no window")), \
+                patch.object(a.package_release, "check_bombadil_report", side_effect=SystemExit("stale")), \
+                patch.object(a.package_release, "check_markdown_walk"):
+            items, gaps = a.probe("editors", self.lock, {})
+        self.assertEqual(set(items), {"markdown", "journeys", "bombadil_markdown"})
+        self.assertEqual(gaps, ["1 mismatched journey assertions", "native: ValueError: no window",
+                                "bombadil: SystemExit: stale"])
+
     def test_duplicate_report_keys(self):
         with self.assertRaises(ValueError):
             ga.parse(b'{"ok":false,"ok":true}')
