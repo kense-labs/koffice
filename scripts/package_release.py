@@ -67,7 +67,7 @@ def check_native_word(native):
     zoom, find = native.get("word_narrow_zoom"), native.get("word_narrow_find")
     widths = (320, 375, 420)
     expected = [dict(width=w, action=action, zoomPct=pct) for w in widths
-                for action, pct in (("word-minus", 80), ("word-plus", 100))]
+                for action, pct in (("word-minus", 80), ("word-plus", 100), ("word-view", 110))]
     dialogs = [dict(width=w, dialog=1) for w in widths]
     # JSON equality also distinguishes booleans from dialog 1 and integer widths.
     if json.dumps([zoom, find], sort_keys=True) != json.dumps([expected, dialogs], sort_keys=True):

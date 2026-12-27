@@ -121,13 +121,13 @@ def check_narrow_word(driver, stage, env, report):
     results = report["word_narrow_zoom"] = []
     searches = report["word_narrow_find"] = []
     for width in (320, 375, 420):
-        for scenario, expected in (("word-minus", 80), ("word-plus", 100), ("word-find", 90)):
+        for scenario, expected in (("word-minus", 80), ("word-plus", 100), ("word-view", 110), ("word-find", 90)):
             out = stage / f"{scenario}-{width}.json"
             launch = run_driver([driver, "--gui", "--gui-max-frames", "100", "--output-state", out,
                           "--width", str(width), "--height", "720", "--open", doc],
                          stage, dict(env, KOFFICE_APPKIT_SCENARIO=scenario), 60)
             find = scenario == "word-find"
-            marker = "FIND" if find else "ZOOM"
+            marker = "FIND" if find else "VIEW" if scenario == "word-view" else "ZOOM"
             windows = re.findall(rf"KOFFICE_APPKIT_{marker} window=(\d+) width=(\d+)", launch.stderr)
             require(len(windows) == 1 and int(windows[0][0]) > 0 and int(windows[0][1]) == width,
                     f"{scenario} did not reach a {width}px key window: {windows}")

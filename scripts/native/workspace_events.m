@@ -31,7 +31,7 @@ static void reviewDocument(NSWindow *window) {
     CGFloat right = NSWidth(bounds);
     CGFloat status = NSHeight(bounds) - 28;
     click(window, 430, 255);
-    click(window, 316, 18); // Review tab in the Chinese ribbon.
+    click(window, 293, 18); // Review tab in the Chinese ribbon.
     click(window, right - 220, status - 60);
     key(window, @"n", 45, 0);
     key(window, @"o", 31, 0);
@@ -68,6 +68,17 @@ static void exercise(NSWindow *window) {
     }
     const NSEventModifierFlags cmd = NSEventModifierFlagCommand;
     NSString *scenario = NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"];
+    if ([scenario isEqualToString:@"word-view"]) {
+        CGFloat width = window.contentView.bounds.size.width;
+        int pages = width == 320 ? 3 : width == 375 ? 2 : 0;
+        for (int i = 0; i < pages; ++i) click(window, width - 49, 18);
+        click(window, width == 320 ? 199 : width == 375 ? 246 : 340, 18);
+        click(window, width == 320 ? 157 : width == 375 ? 185 : 204, 72); // Actual size.
+        click(window, width == 320 ? 258 : width == 375 ? 304 : 336, 72); // Zoom in.
+        fprintf(stderr, "KOFFICE_APPKIT_VIEW window=%ld width=%ld\n",
+                (long)window.windowNumber, (long)width);
+        return;
+    }
     if ([scenario isEqualToString:@"word-find"]) {
         CGFloat width = window.contentView.bounds.size.width;
         for (int i = 0; i < 6; ++i) click(window, width - 17, 72);

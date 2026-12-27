@@ -87,7 +87,7 @@ class ReplacementChecks(unittest.TestCase):
         native = dict(word_narrow_zoom=[], word_narrow_find=[])
         for width in (320, 375, 420):
             native["word_narrow_find"].append(dict(width=width, dialog=1))
-            for name, pct in (("minus", 80), ("plus", 100)):
+            for name, pct in (("minus", 80), ("plus", 100), ("view", 110)):
                 native["word_narrow_zoom"].append(dict(width=width, action="word-"+name, zoomPct=pct))
         a.package_release.check_native_word(native)
         for field in native:
