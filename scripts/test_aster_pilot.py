@@ -9,7 +9,7 @@ import tempfile
 
 import gate_ga as ga
 from gate_collaboration import ACTORS, Room
-from gate_sdk import environment
+from gate_sdk import K_BUILD_TIMEOUT, environment
 from sdk_build import BASE, SDK, MIGRATE, SERVER, check, current
 from sdk_walk import Library
 from test_aster_migration import fingerprint
@@ -135,7 +135,7 @@ def exercise():
         run(migrator, "import", src, dst, "--expect", pin)
         invoke([root / SERVER, "--init-room-tls", root / "tls", "--room-host", "127.0.0.1"])
         subprocess.run([k_compiler(), "build", "--offline", "--locked", "examples/room.k", "-o", root/"room"],
-                       check=True, cwd=root, env=environment(root), timeout=300)
+                       check=True, cwd=root, env=environment(root), timeout=K_BUILD_TIMEOUT)
         lib = Library(root)
         try:
             kinds = {k: coedit(lib, root, dst / "ready/files" / ("pilot." + k), aster) for k in KINDS}

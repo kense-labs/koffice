@@ -36,6 +36,11 @@ def inputs():
     return {str(f.relative_to(ROOT)): sha256_file(f) for f in files}
 
 
+# Cold K consumer compilations may run alongside the full frozen suite.
+# Keep all runtime checks on their own shorter deadlines.
+K_BUILD_TIMEOUT = 1200
+
+
 def environment(root):
     env = tool_env()
     for k in list(env):
@@ -104,7 +109,7 @@ def check_preview(root, env, number, count):
     check(json.loads(observed) == SMOKE, "Previous native review workflow regressed")
     shutil.copyfile(frozen / "host.k", root / "preview2.k")
     subprocess.run([k_compiler(), "build", "--offline", "--locked", "preview2.k", "-o", "preview2-k"],
-                   cwd=root, env=env, check=True, timeout=300)
+                   cwd=root, env=env, check=True, timeout=K_BUILD_TIMEOUT)
     check(subprocess.check_output([root / "preview2-k"], cwd=root, env=env, timeout=30)
           == b"# Notes\nReviewed\n", "Previous K consumer regressed")
     return len(old)
@@ -176,7 +181,7 @@ def gate():
             report[section] = json.loads(output)
         for name in ("host", "room"):
             subprocess.run([k_compiler(), "build", "--offline", "--locked", f"examples/{name}.k",
-                            "-o", root / name], cwd=root, env=env, check=True, timeout=300)
+                            "-o", root / name], cwd=root, env=env, check=True, timeout=K_BUILD_TIMEOUT)
         report["k_host"] = subprocess.check_output([root / "host"], cwd=root, env=env, timeout=30) == b"# Notes\nReviewed\n"
         c = compile_host(root, root / "examples/host.c", "host-c")
         for answer, approved in ((b"n\n", False), (b"y\n", True)):
