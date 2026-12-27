@@ -26,7 +26,12 @@ fn test_document_hit_nearest_cluster_and_empty_paragraph() {
     check_document_hit(spec, doc, x + 16, y, 1, 4);
     check_document_hit(spec, doc, x + 29, y, 1, 4);
     check_document_hit(spec, doc, x + 31, y, 1, 7);
-    check_document_hit(spec, doc, x + 53, y, 1, 7);
+    // Without fonts the two pictographs advance 14px each, the joiner zero.
+    let fallback = raster::Canvas { .. };
+    assert(raster::measure_canvas_text(fallback,"👩‍💻",14) == 28);
+    check_document_hit(spec, doc, x + 51, y, 1, 7);
+    check_document_hit(spec, doc, x + 52, y, 1, 18);
+    check_document_hit(spec, doc, x + 53, y, 1, 18);
     check_document_hit(spec, doc, x + 57, y, 1, 18);
     check_document_hit(spec, doc, x + 300, y + 23, 1, 19);
     check_document_hit(spec, doc, x + 300, y + 24, 2, 0);

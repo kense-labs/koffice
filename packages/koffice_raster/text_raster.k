@@ -332,11 +332,128 @@ fn select_glyph(c: const Canvas&, cp: i64, size: i64) -> i64, i64, i64 {
     return -1, 0, adv;
 }
 
+// Noto Emoji's first GSUB lookup is a type 4 ligature substitution with
+// format 1 coverage. Keep the subtable slice inside its declared GSUB range.
+fn emoji_table(data: const u8[:]) -> i64,i64 {
+    for i in min(256,be16(data,4)) {
+        let record = 12+i*16;
+        if be32(data,record) == 0x47535542 {
+            let start = be32(data,record+8);
+            let end = start+be32(data,record+12);
+            if start == 0 || end > data.len { return 0,0; }
+            let b = data[start..end];
+            let list = be16(b,8);
+            let lookup = list+be16(b,list+2);
+            let sub = lookup+be16(b,lookup+6);
+            let coverage = sub+be16(b,sub+2);
+            let sets = be16(b,sub+4);
+            if list < 10 || be16(b,list) == 0 || be16(b,lookup) != 4 || be16(b,lookup+4) != 1 ||
+               be16(b,sub) != 1 || be16(b,coverage) != 1 || sets == 0 || sets != be16(b,coverage+2) ||
+               sub+6+2*sets > b.len || coverage+4+2*sets > b.len { return 0,0; }
+            return start+sub,end;
+        }
+    }
+    return 0,0;
+}
+
+fn add_emoji_font(c: Canvas&, bytes: const u8[:]) -> bool {
+    let sub,end = emoji_table(bytes);
+    if sub == 0 || !add_fallback_font(c,bytes) { return false; }
+    c.fonts[c.fonts.len-1].emoji_subtable = sub;
+    c.fonts[c.fonts.len-1].emoji_end = end;
+    return true;
+}
+
+fn emoji_components_fit(count: i64, available: i64, best: i64) -> bool
+    ensures bounded: !result || (count >= 2 && count <= 9 && count <= available)
+    ensures longer: !result || count > best
+    ensures accepts: count < 2 || count > 9 || count > available || count <= best || result
+{
+    return count >= 2 && count <= 9 && count <= available && count > best;
+}
+
+// Match the longest supported prefix, including modifiers, flags and ZWJ.
+// Bounds are for the pinned face (longest entry 9 glyphs, largest set 397).
+fn emoji_match(run: FontRange, data: const u8[:], cp: i64, tail: const u8[:]) -> i64, i64 {
+    let first = ttf_glyph_id(run.face,data,cp);
+    if first == 0 { return 0,0; }
+    let b = data[run.emoji_subtable..run.emoji_end];
+    let coverage = be16(b,2)+4;
+    let sets = be16(b,4);
+    var lo = 0;
+    var hi = sets;
+    while lo < hi {
+        let mid = (lo+hi)/2;
+        if be16(b,coverage+2*mid) < first { lo = mid+1; } else { hi = mid; }
+    }
+    if lo >= sets || be16(b,coverage+2*lo) != first { return 0,0; }
+    let set = be16(b,6+lo*2);
+    let n = be16(b,set);
+    if n == 0 || n > 397 || set+2+n*2 > b.len { return 0,0; }
+    var ids: i64[9] = [0;9];
+    var ends: i64[9] = [0;9];
+    var available = 1;
+    var scanned = 0;
+    var limit = min(48,tail.len);
+    while limit > 0 && limit < tail.len && (tail[limit] & 192) == 128 { limit--; }
+    each_utf8(tail[..limit]) { part =>
+        if available < 9 {
+            scanned += 1;
+            if part != 0xfe0f {
+                ids[available] = ttf_glyph_id(run.face,data,part);
+                ends[available] = scanned;
+                available++;
+            }
+        }
+    }
+    var best = 0;
+    var glyph = 0;
+    for i in n {
+        let lig = set+be16(b,set+2+i*2);
+        let count = be16(b,lig+2);
+        if emoji_components_fit(count,available,best) && lig+2+2*count <= b.len {
+            var j = 1;
+            while j < count && ids[j] != 0 && be16(b,lig+2+2*j) == ids[j] { j++; }
+            let id = be16(b,lig);
+            if j == count && id > 0 && id < run.face.num_glyphs { best = count; glyph = id; }
+        }
+    }
+    if best == 0 { return 0,0; }
+    return glyph,ends[best-1];
+}
+
+struct GlyphCursor {
+    offset: i64 = 0,
+    skip: i64 = 0,
+}
+
+fn next_glyph(c: const Canvas&, text: const u8[:], cp: i64, size: i64, cursor: GlyphCursor&) -> i64,i64,i64 {
+    cursor.offset += if cp < 128 { 1 } else if cp < 2048 { 2 } else if cp < 65536 { 3 } else { 4 };
+    if cursor.skip > 0 { cursor.skip--; return -1,0,0; }
+    if cp == 0x200d || cp == 0xfe0f || cp == 0xfe0e { return -1,0,0; }
+    if cursor.offset < text.len && text[cursor.offset] >= 128 &&
+       ((cp >= 0x2000 && cp <= 0x2bff) || (cp >= 0x1f000 && cp <= 0x1faff) || cp == '#' || cp == '*' || (cp >= '0' && cp <= '9')) {
+        for i in c.fonts.len {
+            let run = c.fonts[i];
+            if run.emoji_subtable > 0 {
+                let data = c.font_bytes[run.start..run.end];
+                let gid,skip = emoji_match(run,data,cp,text[cursor.offset..]);
+                if gid > 0 {
+                    cursor.skip = skip;
+                    return i,gid,ttf_advance_px(run.face,data,gid,size);
+                }
+            }
+        }
+    }
+    return select_glyph(c,cp,size);
+}
+
 fn measure_canvas_text(c: const Canvas&, text: const u8[:], px_size: i64) -> i64 {
     if !policy::font_size_px_ok(px_size) { return 0; }
     var width = 0;
+    var cursor = GlyphCursor { .. };
     each_utf8(text) { cp =>
-        let _, _, adv = select_glyph(c, cp, px_size);
+        let _, _, adv = next_glyph(c,text,cp,px_size,cursor);
         width += adv;
     }
     return width;
@@ -407,10 +524,11 @@ fn draw_text_clipped(
     let ay1 = min(c.height / d, cy1);
     if ax0 >= ax1 || ay0 >= ay1 { return 0; }
     var cur_x = x;
+    var cursor = GlyphCursor { .. };
     each_utf8(text) { cp =>
         if cur_x < ax1 {
-            let idx, gid, advance = select_glyph(c, cp, px_size);
-            if cur_x + advance > ax0 {
+            let idx, gid, advance = next_glyph(c,text,cp,px_size,cursor);
+            if advance > 0 && cur_x + advance > ax0 {
                 if idx >= 0 {
                     let _ = draw_font_glyph(c, idx, gid, cur_x*d, y*d, px_size*d, color, ax0*d, ay0*d, ax1*d, ay1*d, bold, italic);
                 } else {

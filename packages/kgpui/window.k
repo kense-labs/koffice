@@ -12,6 +12,7 @@ root struct FontBundle {
     cjk_face: raster::TtfFace = raster::TtfFace { .. },
     arabic_bytes: u8[>..] = [],
     hebrew_bytes: u8[>..] = [],
+    emoji_bytes: u8[>..] = [],
     cjk_loaded: bool = false,
     cjk_size_bytes: i64 = 0,
     arabic_face: raster::TtfFace = raster::TtfFace { .. },
@@ -24,7 +25,7 @@ fn load_face(path: const u8[:], bytes: u8[>..]&) -> raster::TtfFace {
     return raster::parse_ttf_face(bytes[..]);
 }
 
-// All four faces have to parse. Existence of a file is insufficient.
+// All five faces have to parse. Existence of a file is insufficient.
 fn load_fonts(fb: FontBundle&, assets_dir: const u8[:]) -> bool {
     let base = if assets_dir.len > 0 { assets_dir } else { "assets/fonts" };
     fb.latin_face = load_face(str(base, "/noto-sans-regular.ttf"), fb.latin_bytes);
@@ -33,7 +34,10 @@ fn load_fonts(fb: FontBundle&, assets_dir: const u8[:]) -> bool {
     fb.cjk_face = load_face(str(base, "/noto-sans-hans-regular.otf"), fb.cjk_bytes);
     fb.cjk_loaded = fb.cjk_face.valid && fb.cjk_face.cff_off >= 0;
     fb.cjk_size_bytes = fb.cjk_bytes.len;
-    return fb.latin_face.valid && fb.arabic_face.valid && fb.hebrew_face.valid && fb.cjk_loaded;
+    let emoji = load_face(str(base, "/noto-emoji-regular.ttf"), fb.emoji_bytes);
+    let sub,_ = raster::emoji_table(fb.emoji_bytes[..]);
+    return emoji.valid && sub > 0 && fb.latin_face.valid && fb.arabic_face.valid &&
+           fb.hebrew_face.valid && fb.cjk_loaded;
 }
 
 fn load_bundled_fonts(fb: FontBundle&) -> bool {
@@ -49,7 +53,8 @@ fn attach_fonts(c: raster::Canvas&, fb: const FontBundle&) -> bool {
     return raster::attach_ttf_font(c, fb.latin_bytes[..]) &&
            raster::add_fallback_font(c, fb.arabic_bytes[..]) &&
            raster::add_fallback_font(c, fb.hebrew_bytes[..]) &&
-           raster::add_fallback_font(c, fb.cjk_bytes[..]);
+           raster::add_fallback_font(c, fb.cjk_bytes[..]) &&
+           raster::add_emoji_font(c, fb.emoji_bytes[..]);
 }
 
 struct WindowConfig {

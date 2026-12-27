@@ -1,6 +1,6 @@
 KLOCK	1
 project	koffice	.	0.1.0	ca487f13a1cea8dacba3a0150d030b91abf1acb4606bcea659a47b2cfeb3af10
-path	koffice_cli	packages/koffice_cli			274496ff695488894a049a4f2cf89ae48c63c9cf69c798f5d039e3f8c7453534	
+path	koffice_cli	packages/koffice_cli			80f8f9ed8a882b41b240787550e376762dbe144833ce2e0c0c3a4a9106adcd32	
 path	kcli	packages/kcli			654bfb4e10b60849611ef9bea65d5e12da26ca04ca4b150d7cac1ae283dba2f1	
 path	koffice_policy	packages/koffice_policy			5d4ce3a4ff663b0b58745ce2e5b5dd75db914ca27805e6479c30e6d2ae8f7231	
 path	koffice_grapheme	packages/koffice_grapheme			6ddd03f9bd9d4d6fc48e6c911d82de7245d6419fc4bdc65c23a5940341228b4d	
@@ -17,8 +17,8 @@ path	koffice_pdf	packages/koffice_pdf			a96744e81090d99646572a03d95ef03221b74d38
 path	koffice_markdown	packages/koffice_markdown			14526405c6994e8b14b55ab8cb809864c1380e1098ae1f175b3f9c486bd55e3c	
 path	koffice_collab	packages/koffice_collab			9866bda3dd9c94b2c6cf1c982179b4a19aa37604c481b8e7da1ed4d5fe55279b	
 path	koffice_i18n	packages/koffice_i18n			9dbc271a09c8873ec9d87cb7c201762eb7f2e885a07998e18ff94d4801a8a3d5	
-path	koffice_raster	packages/koffice_raster			238e8548f519f59bc72a5f4bc5b96ce5040949729ca4802eb410a41042bb7caa	
-path	kgpui	packages/kgpui			bdc9c48c209c69016f22e45a5caee8dd69fd38d06e76d5737f56b1d24adf60c7	
+path	koffice_raster	packages/koffice_raster			2df6e5303d4a64b8c19be5d65b0a75af9cbf684919cab8b406ab7d657c2a13b6	
+path	kgpui	packages/kgpui			729ce31fa4d072a4cc2050e306f46866c1c5a9792605c830b013ae7bd9937d2f	
 path	koffice_ui	packages/koffice_ui			24b99e2e4b877c9fbcf63630e45bcef562e7c91f74632efdfdaa5c898c6f1403	
 path	koffice_surface	packages/koffice_surface			22a78feb017fd288bd65eff7a71a2d44b68aef241f3465783b831f682e852214	
 path	koffice_session	packages/koffice_session			cbab755c13614c8648a15700004e26aca5f29053ce43b0c0649739e9a27c280a	
@@ -48,4 +48,4 @@ edge	0	21	run
 edge	0	22	run	
 edge	0	23	run	
 edge	0	24	run	
-checksum	ed63a917acb85c455c3fc99536139a4a77ef72006137f3730c97f1c24fb17f71
+checksum	a2c605505835d9d17d5bab8aa727b9f21d411b7e4b4280b60935bd742b9fda11

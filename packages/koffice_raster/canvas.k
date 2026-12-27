@@ -65,6 +65,8 @@ struct TtfFace {
 }
 
 struct FontRange {
+    emoji_subtable: i64 = 0,
+    emoji_end: i64 = 0,
     face: TtfFace = TtfFace { .. },
     start: i64 = 0,
     end: i64 = 0,

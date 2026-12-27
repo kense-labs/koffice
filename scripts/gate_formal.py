@@ -173,6 +173,7 @@ DESKTOP_CONTRACTS = {
     "koffice_surface::word_ribbon_limit": ("koffice_surface/office_ribbon.k", "bounded fits reaches_end"),
     "koffice_surface::word_ribbon_page": ("koffice_surface/office_ribbon.k", "in_range moves_right moves_left overlap"),
     "koffice_surface::zoom_button_at": ("koffice_surface/office_ribbon.k", "known_action zoom_out zoom_in"),
+    "raster::emoji_components_fit": ("koffice_raster/text_raster.k", "bounded longer accepts"),
     "raster::outline_span_ok": ("koffice_raster/outline_raster.k", "in_canvas bounded accepts_visible"),
     "desktop_script::range_area_ok": ("koffice_session/desktop_script.k", "bounded_area legal_area"),
 }

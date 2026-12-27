@@ -29,8 +29,8 @@ fn bundled_font_directory(dir: u8[>..]&) -> bool {
 fn load_preview_fonts(c: raster::Canvas&) -> bool {
     var dir: u8[>..] = [];
     if !bundled_font_directory(dir) { return false; }
-    let names: const u8[:][4] = ["noto-sans-regular.ttf","noto-naskh-arabic-regular.ttf",
-                                "noto-sans-hebrew-regular.ttf","noto-sans-hans-regular.otf"];
+    let names: const u8[:][5] = ["noto-sans-regular.ttf","noto-naskh-arabic-regular.ttf",
+                                "noto-sans-hebrew-regular.ttf","noto-sans-hans-regular.otf","noto-emoji-regular.ttf"];
     var file: u8[>..] = [];
     var bytes: u8[>..] = [];
     for name in names {
@@ -38,7 +38,10 @@ fn load_preview_fonts(c: raster::Canvas&) -> bool {
         bytes.clear();
         path::join(dir[..],name,file);
         if stat_kind(file[..],false) != 1 || stat_size(file[..],false) > 16777216 ||
-           !read_file(file[..],bytes) || !raster::add_fallback_font(c,bytes[..]) { return false; }
+           !read_file(file[..],bytes) { return false; }
+        if name == "noto-emoji-regular.ttf" {
+            if !raster::add_emoji_font(c,bytes[..]) { return false; }
+        } else if !raster::add_fallback_font(c,bytes[..]) { return false; }
     }
     return true;
 }
