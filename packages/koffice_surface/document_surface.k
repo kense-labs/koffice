@@ -6,6 +6,7 @@ import kgpui;
 import koffice_docx;
 import koffice_grapheme;
 import .office_ribbon;
+import .word_tabs;
 import .proofing;
 
 struct DocumentSurfaceSpec {
@@ -26,6 +27,8 @@ struct DocumentSurfaceSpec {
     caret_byte: i64 = 0,
     anchor_byte: i64 = 0,
     ribbon_scroll: i64 = 0,
+    ribbon_tab: i64 = 0,
+    ribbon_first: i64 = 0,
 }
 
 fn document_word_count(doc: const writer::WriterDocument&) -> i64 {
@@ -318,6 +321,54 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
     }
 }
 
+fn word_heading_target(doc: const writer::WriterDocument&, paragraph: i64, forward: bool) -> i64 {
+    var row = clamp(paragraph,0,doc.blocks.len);
+    while row > 0 || forward {
+        row += if forward { 1 } else { -1 };
+        if row <= 0 || row > doc.blocks.len { break; }
+        if doc.blocks[row-1].kind == writer::BLK_HEADING { return row; }
+    }
+    return 0;
+}
+
+fn word_heading_scroll(c: const raster::Canvas&, spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&, row: i64) -> i64 {
+    var result = layout::LayoutResult { .. };
+    var lines: DocumentLine[>..] = [];
+    if !document_text_layout(c,spec,doc,lines,result) { return -1; }
+    let g = document_geometry(spec,doc,max(1,result.pages.len));
+    for pl in result.placements {
+        if lines[pl.block_id].paragraph == row {
+            let top,_,_ = document_line(g,pl,doc.section.margin_top,doc.blocks[row-1],true);
+            var target = spec;
+            target.scroll_y = top+g.scroll-g.top-16;
+            return document_geometry(target,doc,max(1,result.pages.len)).scroll;
+        }
+    }
+    return -1;
+}
+
+fn word_tool_flags(spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&) -> bool[14] {
+    var flags: bool[14] = [true;14];
+    flags[0] = false;
+    flags[WORD_PARAGRAPH] = spec.proofing_enabled && spec.caret_paragraph > 0 && spec.caret_paragraph <= doc.blocks.len;
+    flags[WORD_LANGUAGE] = flags[WORD_PARAGRAPH] && spec.anchor_byte != spec.caret_byte;
+    flags[WORD_COMMENT] = doc.blocks.len > 0;
+    if spec.ribbon_tab == WORD_REFERENCES {
+        flags[WORD_PREVIOUS] = word_heading_target(doc,spec.caret_paragraph,false) > 0;
+        flags[WORD_NEXT] = word_heading_target(doc,spec.caret_paragraph,true) > 0;
+    }
+    flags[WORD_ZOOM_OUT] = spec.zoom_pct >= 35;
+    flags[WORD_ZOOM_IN] = spec.zoom_pct <= 390;
+    return flags;
+}
+
+fn word_fit_zoom(spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&, whole: bool) -> i64 {
+    let g = document_geometry(spec,doc,1);
+    let width = max(0,g.canvas_w-24)*100/max(1,doc.section.width_px);
+    let height = max(0,g.bottom-g.top-2*g.gap)*100/max(1,doc.section.height_px);
+    return clamp(if whole { min(width,height) } else { width },25,400);
+}
+
 fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&) -> bool {
     let pal = kgpui_theme::palette(spec.theme_mode, kgpui_theme::SURFACE_DOCUMENT);
     let lo = office_layout(spec.width, spec.height, spec.ribbon_collapsed, kgpui_theme::SURFACE_DOCUMENT);
@@ -396,7 +447,10 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
     let heading = if spec.caret_paragraph > 0 && spec.caret_paragraph <= doc.blocks.len {
         doc.blocks[spec.caret_paragraph-1].heading_level
     } else { 0 };
-    draw_office_ribbon(c, spec.width, kgpui_theme::SURFACE_DOCUMENT, spec.theme_mode, spec.ribbon_collapsed, spec.english,[true; 8],heading,spec.ribbon_scroll);
+    draw_office_ribbon(c, spec.width, kgpui_theme::SURFACE_DOCUMENT, spec.theme_mode, spec.ribbon_collapsed, spec.english,[true; 8],heading,spec.ribbon_scroll,spec.ribbon_tab,spec.ribbon_first);
+    if !spec.ribbon_collapsed && spec.ribbon_tab != WORD_HOME {
+        draw_word_tools(c,spec.width,spec.english,spec.ribbon_tab,pal,word_tool_flags(spec,doc),spec.show_ruler,spec.show_review_pane);
+    }
     let sy = lo.status_bar.y;
     raster::fill_rect(c, 0, sy, spec.width, lo.status_bar.h, pal.panel);
     raster::fill_rect(c, 0, sy, spec.width, 1, pal.line);

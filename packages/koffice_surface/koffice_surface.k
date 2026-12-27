@@ -1,4 +1,5 @@
 import .office_ribbon;
+import .word_tabs;
 import .markdown_surface;
 import .document_surface;
 import .spreadsheet_surface;

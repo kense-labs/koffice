@@ -35,6 +35,7 @@ import koffice_pptx;
 import koffice_markdown;
 import koffice_pdf;
 import .office_ribbon;
+import .word_tabs;
 import .proofing;
 import .sheet_ribbon;
 import .document_surface;
@@ -156,6 +157,8 @@ struct TabEntry {
     md_head: i64 = -1,
     md_mode: i64 = markdown::MODE_SPLIT,
     md_split_pct: i64 = 50,
+    word_first: i64 = 0,
+    word_ruler: bool = false,
     ribbon: ui_chrome::RibbonState = ui_chrome::RibbonState { .. },
     proofing: word_proofing::Draft = word_proofing::Draft { .. },
     overlay: ui_dialogs::OverlayState = ui_dialogs::OverlayState { .. },
@@ -2376,7 +2379,8 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
     if t.surface == kgpui_theme::SURFACE_DOCUMENT {
         let spec = koffice_surface::DocumentSurfaceSpec {
             width: ws.width, height: height, theme_mode: ws.theme_mode,
-            ribbon_collapsed: t.ribbon.collapsed, ribbon_scroll: t.ribbon.scroll_left, show_ruler: false,
+            ribbon_collapsed: t.ribbon.collapsed, ribbon_scroll: t.ribbon.scroll_left, show_ruler: t.word_ruler,
+            ribbon_tab: t.ribbon.active_tab, ribbon_first: t.word_first,
             zoom_pct: t.zoom_pct, scroll_y: t.scroll_y, dirty: t.dirty, english: ws.locale == i18n::LOCALE_EN_US,
             show_review_pane: t.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS,
             proofing_enabled: ws.session.port == 0 && t.text_format == 0,
@@ -2757,6 +2761,55 @@ fn grid_key(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     return select_cell(ws,sheet,row,col);
 }
 
+fn word_tool(ws: DesktopWorkspace&, action: i64, doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&,
+    calc: formula::Workbook&, deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&,
+    cm: ui_context::ContextMenu&, canvas: const raster::Canvas&) -> bool {
+    let index = ws.active_tab;
+    var t = ws.tabs[index];
+    let spec = koffice_surface::DocumentSurfaceSpec {
+        width: ws.width, height: editor_height(ws), ribbon_tab: t.ribbon.active_tab, zoom_pct: t.zoom_pct,
+        show_ruler: t.word_ruler, show_review_pane: t.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS,
+        proofing_enabled: t.text_format == 0 && ws.session.port == 0,
+        caret_paragraph: t.caret_paragraph, caret_byte: t.caret_byte, anchor_byte: t.anchor_byte, ..
+    };
+    let enabled = koffice_surface::word_tool_flags(spec,doc);
+    if action <= 0 || action >= enabled.len || !enabled[action] { return true; }
+    if action == koffice_surface::WORD_PARAGRAPH {
+        var enter = kgpui_input::UiEvent { kind: kgpui_input::EVT_KEY_DOWN, .. };
+        enter.key.append("Enter");
+        return document_key(ws,enter,doc,sheet,calc,deck,md,pdoc);
+    }
+    if action == koffice_surface::WORD_LANGUAGE { return open_proofing(ws); }
+    if action == koffice_surface::WORD_FIND { return command(ws,doc,sheet,calc,deck,md,pdoc,cm,ui_shortcuts::CMD_FIND); }
+    if action == koffice_surface::WORD_COMMENT {
+        t.overlay.active_pane = ui_dialogs::PANE_REVIEW_COMMENTS;
+        t.review.focused = true;
+        t.review.active_id = -1;
+    } else if action == koffice_surface::WORD_COMMENTS {
+        t.overlay.active_pane = if spec.show_review_pane { ui_dialogs::PANE_NONE } else { ui_dialogs::PANE_REVIEW_COMMENTS };
+    } else if action == koffice_surface::WORD_FIT_WIDTH || action == koffice_surface::WORD_FIT_PAGE {
+        t.zoom_pct = koffice_surface::word_fit_zoom(spec,doc,action == koffice_surface::WORD_FIT_PAGE);
+        t.scroll_y = 0;
+    } else if action == koffice_surface::WORD_RULER {
+        t.word_ruler = !t.word_ruler;
+    } else if action == koffice_surface::WORD_PREVIOUS || action == koffice_surface::WORD_NEXT {
+        let row = koffice_surface::word_heading_target(doc,t.caret_paragraph,action == koffice_surface::WORD_NEXT);
+        if row < 1 { return true; }
+        let scroll = koffice_surface::word_heading_scroll(canvas,spec,doc,row);
+        if scroll < 0 { return false; }
+        t.caret_paragraph = row;
+        t.caret_byte = 0;
+        t.anchor_byte = 0;
+        t.scroll_y = scroll;
+    } else {
+        let zoom = if action == koffice_surface::WORD_ZOOM_IN { ui_shortcuts::CMD_ZOOM_IN }
+            else if action == koffice_surface::WORD_ZOOM_OUT { ui_shortcuts::CMD_ZOOM_OUT } else { ui_shortcuts::CMD_ZOOM_RESET };
+        return command(ws,doc,sheet,calc,deck,md,pdoc,cm,zoom);
+    }
+    ws.tabs[index] = t;
+    return true;
+}
+
 fn dispatch_ui_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
     deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, cm: ui_context::ContextMenu&) -> bool {
@@ -2778,6 +2831,11 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         for i in ws.tabs.len {
             ui_chrome::resize(ws.tabs[i].ribbon, nw);
             if ws.tabs[i].surface == kgpui_theme::SURFACE_DOCUMENT {
+                let tabs = koffice_surface::word_tabs(nw,ws.locale == i18n::LOCALE_EN_US,ws.tabs[i].word_first);
+                let active = ws.tabs[i].ribbon.active_tab;
+                ws.tabs[i].word_first = if active >= 0 && active < 6 && tabs.left[active] < 0 {
+                    min(active,tabs.limit)
+                } else { tabs.first };
                 ws.tabs[i].ribbon.scroll_left = clamp(ws.tabs[i].ribbon.scroll_left,0,koffice_surface::word_ribbon_limit(nw));
             }
         }
@@ -2917,15 +2975,33 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     if rt.surface == kgpui_theme::SURFACE_DOCUMENT && rt.overlay.active_dialog == ui_dialogs::DIALOG_NONE && !cm.open {
         let key = ev.kind == kgpui_input::EVT_KEY_DOWN && (ev.key[..] == "m" || ev.key[..] == "M") &&
             (ev.mods & (kgpui_input::MOD_CMD | kgpui_input::MOD_CTRL)) != 0 && (ev.mods & kgpui_input::MOD_ALT) != 0;
-        let left = if ws.locale == i18n::LOCALE_EN_US { 397 } else { 299 };
-        let tab = ev.kind == kgpui_input::EVT_MOUSE_DOWN && ev.y >= 5 && ev.y < 31 &&
-            ev.x >= left && ev.x < left + (if ws.locale == i18n::LOCALE_EN_US { 56 } else { 36 }) && ev.x < ws.width-36;
-        if (key || tab) && !rt.ime_composing && !rt.review.composing {
-            rt.overlay.active_pane = if tab && rt.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS {
-                ui_dialogs::PANE_NONE
-            } else { ui_dialogs::PANE_REVIEW_COMMENTS };
-            rt.review.focused = key;
-            if key { rt.review.active_id = -1; }
+        if ev.kind == kgpui_input::EVT_MOUSE_DOWN && ev.y >= 0 && ev.y < 36 && ev.x >= 64 && ev.x < ws.width-31 {
+            if rt.ime_composing || rt.review.composing { return true; }
+            let tabs = koffice_surface::word_tabs(ws.width,ws.locale == i18n::LOCALE_EN_US,rt.word_first);
+            let hit = koffice_surface::word_tab_hit(tabs,ev.x,ev.y);
+            if hit == koffice_surface::WORD_PREV_TAB || hit == koffice_surface::WORD_NEXT_TAB {
+                ws.tabs[ws.active_tab].word_first = koffice_surface::word_tab_step(tabs.first,tabs.limit,hit == koffice_surface::WORD_NEXT_TAB);
+                return true;
+            }
+            if hit >= 0 && ui_chrome::select_tab(rt.ribbon,hit) {
+                rt.ribbon.collapsed = false;
+                rt.ribbon.temp_expanded = false;
+                rt.review.focused = false;
+                if hit == koffice_surface::WORD_REVIEW {
+                    rt.overlay.active_pane = if rt.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS {
+                        ui_dialogs::PANE_NONE
+                    } else { ui_dialogs::PANE_REVIEW_COMMENTS };
+                } else if ws.width < 960 && rt.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS {
+                    rt.overlay.active_pane = ui_dialogs::PANE_NONE;
+                }
+                ws.tabs[ws.active_tab] = rt;
+            }
+            return true;
+        }
+        if key && !rt.ime_composing && !rt.review.composing {
+            rt.overlay.active_pane = ui_dialogs::PANE_REVIEW_COMMENTS;
+            rt.review.focused = true;
+            rt.review.active_id = -1;
             ws.tabs[ws.active_tab] = rt;
             return true;
         }
@@ -2954,6 +3030,10 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         var tool = ev;
         if ev.kind == kgpui_input::EVT_MOUSE_DOWN && !rt.ribbon.collapsed && ev.y >= 36 && ev.y < 110 {
             if ev.x < 0 || ev.x >= ws.width { return false; }
+            if rt.ribbon.active_tab != koffice_surface::WORD_HOME {
+                let action = koffice_surface::word_tool_hit(rt.ribbon.active_tab,ws.width,ev.x,ev.y);
+                return word_tool(ws,action,doc,sheet,calc,deck,md,pdoc,cm,canvas);
+            }
             let gutter = koffice_surface::RIBBON_GUTTER;
             let limit = koffice_surface::word_ribbon_limit(ws.width);
             if limit > 0 && (ev.x < gutter || ev.x >= ws.width-gutter) {
@@ -2977,7 +3057,7 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
                 return format_selection(ws,doc,sheet,calc,deck,md,pdoc,style,true,false);
             }
             let spec = koffice_surface::DocumentSurfaceSpec { width: ws.width, height: height,
-                ribbon_collapsed: rt.ribbon.collapsed, zoom_pct: rt.zoom_pct, scroll_y: rt.scroll_y,
+                ribbon_collapsed: rt.ribbon.collapsed, zoom_pct: rt.zoom_pct, scroll_y: rt.scroll_y, show_ruler: rt.word_ruler,
                 show_review_pane: rt.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS, .. };
             let paragraph, pos = koffice_surface::document_hit_canvas(canvas,spec,doc,ev.x,ev.y);
             if paragraph > 0 {
@@ -3192,7 +3272,7 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         }
         if action >= 0 { return command(ws, doc, sheet, calc, deck, md, pdoc, cm, action); }
         // File switching is a fallback in the unused parts of the toolbar.
-        if ev.x >= 0 && ev.y >= 0 && ev.y < 36 && ws.tabs.len > 1 {
+        if t.surface != kgpui_theme::SURFACE_DOCUMENT && ev.x >= 0 && ev.y >= 0 && ev.y < 36 && ws.tabs.len > 1 {
             let slot = ev.x / 180;
             if slot < ws.tabs.len && slot != ws.active_tab && ws.tabs[slot].open {
                 return switch_tab(ws, slot, doc, sheet, calc, deck, md, pdoc, cm);

@@ -5,6 +5,7 @@ import koffice_raster;
 import koffice_raster.shadow;
 import koffice_i18n;
 import kgpui;
+import .word_tabs;
 
 fn office_layout(w: i64, h: i64, collapsed: bool, surface: i64) -> kgpui_layout::ChromeLayout {
     var lo = kgpui_layout::compute_chrome(w, h, collapsed);
@@ -171,7 +172,8 @@ fn word_font_origin(width: i64) -> i64
 }
 
 fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, collapsed: bool, english: bool,
-                      enabled: bool[8] = [true; 8], heading: i64 = 0, scroll: i64 = 0) {
+                      enabled: bool[8] = [true; 8], heading: i64 = 0, scroll: i64 = 0,
+                      word_tab: i64 = 0, word_first: i64 = 0) {
     let p = kgpui_theme::palette(theme, surface);
     let slides = surface == kgpui_theme::SURFACE_PRESENTATION;
     let calc = surface == kgpui_theme::SURFACE_SPREADSHEET;
@@ -183,23 +185,27 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
         raster::draw_icon(c, raster::ICON_REDO, 39, 12, 12, p.muted);
         raster::fill_rect(c, 63, 1, 1, 34, p.line);
     }
-    let keys: const u8[:][12] = ["ribbon.home", "ribbon.insert", "ribbon.pageLayout", "ribbon.references", "ribbon.formulas", "ribbon.data", "ribbon.design", "ribbon.transitions", "ribbon.animations", "ribbon.slideshow", "ribbon.review", "ribbon.view"];
-    let order: i64[8] = if slides { [0, 1, 6, 7, 8, 9, 10, 11] } else if calc { [0, 1, 2, 4, 5, 10, 11, -1] } else { [0, 1, 2, 3, 10, 11, -1, -1] };
-    var tx = if slides { 27 } else { 91 };
-    let locale = if english { i18n::LOCALE_EN_US } else { i18n::LOCALE_ZH_CN };
-    for i in order {
-        if i < 0 { break; }
-        let label = i18n::msg(locale, keys[i]);
-        let lw = raster::measure_canvas_text(c, label, 13);
-        if tx + lw >= w - 36 { break; }
-        raster::draw_text(c, tx, 10, label, 13, if i == 0 { accent } else { p.body });
-        tx += lw + 21;
+    if surface == kgpui_theme::SURFACE_DOCUMENT {
+        draw_word_tabs(c,w,english,word_first,word_tab,p);
+    } else {
+        let keys: const u8[:][12] = ["ribbon.home", "ribbon.insert", "ribbon.pageLayout", "ribbon.references", "ribbon.formulas", "ribbon.data", "ribbon.design", "ribbon.transitions", "ribbon.animations", "ribbon.slideshow", "ribbon.review", "ribbon.view"];
+        let order: i64[8] = if slides { [0, 1, 6, 7, 8, 9, 10, 11] } else if calc { [0, 1, 2, 4, 5, 10, 11, -1] } else { [0, 1, 2, 3, 10, 11, -1, -1] };
+        var tx = if slides { 27 } else { 91 };
+        let locale = if english { i18n::LOCALE_EN_US } else { i18n::LOCALE_ZH_CN };
+        for i in order {
+            if i < 0 { break; }
+            let label = i18n::msg(locale, keys[i]);
+            let lw = raster::measure_canvas_text(c, label, 13);
+            if tx + lw >= w - 36 { break; }
+            raster::draw_text(c, tx, 10, label, 13, if i == 0 { accent } else { p.body });
+            tx += lw + 21;
+        }
     }
     let dy = if collapsed { -2 } else { 2 };
     raster::draw_line(c, w - 22, 18 + dy, w - 18, 18 - dy, p.muted);
     raster::draw_line(c, w - 18, 18 - dy, w - 14, 18 + dy, p.muted);
     raster::fill_rect(c, 0, height - 1, w, 1, p.line);
-    if collapsed { return; }
+    if collapsed || word_tab != WORD_HOME { return; }
     if slides {
         let labels: const u8[:][8] = if english { ["Undo","Redo","New slide","Duplicate","Delete","Copy","Cut","Paste"] }
             else { ["撤销","重做","新建幻灯片","复制幻灯片","删除幻灯片","复制","剪切","粘贴"] };
