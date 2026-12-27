@@ -182,11 +182,11 @@ fn valid(step: json::Node&, choices: const Step[:]) -> bool {
         // more object members than the number matched here.
         if fields(step,choice.required[..],true,seen) && fields(step,choice.optional[..],false,seen) &&
            seen == count {
-            if action == "select_range" || action == "fill_range" {
-                let rows,_ = json::as_i64(json::member(step,"rows"));
-                let cols,_ = json::as_i64(json::member(step,"cols"));
-                return rows*cols <= 1024;
-            }
+            // Keep shape validation separate from spreadsheet bounds.  A
+            // syntactically valid range may still exceed the write limit and
+            // must reach write_range so callers receive `invalid_range`.
+            // Rejecting the product here would turn that domain error into
+            // the less useful `invalid_script_action`.
             return true;
         }
     }

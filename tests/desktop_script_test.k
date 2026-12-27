@@ -61,6 +61,8 @@ fn test_desktop_script_bounds_rectangles_before_any_save() {
     assert(!admitted_step("""{"action":"select_range","rows":0,"cols":2}"""));
     assert(admitted_step("""{"action":"select_range","rows":1,"cols":1024}"""));
     assert(!admitted_step("""{"action":"select_range","rows":1,"cols":1025}"""));
-    assert(!admitted_step("""{"action":"fill_range","rows":1024,"cols":2,"text":"a"}"""));
+    // Shape validation admits each bounded extent. The write path rejects the
+    // 1024x2 product with `invalid_range` after dispatch.
+    assert(admitted_step("""{"action":"fill_range","rows":1024,"cols":2,"text":"a"}"""));
     assert(admitted_step("""{"action":"fill_range","rows":64,"cols":16,"text":"a"}"""));
 }
