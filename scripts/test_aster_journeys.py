@@ -53,6 +53,18 @@ class AsterJourneys(unittest.TestCase):
         with self.assertRaises(ValueError):
             j.evaluate(row, observed)
 
+    def test_table_undo_and_focus_are_distinct_observations(self):
+        row = self.rows["table-history-keeps-cell-selection"]
+        observed = {"table-created": 3, "table-undone": "", "first-cell-edited": "X",
+                    "cell-edit-undone": "", "cell-edit-redone": "X", "table-intact": 3}
+        probe = j.evaluate(row, observed)["probe"]
+        self.assertEqual(probe["unmapped"], ["cell-focus"])
+        self.assertEqual(probe["mismatches"], [])
+        observed["cell-edit-undone"] = "Column 1"
+        self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["cell-edit-undone"])
+        with self.assertRaises(ValueError):
+            j.evaluate(row, {**observed, "cell-focus": True})
+
     def test_report_rejects_changed_source_outputs_and_summary(self):
         # Use synthetic expected projections only to test the offline verifier.
         # No gate report is written or marked passing.

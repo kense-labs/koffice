@@ -36,7 +36,8 @@ def require(ok, msg):
 def inputs():
     paths = [BASELINE, APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
-                 ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain"))
+                 ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
+                  "test_aster_markdown_journeys", "test_aster_markdown_interactions"))
     return {str(path.relative_to(ROOT)): sha256_file(path) for path in paths}
 
 
@@ -356,9 +357,21 @@ def run_word_host():
         lib.lib.k_exit()
 
 
+def markdown_events(row, directory):
+    from test_aster_markdown_journeys import replay, SHORTCUTS
+    result = replay(APP, directory / "进入编辑器.md", row, row["name"] != SHORTCUTS)
+    return {key: data["observed"] for key, data in result["observations"].items()
+            if data["method"] != "unverified-focus"}
+
+
 # Keys are original ACL assertion IDs. File-level projections of visible labels
 # and dirty flags never count as native presentation or focus evidence.
 PROBES = {
+    "shortcuts-stay-inside-editor": (markdown_events, "no-link-dialog no-format no-save"),
+    "table-history-keeps-cell-selection": (
+        markdown_events, "table-created table-undone first-cell-edited cell-edit-undone cell-edit-redone table-intact"),
+    "split-task-checkbox-history": (
+        markdown_events, "checked-source undo-available unchecked-source redone-source"),
     "document-edit-history-docx": (document, "edited original-restored edit-restored docx-text-preserved"),
     "spreadsheet-remains-editable-after-xlsx": (
         spreadsheet, "xlsx-text-preserved second-edit-preserved sheet-name-preserved"),
@@ -381,6 +394,20 @@ PROBES = {
 
 
 def expected(row, key):
+    if row["name"] in {"shortcuts-stay-inside-editor", "table-history-keeps-cell-selection",
+                       "split-task-checkbox-history"}:
+        acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+        if key in {"no-link-dialog", "undo-available"}:
+            predicate = "hidden" if key == "no-link-dialog" else "enabled"
+            require(f"{predicate} = role(" in acl, f"Missing {predicate} assertion")
+            return True
+        if key in {"table-created", "table-intact"}:
+            count = re.search(r"visible_count = ([0-9]+)", acl)
+            require(count, "Missing table row count")
+            return int(count[1])
+        if key == "no-save":
+            require(value(row, key) == "", "Expected no host save")
+            return 0
     if key in {"no-initial-history", "reopened-no-history", "no-reopened-history", "draft-remains-dirty",
                "sheet-name-preserved", "names-preserved", "cover-name-preserved", "second-name-preserved",
                "third-name-preserved"}:
