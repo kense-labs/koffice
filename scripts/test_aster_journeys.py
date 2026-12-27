@@ -55,12 +55,34 @@ class AsterJourneys(unittest.TestCase):
 
     def test_proofing_patch_is_checked_independently_of_focus(self):
         row = self.rows["proofing-custom-draft-and-tab"]
-        observed = {"input-collapsed": True, "exact-editor-patch": {"languages": {"latin": "pt-BR"}}}
+        observed = {"input-collapsed": True, "menu-closed": True, "draft-preserved": "pt-BR",
+                    "exact-editor-patch": {"languages": {"latin": "pt-BR"}}}
         probe = j.evaluate(row, observed)["probe"]
         self.assertEqual(probe["mismatches"], [])
         self.assertIn("next-control-focus", probe["unmapped"])
         observed["exact-editor-patch"]["languages"]["latin"] = "en-GB"
         self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["exact-editor-patch"])
+
+        observed["draft-preserved"] = "fr-FR"
+        self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["draft-preserved", "exact-editor-patch"])
+
+    def test_title_cannot_substitute_for_close_button(self):
+        row = self.rows["localized-dialog-close"]
+        receipt = {"localized-title": "设置校对语言", "dialog-closed": True}
+        probe = j.evaluate(row, receipt)["probe"]
+        self.assertEqual(probe["mismatches"], ["localized-title"])
+        self.assertIn("localized-close", probe["unmapped"])
+
+    def test_narrow_proofing_requires_all_observations_and_reference_timing(self):
+        row = deepcopy(self.rows["narrow-proofing-layout"])
+        values = {key: True for key in row["assertions"]}
+        for key in values:
+            probe = j.evaluate(row, {**values, key: False})["probe"]
+            self.assertEqual(probe["mismatches"], [key])
+        step = next(step for step in row["steps"] if step["id"] == "menu-stays-closed")
+        step["acl"] = step["acl"].replace("300", "30")
+        with self.assertRaises(ValueError):
+            j.evaluate(row, values)
 
     def test_prompt_does_not_claim_invoker_focus_or_host_result(self):
         row = self.rows["prompt-escape-stays-closed"]

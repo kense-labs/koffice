@@ -46,7 +46,7 @@ just gate-aster
 
 | 分项 | 分配的需求 | 已验证范围与剩余工作 |
 | --- | ---: | --- |
-| `just gate-aster-editors` | 291 | 包含原版 278 个场景及 13 项编辑和平台要求。[Markdown 的 234 项](markdown-coverage.md)已有脚本走查与回放。[其他 44 项](aster-journeys.md)的 213 条断言中，已用 41 项探针检查 134 条。仍需逐项原生验证及完整 WPS 编辑能力 |
+| `just gate-aster-editors` | 291 | 包含原版 278 个场景及 13 项编辑和平台要求。[Markdown 的 234 项](markdown-coverage.md)已有脚本走查与回放。[其他 44 项](aster-journeys.md)的 213 条断言中，已用 41 项探针检查 145 条。仍需逐项原生验证及完整 WPS 编辑能力 |
 | `just gate-aster-files` | 2 | 另按原版 13 个扩展名与 18 个模板 ID 实测。13 个扩展名各通过一个打开、编辑、保存和独立进程重开样本。18 个模板通过创建、编辑、保存和重开。XLS、ODS 仅覆盖下述单表子集。仍缺三端正式凭据 |
 | `just gate-aster-cli` | 30 | 29 条原生命令与自动化兼容要求。另见下方的独立选项样本及静态清单 |
 | `just gate-aster-mcp` | 23 | 全部工具均有选定调用，`office_install_compat` 执行[离线安装和修复](compat-install.md)。仍需逐工具校验完整参数、错误和副作用 |

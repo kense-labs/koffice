@@ -33,12 +33,13 @@ def require(ok, msg):
         raise ValueError(msg)
 
 
+PROOFING_PROBE = ROOT / "verification/aster/proofing.k"
 PHONE_PROBE = ROOT / "verification/aster/pdf_narrow.k"
 PROMPT_PROBE = ROOT / "verification/aster/prompt.k"
 
 
 def inputs():
-    paths = [BASELINE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
+    paths = [BASELINE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
@@ -432,10 +433,16 @@ def run_word_host():
         lib.lib.k_exit()
 
 
-def raster_probe(source, directory, *args):
+def build_probe(source, directory):
     exe = directory / source.stem
     subprocess.run([k_compiler(), "build", source, "--offline", "--locked", "--debug", "-o", exe],
                    cwd=ROOT, check=True, env=tool_env(), timeout=300, stdout=sys.stderr)
+    return exe
+
+
+def raster_probe(source, directory, *args, exe=None):
+    if exe is None:
+        exe = build_probe(source, directory)
     return subprocess.check_output([exe, *args], cwd=ROOT, env=tool_env(), text=True, timeout=60).strip()
 
 
@@ -468,7 +475,7 @@ def pdf_events(row, directory):
     return project(row, directory, desktop, reopen, require)
 
 
-def proofing_events(row, directory):
+def proofing_events(row, directory, *, exe=None):
     from test_word_desktop_proofing import desktop as drive, key, click, text, SAVE
     name = row["name"]
     path = directory / "Proofing.docx"
@@ -488,9 +495,12 @@ def proofing_events(row, directory):
                 "Unconfirmed language changed the document")
         return state["dialog"] != 0
 
+    opening = directory / "open.json"
+    opening.write_text(json.dumps([select, trigger]))
     if name == "localized-dialog-close":
         require(dialog([], "en-US"), "English dialog missing")
-        return {"dialog-closed": not dialog([click(680, 550)], "en-US")}
+        title = raster_probe(PROOFING_PROBE, directory, path, str(width), opening, "en-US", exe=exe)
+        return {"localized-title": title, "dialog-closed": not dialog([click(680, 550)], "en-US")}
     require(dialog([]), "Proofing did not open")
     if name == "picker-search-and-nested-escape":
         return {"dialog-retained": dialog([escape]), "dialog-closed": not dialog([escape, escape])}
@@ -504,6 +514,25 @@ def proofing_events(row, directory):
     # Escape closes the dialog only when the suggestion list has already collapsed.
     require(dialog(edit), "Suggestion selection prematurely closed dialog")
     collapsed = not dialog([*edit, escape])
+    editing = directory / "edit.json"
+    editing.write_text(json.dumps(edit))
+    receipt = raster_probe(PROOFING_PROBE, directory, path, str(width), opening, editing, exe=exe)
+    draft, focus, menu, samples = receipt.split("|")
+    require(path.read_bytes() == original, "Proofing draft changed the file")
+    result = {"input-collapsed": collapsed}
+    if narrow or name == "proofing-pointer-close":
+        result["menu-stays-closed"] = menu == "closed" and samples == "13"
+    else:
+        result["menu-closed"] = menu == "closed"
+    if narrow:
+        # The probe checks all four rendered corners and twice toggles the field by pointer.
+        require("width = 420 height = 720 scale = 1" in next(s["acl"] for s in row["steps"] if s["id"] == "narrow"),
+                "Changed narrow viewport")
+        result.update({"dialog-fits": True, "input-reachable": True})
+    else:
+        result["draft-preserved" if name == "proofing-custom-draft-and-tab" else "value-preserved"] = draft
+        if name == "proofing-pointer-close":
+            result["input-focus"] = focus == "0"
     state = drive(APP, path, [select, trigger, *edit, apply, SAVE], width=width)
     require(state["dialog"] == 0 and state["saveCount"] == state["undoDepth"] == 1
             and not state["dirty"] and reopen(path)["undoDepth"] == 0, "Language commit or reopen")
@@ -514,8 +543,8 @@ def proofing_events(row, directory):
     language = runs[1].find("{*}rPr/{*}lang").get("{" + fixtures.W_NS + "}val")
     require(language, "Missing Latin language")
     if narrow:
-        return {"input-collapsed": collapsed, "apply-reachable": language == "en-GB"}
-    return {"input-collapsed": collapsed, "exact-editor-patch": {"languages": {"latin": language}}}
+        return {**result, "apply-reachable": language == "en-GB"}
+    return {**result, "exact-editor-patch": {"languages": {"latin": language}}}
 
 
 def markdown_events(row, directory):
@@ -529,12 +558,12 @@ def markdown_events(row, directory):
 # and dirty flags never count as native presentation or focus evidence.
 PROBES = {
     "prompt-escape-stays-closed": (prompt_escape, "field-focus stays-closed"),
-    "localized-dialog-close": (proofing_events, "dialog-closed"),
+    "localized-dialog-close": (proofing_events, "localized-title dialog-closed"),
     "picker-search-and-nested-escape": (proofing_events, "dialog-retained dialog-closed"),
-    "proofing-pointer-close": (proofing_events, "input-collapsed exact-editor-patch"),
-    "proofing-keyboard-without-query": (proofing_events, "input-collapsed exact-editor-patch"),
-    "proofing-custom-draft-and-tab": (proofing_events, "input-collapsed exact-editor-patch"),
-    "narrow-proofing-layout": (proofing_events, "input-collapsed apply-reachable"),
+    "proofing-pointer-close": (proofing_events, "input-collapsed menu-stays-closed value-preserved input-focus exact-editor-patch"),
+    "proofing-keyboard-without-query": (proofing_events, "input-collapsed menu-closed value-preserved exact-editor-patch"),
+    "proofing-custom-draft-and-tab": (proofing_events, "input-collapsed menu-closed draft-preserved exact-editor-patch"),
+    "narrow-proofing-layout": (proofing_events, "input-collapsed dialog-fits input-reachable menu-stays-closed apply-reachable"),
     "narrow-search-and-save-failure-feedback": (
         pdf_phone, "search-result-inside-toolbar search-result-in-viewport failure-visible failure-inside-toolbar failure-in-viewport"),
     "text-edit-after-toolbar-focus": (pdf_events, "actual-annotation-contents"),
@@ -596,7 +625,21 @@ def expected(row, key):
     if row["suite"] == "controls-journeys":
         if key == "exact-editor-patch":
             return json.loads(value(row, key))
-        predicate = {"field-focus": "focused", "stays-closed": "hidden", "dialog-closed": "hidden", "dialog-retained": "visible",
+        if key == "localized-title":
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            title = re.search(r'visible = role\("dialog", "([^"]+)"\)', acl)
+            require(title, "Missing localized title")
+            return title[1]
+        if key in {"draft-preserved", "value-preserved"}:
+            return value(row, key)
+        if key in {"menu-closed", "menu-stays-closed"}:
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            require('hidden = role("listbox", "Suggestions")' in acl, "Changed suggestion list")
+            if key == "menu-stays-closed":
+                require("stable_for_ms = 300 sample_interval_ms = 25" in acl, "Changed sampling interval")
+            return True
+        predicate = {"input-focus": "focused", "dialog-fits": "in_viewport", "input-reachable": "pointer_reachable",
+                     "field-focus": "focused", "stays-closed": "hidden", "dialog-closed": "hidden", "dialog-retained": "visible",
                      "input-collapsed": "collapsed", "apply-reachable": "pointer_reachable"}[key]
         acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
         require(f"{predicate} = role(" in acl, f"Missing {predicate} assertion")
@@ -649,7 +692,8 @@ def expected(row, key):
 def evaluate(row, observed):
     item = PROBES.get(row["name"])
     channel = "uncovered" if not item else ("sdk_c_abi" if item[0] in (word, pdf_host) else "desktop_script")
-    if item and item[0] in (pdf_phone, prompt_escape):
+    if item and (item[0] in (pdf_phone, prompt_escape)
+                 or item[0] == proofing_events and row["name"] != "picker-search-and-nested-escape"):
         channel = "desktop_raster"
     keys = item[1].split() if item else []
     require(set(observed) == set(keys) <= set(row["assertions"]), f"Invalid probe IDs {row['id']}")
@@ -687,13 +731,16 @@ def exercise():
     hashes = inputs()
     raw, revision = reference()
     rows = []
-    for row in raw:
-        observed = {}
-        item = PROBES.get(row["name"])
-        if item:
-            with tempfile.TemporaryDirectory(prefix="koffice-journey-") as temp:
-                observed = item[0](row, Path(temp))
-        rows.append(evaluate(row, observed))
+    with tempfile.TemporaryDirectory(prefix="koffice-proofing-") as builds:
+        exe = build_probe(PROOFING_PROBE, Path(builds))
+        for row in raw:
+            observed = {}
+            item = PROBES.get(row["name"])
+            if item:
+                with tempfile.TemporaryDirectory(prefix="koffice-journey-") as temp:
+                    options = {"exe": exe} if item[0] == proofing_events else {}
+                    observed = item[0](row, Path(temp), **options)
+            rows.append(evaluate(row, observed))
     report = dict(gate=OUT.name, ok=False, diagnostic_only=True, revision=revision,
                   inputs=hashes, summary=summary(rows), rows=rows)
     check_report(report)
