@@ -38,7 +38,7 @@ def inputs():
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
-                  "aster_pdf_journeys", "test_pdf_desktop"))
+                  "aster_pdf_journeys", "test_pdf_desktop", "test_word_desktop_proofing", "test_word_desktop"))
     return {str(path.relative_to(ROOT)): sha256_file(path) for path in paths}
 
 
@@ -381,6 +381,56 @@ def pdf_events(row, directory):
     return project(row, directory, desktop, reopen, require)
 
 
+def proofing_events(row, directory):
+    from test_word_desktop_proofing import desktop as drive, key, click, text, SAVE
+    name = row["name"]
+    path = directory / "Proofing.docx"
+    fixtures.make_docx(path, ["ABCDEF"])
+    original = path.read_bytes()
+    narrow = name == "narrow-proofing-layout"
+    width = 420 if narrow else 1280
+    select = dict(action="select_text", paragraph=1, start=1, end=5)
+    trigger = click(56, 709) if narrow else click(1038, 705)
+    apply = click(340, 550) if narrow else click(780, 550)
+    choose = click(180, 274) if narrow else click(640, 274)
+    escape = key("Escape")
+
+    def dialog(steps, locale="zh-CN"):
+        state = drive(APP, path, [select, trigger, *steps], width=width, locale=locale)
+        require(not state["dirty"] and not state["undoDepth"] and path.read_bytes() == original,
+                "Unconfirmed language changed the document")
+        return state["dialog"] != 0
+
+    if name == "localized-dialog-close":
+        require(dialog([], "en-US"), "English dialog missing")
+        return {"dialog-closed": not dialog([click(680, 550)], "en-US")}
+    require(dialog([]), "Proofing did not open")
+    if name == "picker-search-and-nested-escape":
+        return {"dialog-retained": dialog([escape]), "dialog-closed": not dialog([escape, escape])}
+    if name == "proofing-keyboard-without-query":
+        edit = [key("ArrowDown"), key("Enter")]
+    elif name == "proofing-custom-draft-and-tab":
+        step = next(s for s in row["steps"] if s["id"] == "custom-language")
+        edit = [text(json.loads(re.search(r' value = (".*") \}$', step["acl"])[1])), key("Tab")]
+    else:
+        edit = [choose]
+    # Escape closes the dialog only when the suggestion list has already collapsed.
+    require(dialog(edit), "Suggestion selection prematurely closed dialog")
+    collapsed = not dialog([*edit, escape])
+    state = drive(APP, path, [select, trigger, *edit, apply, SAVE], width=width)
+    require(state["dialog"] == 0 and state["saveCount"] == state["undoDepth"] == 1
+            and not state["dirty"] and reopen(path)["undoDepth"] == 0, "Language commit or reopen")
+    root = xml(path, "word/document.xml")
+    runs = root.findall(".//{*}p/{*}r")
+    require([r.findtext("{*}t") for r in runs] == ["A", "BCDE", "F"] and
+            all(r.find("{*}rPr/{*}lang") is None for r in (runs[0], runs[-1])), "Patch crossed selection")
+    language = runs[1].find("{*}rPr/{*}lang").get("{" + fixtures.W_NS + "}val")
+    require(language, "Missing Latin language")
+    if narrow:
+        return {"input-collapsed": collapsed, "apply-reachable": language == "en-GB"}
+    return {"input-collapsed": collapsed, "exact-editor-patch": {"languages": {"latin": language}}}
+
+
 def markdown_events(row, directory):
     from test_aster_markdown_journeys import replay, SHORTCUTS
     result = replay(APP, directory / "进入编辑器.md", row, row["name"] != SHORTCUTS)
@@ -391,6 +441,12 @@ def markdown_events(row, directory):
 # Keys are original ACL assertion IDs. File-level projections of visible labels
 # and dirty flags never count as native presentation or focus evidence.
 PROBES = {
+    "localized-dialog-close": (proofing_events, "dialog-closed"),
+    "picker-search-and-nested-escape": (proofing_events, "dialog-retained dialog-closed"),
+    "proofing-pointer-close": (proofing_events, "input-collapsed exact-editor-patch"),
+    "proofing-keyboard-without-query": (proofing_events, "input-collapsed exact-editor-patch"),
+    "proofing-custom-draft-and-tab": (proofing_events, "input-collapsed exact-editor-patch"),
+    "narrow-proofing-layout": (proofing_events, "input-collapsed apply-reachable"),
     "text-edit-after-toolbar-focus": (pdf_events, "actual-annotation-contents"),
     "source-failure-retry": (pdf_host, "retried-source"),
     "read-only-pdf": (pdf_host, "no-host-write"),
@@ -437,6 +493,14 @@ PROBES = {
 
 
 def expected(row, key):
+    if row["suite"] == "controls-journeys":
+        if key == "exact-editor-patch":
+            return json.loads(value(row, key))
+        predicate = {"dialog-closed": "hidden", "dialog-retained": "visible",
+                     "input-collapsed": "collapsed", "apply-reachable": "pointer_reachable"}[key]
+        acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+        require(f"{predicate} = role(" in acl, f"Missing {predicate} assertion")
+        return True
     if row["suite"].startswith("pdf-"):
         scalar = value(row, key)
         if key in {"physical-extracted-page", "both-physical-output-files", "actual-annotation-contents", "text-survives-reopen", "annotation-retained",

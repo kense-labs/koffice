@@ -53,6 +53,15 @@ class AsterJourneys(unittest.TestCase):
         with self.assertRaises(ValueError):
             j.evaluate(row, observed)
 
+    def test_proofing_patch_is_checked_independently_of_focus(self):
+        row = self.rows["proofing-custom-draft-and-tab"]
+        observed = {"input-collapsed": True, "exact-editor-patch": {"languages": {"latin": "pt-BR"}}}
+        probe = j.evaluate(row, observed)["probe"]
+        self.assertEqual(probe["mismatches"], [])
+        self.assertIn("next-control-focus", probe["unmapped"])
+        observed["exact-editor-patch"]["languages"]["latin"] = "en-GB"
+        self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["exact-editor-patch"])
+
     def test_pdf_retry_does_not_claim_visible_controls(self):
         row = self.rows["rotation-save-rejection-recovery"]
         data = {"saved-status": "Saved", "correct-pages": "420,421,422", "source-loaded-twice": "2"}
