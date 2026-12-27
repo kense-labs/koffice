@@ -356,10 +356,11 @@ def check_native_sessions(root, base, data, scope, candidate):
 def check_formal(root, files, report):
     # Compare declared models, controls and unit inventory against the protected
     # source snapshot. A statement that the proof gate passed is insufficient.
-    from gate_formal import TLC_CONTROLS
+    from gate_formal import TLC_CONTROLS, check_desktop_proof
     formal, unit = report["formal"], report["unit"]
     require(formal["gate"] == "formal" and formal["ok"] is True and unit["gate"] == "unit"
             and unit["ok"] is True, "invalid formal or unit report")
+    check_desktop_proof(formal.get("builtin"), files)
     smt = formal["smt"]
     require(smt["lock_sha256"] == files["verification/policy.lock"] and
             smt["policy_sha256"] == files["packages/koffice_policy/policy.k"] and

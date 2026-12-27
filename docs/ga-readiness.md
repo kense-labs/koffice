@@ -122,13 +122,15 @@ just enterprise-release
 
 | 要求 | 第一条观测的必要内容 |
 |---|---|
-| `sdk.formal` | `formal` 与 `unit` 分别为本次完整报告。复核证明义务数、证书、策略文件、TLA+ 模型和反例清单，并按当前锁与测试源文件重算单测清单 |
+| `sdk.formal` | `formal` 与 `unit` 分别为本次完整报告。复核桌面入口的内置证明、证明义务数、证书、策略文件、TLA+ 模型和反例清单，并按当前锁与测试源文件重算单测清单 |
 | `sdk.runtime` | `init_p95_ms` ≤ 300、`interactive_p95_ms` ≤ 1500、`input_p95_ms` ≤ 50 |
 | `wps.calc-scale` | `cells` ≥ 100000、`formulas` ≥ 10000、`recalculate_ms` ≤ 2000 |
 | `sdk.native` | 每端按 docx、xlsx、pptx、md、pdf 分别记录 `driver=bombadil`、`real_window=true`、至少十万 `steps`，`replayed` 与步数相同，`digest` 与 `replay_digest` 一致。普通 SDK 离屏长测不具备原生窗口证据 |
 | `wps.interchange` | 至少 2,000 份授权脱敏真实文件的规范聚合记录。要求覆盖[全部必选格式](../scripts/gate_ga.py)，绑定候选、构建、平台与校验器版本 |
 | `enterprise.private-deployment` | `private_cloud`、`offline` 两个环境均通过 `installed`、`upgraded`、`rolled_back`。离线环境 `external_network=false` |
 | `enterprise.support` | `open_p0` 和 `open_p1` 为零。数组 `pilots` 至少包含三个不同的 `host_sha256`。每个宿主 `consecutive_days` ≥ 30，`sessions` 为正整数，以 `crashes` 计的无崩溃会话比例 ≥ 99.95% |
+
+`just gate-formal` 对生产入口 `packages/koffice_surface/workspace.k` 执行 `k verify --solver builtin --stats --no-cache --json`。除策略模块外，按函数和子句核对校对选区、缩放命中、工具栏滚动、轮廓扫描范围、脚本选区面积的 18 项后置条件。原始证明写入 `target/verification/formal/desktop-proof.json`。GA 和预览打包均核对证明清单、源码与锁文件摘要。内置证明只覆盖已声明的契约，界面事件、文件保存和并发时序仍由独立测试与模型检查覆盖。
 
 在试点现场运行 `python3 -B scripts/enterprise_support.py counts.json` 可预检支持指标。输入只含整数 `open_p0`、`open_p1` 和数组 `daily`。每天每个宿主一条记录，字段为 `host_sha256`、`day`（本地日期 YYYY-MM-DD）、`sessions`、`crashes`。零会话日也要记录。工具逐宿主检查整个上报区间，拒绝日期断档、重复、未来日期和异常计数，使用总崩溃会话数与总会话数计算比例。输出仅供现场核对。宿主独立性、上报完整性、实际支持演练和签发仍须单独核实。仓库测试只使用合成数据。
 

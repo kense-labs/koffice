@@ -18,7 +18,7 @@ from gate_bombadil_formats import check_report as check_format_walk
 from gate_bombadil_sdk import check_report as check_sdk_walk
 from gate_bombadil_markdown import check_report as check_markdown_walk
 from sdk_build import SDK, BASE as SDK_BASE, VERSION as SDK_VERSION
-from gate_formal import TLA_DIR, TLC_CONTROLS
+from gate_formal import TLA_DIR, TLC_CONTROLS, DESKTOP_FILES, check_desktop_proof
 from gate_bombadil_drafts import check_report as check_draft_walk
 from gate_room_drafts import check_report as check_drafts
 from test_aster_pilot import check_report as check_pilot
@@ -95,6 +95,7 @@ def check_release_reports() -> None:
 
     check_collaboration_reports(reports["collaboration"], reports["native-e2e"])
     check_model_reports(reports["formal"])
+    check_desktop_proof(reports["formal"].get("builtin"), {path: sha256_file(ROOT / path) for path in DESKTOP_FILES})
     check_bombadil_report(reports["bombadil"])
     check_sdk_report(reports["sdk"])
     check_markdown_walk(reports["bombadil-markdown"])

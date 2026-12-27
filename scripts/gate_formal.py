@@ -161,6 +161,75 @@ def run_k_json(cmd: list, timeout: int = 300) -> dict:
     return data
 
 
+DESKTOP_ENTRY = "packages/koffice_surface/workspace.k"
+DESKTOP_CONTRACTS = {
+    "word_proofing::has_selection": ("koffice_surface/proofing.k", "valid_paragraph nonempty selected"),
+    "koffice_surface::word_ribbon_limit": ("koffice_surface/office_ribbon.k", "bounded fits reaches_end"),
+    "koffice_surface::word_ribbon_page": ("koffice_surface/office_ribbon.k", "in_range moves_right moves_left overlap"),
+    "koffice_surface::zoom_button_at": ("koffice_surface/office_ribbon.k", "known_action zoom_out zoom_in"),
+    "raster::outline_span_ok": ("koffice_raster/outline_raster.k", "in_canvas bounded accepts_visible"),
+    "desktop_script::range_area_ok": ("koffice_session/desktop_script.k", "bounded_area legal_area"),
+}
+DESKTOP_FILES = sorted({DESKTOP_ENTRY, "k.lock", *("packages/" + f for f, _ in DESKTOP_CONTRACTS.values())})
+
+
+def check_desktop_proof(data, files):
+    expected = {fn: clauses.split() for fn, (_, clauses) in DESKTOP_CONTRACTS.items()}
+    if (not isinstance(data, dict) or data.get("solver") != "builtin" or not data.get("compiler")
+            or data.get("entry") != DESKTOP_ENTRY or data.get("verified") != expected
+            or data.get("sources") != {path: files[path] for path in DESKTOP_FILES}
+            or type(data.get("total")) is not int or data["total"] < 119 + sum(map(len, expected.values()))):
+        raise ValueError("Missing, incomplete or stale desktop contract verification")
+
+
+def desktop_clauses(result):
+    summary = result["summary"]
+    stats = summary["stats"]
+    if (result.get("ok") is not True or result["solver"] != "builtin" or stats["solver"] != "builtin"
+            or result["escape_hatches"] or result["assumed_ffi"]
+            or any(type(summary[k]) is not int or summary[k] != 0 for k in
+                   ("counterexamples", "unknown", "failed", "weak_spec", "vacuous", "assumed_ffi",
+                    "cached_hits", "bounded_checked"))
+            or stats["total_obligations"] != summary["smt_verified"]
+            or stats["total_obligations"] != sum(len(f["obligations"]) for f in result["functions"])):
+        raise ValueError("Desktop verification failed or returned incomplete statistics")
+    verified = {}
+    for f in result["functions"]:
+        name = f["name"]
+        if name not in DESKTOP_CONTRACTS:
+            continue
+        path, clauses = DESKTOP_CONTRACTS[name]
+        if name in verified or (ROOT / f["file"]).resolve() != ROOT / "packages" / path:
+            raise ValueError(f"Duplicate or misplaced contract: {name}")
+        verified[name] = []
+        for item in f["obligations"]:
+            if (item["kind"] != "ensures" or item["tier"] != "SMT-Verified" or item["solver"] != "builtin"
+                    or item["cached"] is not False or not item["expr"]
+                    or item["detail"] != "proved overflow-free and postcondition valid, witness sat, mutant caught"):
+                raise ValueError(f"Incomplete proof: {name}")
+            verified[name].append(item["clause"])
+        if verified[name] != clauses.split():
+            raise ValueError(f"Incorrect contract coverage: {name}")
+    if verified.keys() != DESKTOP_CONTRACTS.keys():
+        raise ValueError("Missing desktop function")
+    return verified
+
+
+def prove_desktop(compiler, out):
+    files = {path: sha256_file(ROOT / path) for path in DESKTOP_FILES}
+    version = subprocess.check_output([str(compiler), "--version"], cwd=ROOT, env=tool_env(),
+                                      text=True, timeout=30).strip()
+    result = run_k_json([str(compiler), "verify", DESKTOP_ENTRY, "--solver", "builtin",
+                         "--stats", "--no-cache", "--json"])
+    verified = desktop_clauses(result)
+    data = dict(entry=DESKTOP_ENTRY, compiler=version, solver="builtin", sources=files,
+                total=result["summary"]["smt_verified"], verified=verified)
+    check_desktop_proof(data, {path: sha256_file(ROOT / path) for path in DESKTOP_FILES})
+    dump_json(out / "desktop-proof.json", result)
+    print(f"Desktop contracts: {version}, {sum(map(len, verified.values()))} named, {data['total']} total")
+    return data
+
+
 def prove_policy(compiler: Path, out: Path, freeze: bool) -> dict:
     z3 = z3_binary()
     smt_dir = out / "smt"
@@ -302,12 +371,14 @@ def main() -> None:
 
     (out / "report.json").unlink(missing_ok=True)
     subprocess.run([str(compiler), "lock", "--offline", "--locked"], cwd=ROOT, env=tool_env(), check=True)
+    desktop = prove_desktop(compiler, out)
     smt_report = prove_policy(compiler, out, freeze=args.freeze)
     tla_report = run_tla_models(out)
     report = {
         "gate": "formal",
         "ok": True,
         "smt": smt_report,
+        "builtin": desktop,
         "tla": tla_report,
     }
     dump_json(out / "report.json", report)

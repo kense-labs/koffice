@@ -212,7 +212,7 @@ class Matrix(unittest.TestCase):
                     ga.check_native_trace(root, Path(), "pdf", record, "replay", "windows", target)
 
     def test_formal_reports_bound_to_locks_controls_and_unit_inventory(self):
-        from gate_formal import TLC_CONTROLS
+        from gate_formal import TLC_CONTROLS, DESKTOP_CONTRACTS, DESKTOP_ENTRY, DESKTOP_FILES
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             name = next(name for name, controls in TLC_CONTROLS.items() if controls)
@@ -221,7 +221,7 @@ class Matrix(unittest.TestCase):
             for extension in (".cfg", ".tla"):
                 write(root / "verification/tla" / (name + extension), extension.encode())
             for filename in ("verification/policy.lock", "k.lock", "k.kcl", "justfile", ".kact/products.json",
-                             "packages/koffice_policy/policy.k"):
+                             "packages/koffice_policy/policy.k", *DESKTOP_FILES):
                 write(root / filename, b"sample")
             write(root / "tests/sample.k", b"fn test_a() {}")
             files = ga.sources(root)
@@ -231,9 +231,14 @@ class Matrix(unittest.TestCase):
                        cert_verified=True, freeze_ok=True, obligations_verified=119, z3_replayed=119)
             unit = dict(gate="unit", ok=True, passed=1, failed=0, declared=["tests/sample.k::test_a"],
                         k_lock_sha256=files["k.lock"])
-            report = dict(formal=dict(gate="formal", ok=True, smt=smt, tla=[model]), unit=unit)
+            builtin = dict(compiler="test", solver="builtin", entry=DESKTOP_ENTRY, total=137,
+                           sources={p: files[p] for p in DESKTOP_FILES},
+                           verified={k: v.split() for k, (_, v) in DESKTOP_CONTRACTS.items()})
+            report = dict(formal=dict(gate="formal", ok=True, smt=smt, builtin=builtin, tla=[model]), unit=unit)
             ga.check_formal(root, files, report)
-            for obj, key, value in ((unit, "passed", 0), (unit, "declared", []), (model, "negative_controls", []),
+            for obj, key, value in ((builtin, "verified", {}), (builtin, "total", 119),
+                                    (builtin["sources"], DESKTOP_ENTRY, "0"*64), (builtin, "solver", "other"),
+                                    (unit, "passed", 0), (unit, "declared", []), (model, "negative_controls", []),
                                     (model, "cfg_sha256", "0"*64), (smt, "z3_replayed", 0)):
                 with mock.patch.dict(obj, {key: value}), self.assertRaises(ValueError):
                     ga.check_formal(root, files, report)
