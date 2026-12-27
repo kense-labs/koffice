@@ -3,6 +3,7 @@
 // Rendering and file operations run exclusively in K.
 namespace pdf;
 import std;
+import math;
 import koffice_policy;
 import .flate;
 import .objects;
@@ -192,7 +193,7 @@ fn read_page(raw: const u8[:], id: i64, tree: const u8[:], doc: PdfDocument&) ->
         angle = (v % 360 + 360) % 360;
     }
     var page = PdfPage { object_id: id, left: box[0], bottom: box[1], orig_index: doc.pages.len,
-        width_pt: (box[2]-box[0]+0.5) as i64, height_pt: (box[3]-box[1]+0.5) as i64,
+        width_pt: trunc(box[2]-box[0]+0.5) as i64, height_pt: trunc(box[3]-box[1]+0.5) as i64,
         rotation_deg: angle, text_off: doc.text_pool.len, .. };
     var refs: i64[>..] = [];
     let contents = field(dict,"/Contents");
@@ -542,10 +543,10 @@ fn write_annotation(a: PdfAnnotation, page: PdfPage, id: i64, out: u8[>..]&) -> 
         else if a.kind == TOOL_STRIKEOUT { "/StrikeOut" } else { "" };
     // The model has no InkList coordinates. Never manufacture a stroke.
     if subtype.len == 0 { return false; }
-    let x0 = (page.left + a.x * page.width_pt) as i64;
-    let y1 = (page.bottom + (1.0-a.y) * page.height_pt) as i64;
-    let x1 = x0 + max(1, (a.w * page.width_pt) as i64);
-    let y0 = y1 - max(1, (a.h * page.height_pt) as i64);
+    let x0 = trunc(page.left + a.x * page.width_pt) as i64;
+    let y1 = trunc(page.bottom + (1.0-a.y) * page.height_pt) as i64;
+    let x1 = x0 + max(1, trunc(a.w * page.width_pt) as i64);
+    let y0 = y1 - max(1, trunc(a.h * page.height_pt) as i64);
     format(out,id," 0 obj\n<< /Type /Annot /Subtype ",subtype," /P ",page.object_id," 0 R /Rect [",x0," ",y0," ",x1," ",y1,"]");
     out.append(" /Contents ");
     annotation_contents(out,a.text[..]);

@@ -3,6 +3,7 @@
 // touching the source bytes or rewriting page content / resources.
 namespace pdf;
 import std;
+import math;
 import .objects;
 import .flate;
 
@@ -127,7 +128,7 @@ fn full_xref_count(dict: const u8[:], id: i64, widths: f64[..4]&) -> i64 {
     let filter,_ = dict_range(dict,"/Filter");
     if filter < 0 || (filter > 0 && (previous > 0 || field(dict,"/Filter") != "/FlateDecode")) { return 0; }
     if !number_array(field(dict,"/W"),widths) || widths.len != 3 { return 0; }
-    for w in widths { if w < 0.0 || w > 4.0 || w != (w as i64) { return 0; } }
+    for w in widths { if w < 0.0 || w > 4.0 || w != trunc(w) { return 0; } }
     if widths[0] < 1.0 || widths[1] < 1.0 { return 0; }
     let a,z = dict_range(dict,"/Index");
     if a < 0 { return 0; }

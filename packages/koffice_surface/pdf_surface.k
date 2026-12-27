@@ -1,6 +1,7 @@
 // PDF toolbar, scrollable thumbnail rail and page canvas.
 namespace koffice_surface;
 import std;
+import math;
 import koffice_raster;
 import kgpui;
 import koffice_pdf;
@@ -294,13 +295,13 @@ fn pdf_layout(spec: PdfSurfaceSpec, doc: const pdf::PdfDocument&) -> i64, f64, i
     let fit = if doc.fit_mode == pdf::FIT_ACTUAL { 1.0 }
         else if doc.fit_mode == pdf::FIT_WIDTH { fit_x } else { min(fit_x,fit_y) };
     let scale = fit * doc.zoom_pct / 100.0;
-    let pw = max(1,(page.width_pt*scale+0.5) as i64);
-    let ph = max(1,(page.height_pt*scale+0.5) as i64);
+    let pw = max(1,trunc(page.width_pt*scale+0.5) as i64);
+    let ph = max(1,trunc(page.height_pt*scale+0.5) as i64);
     let dw = if sideways { ph } else { pw };
     let left = rail + max(0,(available_w-dw)/2);
     // Vertical centering follows the aspect ratio of the rounded CSS width.
     let top = if fit_y <= fit_x && doc.fit_mode == pdf::FIT_PAGE && doc.zoom_pct == 100 {
-        ((spec.height + bar_h - (dw * h) / (w as f64)) / 2.0) as i64
+        trunc((spec.height + bar_h - (dw * h) / (w as f64)) / 2.0) as i64
     } else { bar_h + 10 };
     return rail,scale,pw,ph,left,top;
 }
@@ -334,37 +335,37 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
         let cb = (cmd.color_rgb & 0xFF) as! u8;
         let col = raster::rgb(cr, cg, cb);
         if cmd.kind == pdf::DRAW_FILL_RECT {
-            let rx = px + ((cmd.x - page.left) * sx) as i64;
-            let ry = py + ((page_h_pt + page.bottom - (cmd.y + cmd.h)) * sy) as i64;
-            let rw = max(1, (cmd.w * sx) as i64);
-            let rh = max(1, (cmd.h * sy) as i64);
+            let rx = px + trunc((cmd.x - page.left) * sx) as i64;
+            let ry = py + trunc((page_h_pt + page.bottom - (cmd.y + cmd.h)) * sy) as i64;
+            let rw = max(1, trunc(cmd.w * sx) as i64);
+            let rh = max(1, trunc(cmd.h * sy) as i64);
             if rx >= px && ry >= py && rx + rw <= px + pw && ry + rh <= py + ph {
                 raster::fill_rect(c, rx, ry, rw, rh, col);
             }
         } else if cmd.kind == pdf::DRAW_STROKE_RECT {
-            let rx = px + ((cmd.x - page.left) * sx) as i64;
-            let ry = py + ((page_h_pt + page.bottom - (cmd.y + cmd.h)) * sy) as i64;
-            let rw = max(1, (cmd.w * sx) as i64);
-            let rh = max(1, (cmd.h * sy) as i64);
-            let sw = max(1, (cmd.stroke_pt * sx) as i64);
+            let rx = px + trunc((cmd.x - page.left) * sx) as i64;
+            let ry = py + trunc((page_h_pt + page.bottom - (cmd.y + cmd.h)) * sy) as i64;
+            let rw = max(1, trunc(cmd.w * sx) as i64);
+            let rh = max(1, trunc(cmd.h * sy) as i64);
+            let sw = max(1, trunc(cmd.stroke_pt * sx) as i64);
             if rx >= px && ry >= py && rx + rw <= px + pw && ry + rh <= py + ph {
                 raster::stroke_rect(c, rx, ry, rw, rh, sw, col);
             }
         } else if cmd.kind == pdf::DRAW_LINE {
-            let x0 = px + ((cmd.x - page.left) * sx) as i64;
-            let y0 = py + ((page_h_pt + page.bottom - cmd.y) * sy) as i64;
-            let x1 = px + ((cmd.w - page.left) * sx) as i64;
-            let y1 = py + ((page_h_pt + page.bottom - cmd.h) * sy) as i64;
-            let sw = max(1, (cmd.stroke_pt * sx) as i64);
+            let x0 = px + trunc((cmd.x - page.left) * sx) as i64;
+            let y0 = py + trunc((page_h_pt + page.bottom - cmd.y) * sy) as i64;
+            let x1 = px + trunc((cmd.w - page.left) * sx) as i64;
+            let y1 = py + trunc((page_h_pt + page.bottom - cmd.h) * sy) as i64;
+            let sw = max(1, trunc(cmd.stroke_pt * sx) as i64);
             let lx = min(x0, x1); let ly = min(y0, y1);
             let lw = max(sw, abs(x1 - x0)); let lh = max(sw, abs(y1 - y0));
             if lx >= px && ly >= py && lx + lw <= px + pw && ly + lh <= py + ph {
                 raster::draw_line(c, x0, y0, x1, y1, col);
             }
         } else if cmd.kind == pdf::DRAW_TEXT && cmd.text_len > 0 {
-            let tx = px + ((cmd.x - page.left) * sx) as i64;
-            let ty = py + ((page_h_pt + page.bottom - cmd.y - cmd.font_pt) * sy) as i64;
-            let fpx = max(if thumbnail { 6 } else { 9 }, min(32, (cmd.font_pt * sy) as i64));
+            let tx = px + trunc((cmd.x - page.left) * sx) as i64;
+            let ty = py + trunc((page_h_pt + page.bottom - cmd.y - cmd.font_pt) * sy) as i64;
+            let fpx = max(if thumbnail { 6 } else { 9 }, min(32, trunc(cmd.font_pt * sy) as i64));
             let txt = doc.cmd_text_pool[cmd.text_off..cmd.text_off + cmd.text_len];
             let hit = spec.search.hit;
             if !thumbnail && spec.search.current > 0 && hit.page_index == index {
@@ -384,10 +385,10 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
     // Document annotations belong to the page, unlike search and edit overlays.
     for a in doc.annotations {
         if a.deleted || a.page_index != index { continue; }
-        let ax = px + (a.x * pw) as i64;
-        let ay = py + (a.y * ph) as i64;
-        let aw = max(8, (a.w * pw) as i64);
-        let ah = max(6, (a.h * ph) as i64);
+        let ax = px + trunc(a.x * pw) as i64;
+        let ay = py + trunc(a.y * ph) as i64;
+        let aw = max(8, trunc(a.w * pw) as i64);
+        let ah = max(6, trunc(a.h * ph) as i64);
         if ax + aw <= px + pw && ay + ah <= py + ph {
             raster::stroke_rect(c, ax, ay, aw, ah, 2, raster::hex(a.color_rgb));
             if a.kind == pdf::TOOL_FREETEXT {
@@ -404,10 +405,10 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
     // Draw PdfEvidenceOverlay regions & labels on active page
     for ev in doc.evidence {
         if ev.page_index != index { continue; }
-        let ex = px + (ev.x_norm * pw) as i64;
-        let ey = py + (ev.y_norm * ph) as i64;
-        let ew = max(8, (ev.w_norm * pw) as i64);
-        let eh = max(8, (ev.h_norm * ph) as i64);
+        let ex = px + trunc(ev.x_norm * pw) as i64;
+        let ey = py + trunc(ev.y_norm * ph) as i64;
+        let ew = max(8, trunc(ev.w_norm * pw) as i64);
+        let eh = max(8, trunc(ev.h_norm * ph) as i64);
         if ex + ew <= px + pw && ey + eh <= py + ph {
             raster::stroke_rect(c, ex, ey, ew, eh, if ev.active { 3 } else { 1 }, pal.blue);
             if ev.label.len > 0 {
@@ -497,8 +498,8 @@ fn pdf_previews(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfDoc
         let side = page.rotation_deg == 90 || page.rotation_deg == 270;
         let scale = min((if side { h } else { w })/(page.width_pt as f64),
                         (if side { w } else { h })/(page.height_pt as f64));
-        let pw = max(1,(page.width_pt*scale+0.5) as i64);
-        let ph = max(1,(page.height_pt*scale+0.5) as i64);
+        let pw = max(1,trunc(page.width_pt*scale+0.5) as i64);
+        let ph = max(1,trunc(page.height_pt*scale+0.5) as i64);
         let cmds = doc.draw_cmds[cards[slot].start..cards[slot].limit];
         // Fit the rounded tile again before supersampling. Multiplying the
         // fractional width can otherwise put a full-page command past its edge.
@@ -553,7 +554,7 @@ fn render_pdf_surface(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::
             blit_pdf_page(c,image[card.offset..],card.width,card.height,rot,x+26+dx,y+6+dy);
         }
     }
-    pdf_toolbar(c,spec,doc,(scale*100.0+0.5) as i64);
+    pdf_toolbar(c,spec,doc,trunc(scale*100.0+0.5) as i64);
     if spec.organizer && !spec.readonly { pdf_organizer(c,spec,doc); }
     return true;
 }

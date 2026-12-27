@@ -107,3 +107,9 @@ fn test_thumbnail_pointer_events_navigate_without_creating_annotations() {
     var unchanged: u8[>..] = [];
     assert(read_file(path[..],unchanged) && unchanged[..] == bytes[..]);
 }
+
+fn test_pdf_fractional_color_channels_round_and_saturate_before_packing() {
+    assert(pdf::pdf_rgb_from_floats(0.5,0.25,0.75) == 0x8040bf);
+    assert(pdf::pdf_rgb_from_floats(-0.2,1.1,0.0) == 0x00ff00);
+    assert(pdf::pdf_rgb_from_floats(1.0,0.0,1.0) == 0xff00ff);
+}

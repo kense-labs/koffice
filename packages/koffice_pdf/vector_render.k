@@ -4,6 +4,7 @@
 // Produces pure PdfDrawCmd records for Layer 4 pdf_surface.k to paint onto raster::Canvas.
 namespace pdf;
 import std;
+import math;
 import koffice_policy;
 
 const DRAW_FILL_RECT: i64 = 1;
@@ -33,10 +34,20 @@ struct PdfGState {
     line_width: f64 = 1.0,
 }
 
+fn pdf_byte_channel(value: i64) -> i64
+    ensures byte_range: result >= 0 && result <= 255
+    ensures unchanged: value < 0 || value > 255 || result == value
+    ensures saturates: (value >= 0 || result == 0) && (value <= 255 || result == 255)
+{
+    if value < 0 { return 0; }
+    if value > 255 { return 255; }
+    return value;
+}
+
 fn pdf_rgb_from_floats(r: f64, g: f64, b: f64) -> u32 {
-    let ri = max(0, min(255, (r * 255.0 + 0.5) as i64)) as u32;
-    let gi = max(0, min(255, (g * 255.0 + 0.5) as i64)) as u32;
-    let bi = max(0, min(255, (b * 255.0 + 0.5) as i64)) as u32;
+    let ri = pdf_byte_channel(trunc(clamp(r,-1.0,2.0) * 255.0 + 0.5) as i64) as u32;
+    let gi = pdf_byte_channel(trunc(clamp(g,-1.0,2.0) * 255.0 + 0.5) as i64) as u32;
+    let bi = pdf_byte_channel(trunc(clamp(b,-1.0,2.0) * 255.0 + 0.5) as i64) as u32;
     return (ri << 16) | (gi << 8) | bi;
 }
 
@@ -267,7 +278,7 @@ fn parse_content_stream(
             let a = nums[nums.len - 6]; let b = nums[nums.len - 5];
             let c = nums[nums.len - 4]; let d = nums[nums.len - 3];
             let e = nums[nums.len - 2]; let f = nums[nums.len - 1];
-            let det_scaled = ((a * d - b * c) * 1000.0) as i64;
+            let det_scaled = trunc(clamp((a * d - b * c) * 1000.0,-1000000001.0,1000000001.0)) as i64;
             if policy::pdf_matrix_det_ok(det_scaled) {
                 let na = a * gs.a + b * gs.c;
                 let nb = a * gs.b + b * gs.d;
