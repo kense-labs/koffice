@@ -1,0 +1,100 @@
+import std;
+import koffice_docx;
+import koffice_opc;
+import koffice_xml;
+
+fn test_word_swap_mixed_siblings_and_prefixed_runs() {
+    var book = opc::Book { .. };
+    assert(office_dump::blank(opc::KIND_WORD,book));
+    let part = "word/document.xml";
+    let start = str("<d:document xmlns:d=\"",markup::WORD_NS,"\" xmlns:v=\"urn:private\"><d:body>");
+    let p = "<d:p><d:r><d:t>A</d:t></d:r><d:r><d:t>B</d:t></d:r></d:p>";
+    let vendor = "<v:p>private</v:p>";
+    let q = "<d:p><d:r><d:t>C</d:t></d:r></d:p>";
+    let table = "<d:tbl><d:tr><d:tc><d:p/></d:tc></d:tr></d:tbl>";
+    let end = "<d:sectPr/></d:body></d:document>";
+    assert(opc::set_part(book,part,str(start[..],p,vendor,q,table,end)[..]));
+    var siblings: xml_dom::Span[>..] = [];
+    let n,error = ooxml_rich::body_block(opc::read(book,part),"/body/p[2]",siblings);
+    assert(error=="" && n==1 && siblings.len==2);
+    var a: u8[>..] = [];
+    var b: u8[>..] = [];
+    var changed = false;
+    let pos = ooxml_rich::BlockPosition { .. };
+    assert(word_arrange::edit(book,"swap","/body/p[1]","",pos,"/body/tbl[1]",a,b,changed)=="");
+    assert(changed && a[..]=="/body/p[2]" && b[..]=="/body/tbl[1]");
+    assert(opc::read(book,part)==str(start[..],table,vendor,q,p,end)[..]);
+    assert(word_arrange::edit(book,"swap","/body/p[1]","",pos,"/body/p[1]",a,b,changed)=="");
+    assert(!changed && a[..]=="/body/p[1]" && b[..]==a[..]);
+    assert(word_arrange::edit(book,"swap","/body/p[2]/r[1]","",pos,"/body/p[2]/r[2]",a,b,changed)=="");
+    assert(changed && a[..]=="/body/p[2]/r[2]" && b[..]=="/body/p[2]/r[1]");
+    assert(ooxml_edit::remove_node(book,"/body/p[2]/r[1]"));
+    assert(find(opc::read(book,part),"<d:t>B</d:t>")<0);
+    assert(word_arrange::edit(book,"move","/body/tbl[1]","/",pos,"",a,b,changed)=="");
+    assert(ends_with(opc::read(book,part),str(table,end)[..]));
+}
+
+fn test_word_table_grid_and_boundaries() {
+    var book = opc::Book { .. };
+    assert(office_dump::blank(opc::KIND_WORD,book));
+    var a: u8[>..] = [];
+    var b: u8[>..] = [];
+    var changed = false;
+    let table = "/body/tbl[1]";
+    let row = "/body/tbl[1]/tr[1]";
+    let cell = "/body/tbl[1]/tr[1]/tc[1]";
+    let p = "/body/tbl[1]/tr[1]/tc[1]/p[1]";
+    let pos = ooxml_rich::BlockPosition { .. };
+    assert(ooxml_rich::insert_word_table(book,"/body",1,2,a,b)=="");
+    assert(ooxml_rich::insert_word_row(book,table,1,a,b)=="");
+    assert(ooxml_edit::set_word_text(book,cell,"A",a)=="");
+    assert(word_arrange::edit(book,"copy",cell,"",pos,"",a,b,changed)=="use.office.word_copy_unsupported");
+    assert(word_arrange::edit(book,"copy",p,cell,pos,"",a,b,changed)=="" && changed);
+    assert(a[..]=="/body/tbl[1]/tr[1]/tc[1]/p[2]");
+    assert(word_arrange::edit(book,"remove",p,"",pos,"",a,b,changed)=="");
+    assert(word_arrange::edit(book,"move",cell,row,pos,"",a,b,changed)=="");
+    assert(a[..]=="/body/tbl[1]/tr[1]/tc[2]");
+    assert(word_arrange::edit(book,"copy",row,table,pos,"",a,b,changed)=="" && a[..]=="/body/tbl[1]/tr[2]");
+    assert(word_arrange::edit(book,"remove",row,"",pos,"",a,b,changed)=="");
+    assert(word_arrange::edit(book,"remove",cell,"",pos,"",a,b,changed)=="");
+    let doc = opc::read(book,"word/document.xml");
+    assert(find(doc,"<w:gridCol ")==rfind(doc,"<w:gridCol ") && find(doc,"<w:gridCol ")>0);
+    assert(ooxml::get_node_json(book,cell,0,a) && find(a[..],"\"text\":\"A\"")>0);
+    assert(word_arrange::edit(book,"remove","/body/tbl[1]/tr[2]","",pos,"",a,b,changed)=="");
+    let original = office_dump::fingerprint(book);
+    assert(word_arrange::edit(book,"remove",row,"",pos,"",a,b,changed)=="use.office.word_last_table_row");
+    assert(word_arrange::edit(book,"remove",cell,"",pos,"",a,b,changed)=="use.office.word_last_table_cell");
+    assert(word_arrange::edit(book,"remove",p,"",pos,"",a,b,changed)=="use.office.word_last_cell_paragraph");
+    assert(word_arrange::edit(book,"move",p,"/body",pos,"",a,b,changed)=="use.office.mutation_parent_unsupported");
+    let past = ooxml_rich::BlockPosition { index:1,.. };
+    assert(word_arrange::edit(book,"move",row,"",past,"",a,b,changed)=="use.office.position_invalid");
+    assert(!changed && a.len==0 && b.len==0 && office_dump::fingerprint(book)[..]==original[..]);
+}
+
+fn test_word_remove_releases_comments_and_unshared_links() {
+    var book = opc::Book { .. };
+    assert(office_dump::blank(opc::KIND_WORD,book));
+    var path: u8[>..] = [];
+    var node: u8[>..] = [];
+    assert(ooxml_edit::insert_paragraph(book,"/body","Keep",path,node)=="");
+    assert(ooxml_edit::insert_paragraph(book,"/body","Remove",path,node)=="");
+    var comment = ooxml::CommentEdit { .. };
+    comment.author.append("Reviewer");
+    comment.text.append("Run comment");
+    path.clear();
+    assert(ooxml::edit_comment(book,"add","/body/p[1]/r[1]",comment,path)=="");
+    assert(ooxml_edit::remove_node(book,"/body/p[1]/r[1]"));
+    assert(find(opc::read(book,"word/document.xml"),"commentReference")<0);
+    assert(opc::index(book,"word/comments.xml")<0);
+    var link = ooxml::Hyperlink { .. };
+    link.target.append("https://example.org");
+    path.clear();
+    assert(ooxml::write_word_hyperlink(book,"/body/p[2]",link,false,path)=="");
+    var changed = false;
+    let pos = ooxml_rich::BlockPosition { .. };
+    let original = office_dump::fingerprint(book);
+    assert(word_arrange::edit(book,"copy","/body/p[2]","",pos,"",path,node,changed)=="use.office.word_copy_identity_unsupported");
+    assert(!changed && office_dump::fingerprint(book)[..]==original[..]);
+    assert(ooxml_edit::remove_node(book,"/body/p[2]"));
+    assert(find(opc::read(book,"word/_rels/document.xml.rels"),"https://example.org")<0);
+}

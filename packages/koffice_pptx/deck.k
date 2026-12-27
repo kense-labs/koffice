@@ -61,6 +61,14 @@ struct MasterTheme {
     body_font: u8[..48] = "Noto Sans CJK SC",
 }
 
+struct SlideTextRun {
+    end: i64 = 0,
+    font_px: f64 = 18.0,
+    rgb: u32 = 0x172033,
+    bold: bool = false,
+    italic: bool = false,
+}
+
 struct SlideElement {
     id: i64 = 0,
     slide_index: i64 = 0,
@@ -73,6 +81,8 @@ struct SlideElement {
     group_id: i64 = 0, // 0 = ungrouped
     z_order: i64 = 0,
     fill_rgb: u32 = 0xF5F5F5,
+    run_start: i64 = 0,
+    run_end: i64 = 0,
     text: u8[..256] = "",
     alt_text: u8[..128] = "",
     link_url: u8[..128] = "",
@@ -118,6 +128,7 @@ root struct PresentationDeck {
     master: MasterTheme = MasterTheme { .. },
     slides: SlideItem[>..] = [],
     elements: SlideElement[>..] = [],
+    text_runs: SlideTextRun[>..] = [],
     animations: SlideAnimation[>..] = [],
     comments: SlideComment[>..] = [],
 }
@@ -136,6 +147,7 @@ fn deck_init(d: PresentationDeck&) {
     d.master = MasterTheme { .. };
     d.slides.clear();
     d.elements.clear();
+    d.text_runs.clear();
     d.animations.clear();
     d.comments.clear();
 }
@@ -239,9 +251,10 @@ fn set_slide_transition(d: PresentationDeck&, slide_idx: i64, trans: i64, durati
 
 fn set_slide_notes(d: PresentationDeck&, slide_idx: i64, notes: const u8[:]) -> bool {
     if slide_idx < 0 || slide_idx >= d.slides.len { return false; }
+    if notes.len > 512 { return false; }
     var s = d.slides[slide_idx];
     s.notes.clear();
-    s.notes.append(notes[..min(notes.len, 512)]);
+    s.notes.append(notes);
     d.slides[slide_idx] = s;
     d.dirty = true;
     return true;

@@ -29,6 +29,7 @@ fn test_ttf_font_parsing_metrics_and_glyph_rasterization() {
     let bg = raster::rgb(255, 255, 255);
     let ink = raster::rgb(0x17, 0x17, 0x17);
     assert(raster::init(c, 320, 80, bg));
+    assert(kgpui_window::attach_fonts(c, fb));
     let drawn = raster::draw_text(c, 12, 16, "KOffice 开始 100%", 14, ink);
     assert(drawn > 60);
     raster::draw_icon(c, raster::ICON_BOLD, 12, 46, 14, ink);

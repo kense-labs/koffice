@@ -1,0 +1,10 @@
+{
+  "sdk": ["sdk.docx", "sdk.xlsx", "sdk.pptx", "sdk.md", "sdk.pdf"],
+  "ai": ["ai.docx", "ai.xlsx", "ai.pptx", "ai.md", "ai.pdf", "ai.contract", "ai.report"],
+  "editors": ["docx.append", "docx.splice", "docx.format", "docx.review", "xlsx.paste", "xlsx.fill", "xlsx.formula", "pptx.slide", "pptx.text", "pptx.notes", "md.append", "md.ime", "md.branch", "pdf.rotate", "pdf.annotate", "pdf.revise"],
+  "tabs": ["tabs.docx", "tabs.xlsx", "tabs.pptx", "tabs.md", "tabs.pdf"],
+  "files": ["files.docx", "files.xlsx", "files.pptx", "files.md", "files.pdf", "files.export"],
+  "native": ["native.docx", "native.xlsx", "native.pptx", "native.md", "native.pdf"],
+  "rooms": ["room.write", "room.comment", "room.reply", "room.resolve", "room.restore", "room.retry", "room.revoke", "room.deny", "room.restart"],
+  "protocol": ["cli.validate", "cli.replace", "cli.collab", "mcp.edit", "mcp.rollback", "mcp.readonly", "mcp.merge", "mcp.sheet", "mcp.slides"]
+}

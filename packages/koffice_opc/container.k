@@ -70,6 +70,34 @@ fn read(book: const Book&, key: const u8[:]) -> const u8[:] {
     return book.buffer[item.offset..item.offset + item.size];
 }
 
+fn live_bytes(book: const Book&) -> i64 {
+    var bytes = 0;
+    for part in book.parts {
+        if !part.deleted { bytes += part.size; }
+    }
+    return bytes;
+}
+
+// Mutations may retain slices of old XML while appending several parts.
+// Reclaim retired versions only at a transaction step boundary. Once at
+// least half the buffer is obsolete, the live copy pays for itself.
+fn compact(book: Book&) {
+    if live_bytes(book)*2 > book.buffer.len { return; }
+    var packed: u8[>..] = [];
+    for i in book.parts.len {
+        let part = book.parts[i];
+        if part.deleted {
+            book.parts[i].offset = 0;
+            book.parts[i].size = 0;
+            continue;
+        }
+        book.parts[i].offset = packed.len;
+        packed.append(book.buffer[part.offset..part.offset+part.size]);
+    }
+    book.buffer.clear();
+    book.buffer.append(packed[..]);
+}
+
 // Lossless in-memory part mutation: updates an existing part or appends a new one
 // without touching any other part's bytes.
 fn set_part(book: Book&, key: const u8[:], data: const u8[:]) -> bool {
@@ -82,12 +110,11 @@ fn set_part(book: Book&, key: const u8[:], data: const u8[:]) -> bool {
             return false;
         }
     }
-    if !policy::opc_entry_fits(book.buffer.len, data.len, MAX_INFLATED) {
-        return false;
-    }
+    let existing = index(book,clean);
+    if existing < 0 && book.parts.len >= MAX_PARTS { return false; }
     let at = book.buffer.len;
+    if !policy::opc_entry_fits(at,data.len,MAX_INFLATED) { return false; }
     book.buffer.append(data);
-    let existing = index(book, clean);
     if existing >= 0 {
         var p = book.parts[existing];
         p.offset = at;
@@ -95,7 +122,6 @@ fn set_part(book: Book&, key: const u8[:], data: const u8[:]) -> bool {
         book.parts[existing] = p;
         return true;
     }
-    if book.parts.len >= MAX_PARTS { return false; }
     let key_off = book.names.len;
     book.names.append(clean);
     book.parts.push(Part { key: key_off, length: clean.len, offset: at, size: data.len, deleted: false });
@@ -139,8 +165,14 @@ fn inflate(src: const u8[:], crc: u32, size: i64, out: u8[>..]&) -> bool {
 }
 
 fn open(raw: const u8[:], book: Book&) -> bool {
-    if !open_archive(raw, book, MAX_FILE, MAX_INFLATED) { return false; }
+    return open_archive(raw,book,MAX_FILE,MAX_INFLATED) && check_xml_parts(book);
+}
+
+// Inspection can validate one member after decoding its original UTF-16 bytes.
+// The editor and all other members retain the UTF-8 package contract.
+fn check_xml_parts(book: const Book&, inspected: i64 = -1) -> bool {
     for _, i in book.parts {
+        if i == inspected { continue; }
         let key = name(book, i);
         if ends_with(key, ".xml") || ends_with(key, ".rels") {
             let xml = read(book, key);

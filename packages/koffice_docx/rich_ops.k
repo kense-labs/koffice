@@ -7,13 +7,18 @@ import json;
 import koffice_policy;
 import koffice_opc;
 import .issues;
+import .word_tables;
+import .slide_shape_edit;
+import .semantic;
+import koffice_xml;
 
-fn escape_xml(s: const u8[:], out: u8[>..]&) {
+fn escape_xml(s: const u8[:], out: u8[>..]&, apostrophe: bool = false) {
     for ch in s {
         if ch == '&' { out.append("&amp;"); }
         else if ch == '<' { out.append("&lt;"); }
         else if ch == '>' { out.append("&gt;"); }
         else if ch == '"' { out.append("&quot;"); }
+        else if apostrophe && ch == 39 { out.append("&apos;"); }
         else { out.push(ch); }
     }
 }
@@ -25,7 +30,7 @@ fn is_safe_hyperlink_url(url: const u8[:]) -> bool {
 
 fn insert_before_body_end(book: opc::Book&, fragment: const u8[:]) -> bool {
     let dxml = opc::read(book, "word/document.xml");
-    let bend = find(dxml, "</w:body>");
+    let bend = body_end(dxml);
     if bend < 0 { return false; }
     var out: u8[>..] = [];
     let needs_r = (find(fragment, "r:id=") >= 0 || find(fragment, "r:embed=") >= 0) && find(dxml, "xmlns:r=") < 0;
@@ -50,18 +55,9 @@ fn insert_before_body_end(book: opc::Book&, fragment: const u8[:]) -> bool {
 
 // Add a WordprocessingML <w:tbl> with rows x cols grid.
 fn add_docx_table(book: opc::Book&, rows: i64, cols: i64) -> bool {
-    if !policy::table_dims_ok(rows, cols) { return false; }
-    var tbl: u8[>..] = [];
-    tbl.append("<w:tbl><w:tblPr><w:tblBorders><w:top w:val=\"single\" w:sz=\"4\"/><w:bottom w:val=\"single\" w:sz=\"4\"/><w:left w:val=\"single\" w:sz=\"4\"/><w:right w:val=\"single\" w:sz=\"4\"/><w:insideH w:val=\"single\" w:sz=\"4\"/><w:insideV w:val=\"single\" w:sz=\"4\"/></w:tblBorders></w:tblPr><w:tblGrid>");
-    for _ in cols { tbl.append("<w:gridCol w:w=\"2400\"/>"); }
-    tbl.append("</w:tblGrid>");
-    for _ in rows {
-        tbl.append("<w:tr>");
-        for _ in cols { tbl.append("<w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>"); }
-        tbl.append("</w:tr>");
-    }
-    tbl.append("</w:tbl>");
-    return insert_before_body_end(book, tbl[..]);
+    var path: u8[>..] = [];
+    var node: u8[>..] = [];
+    return insert_word_table(book,"/body",rows,cols,path,node).len == 0;
 }
 
 // Add an external hyperlink paragraph with valid Relationship in word/_rels/document.xml.rels.
@@ -304,68 +300,59 @@ fn format_docx_paragraph(
     return false;
 }
 
-// Move or copy 1-based paragraph in DOCX to destination 0-based index.
-fn move_or_copy_docx_paragraph(book: opc::Book&, src_1based: i64, dst_index0: i64, is_copy: bool) -> bool {
-    let dxml = opc::read(book, "word/document.xml");
-    if dxml.len == 0 || src_1based < 1 { return false; }
-    var pstarts: i64[>..] = [];
-    var pends: i64[>..] = [];
-    var pos = 0;
-    while pos < dxml.len {
-        let r = find(dxml[pos..], "<w:p");
-        if r < 0 { break; }
-        let p0 = pos + r;
-        let nc = if p0 + 4 < dxml.len { dxml[p0 + 4] } else { ' ' };
-        if nc != '>' && nc != ' ' { pos = p0 + 4; continue; }
-        let gt = find(dxml[p0..], ">");
-        if gt < 0 { break; }
-        let pe = find(dxml[p0 + gt + 1..], "</w:p>");
-        if pe < 0 { break; }
-        pstarts.push(p0);
-        pends.push(p0 + gt + 1 + pe + 6);
-        pos = p0 + gt + 1 + pe + 6;
-    }
-    let si = src_1based - 1;
-    if si < 0 || si >= pstarts.len { return false; }
-    var order: i64[>..] = [];
-    for i in pstarts.len {
-        if !is_copy && i == si { continue; }
-        order.push(i);
-    }
-    let ins = clamp(dst_index0, 0, order.len);
-    var final_ord: i64[>..] = [];
-    for i in ins { final_ord.push(order[i]); }
-    final_ord.push(si);
-    var j = ins;
-    while j < order.len { final_ord.push(order[j]); j++; }
+// A body index counts siblings of the same type after removing a moved node.
+// Relative placements use the original XML coordinates, including other block types.
+struct BlockPosition {
+    index: i64 = -1,
+    anchor: const u8[:] = "",
+    after: bool = false,
+}
 
-    var out: u8[>..] = [];
-    out.append(dxml[..pstarts[0]]);
-    for idx in final_ord {
-        out.append(dxml[pstarts[idx]..pends[idx]]);
+fn body_end(doc: const u8[:]) -> i64 {
+    var spans: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(doc,"body",2,spans) || spans.len != 1 { return -1; }
+    let body = spans[0];
+    if body.inner_start == body.end { return -1; }
+    if !xml_dom::find_spans_at_depth(doc,"sectPr",3,spans) || spans.len > 1 { return -1; }
+    return if spans.len == 1 { spans[0].start } else { body.inner_end };
+}
+
+fn body_block(doc: const u8[:], path: const u8[:], siblings: xml_dom::Span[>..]&) -> i64, const u8[:] {
+    let table = starts_with(path,"/body/tbl[");
+    let prefix = if table { "/body/tbl[" } else { "/body/p[" };
+    if !starts_with(path,prefix) || contains(path[prefix.len..],'/') { return -1,word_edit::PATH; }
+    let n = ooxml::parse_one_based_index(path,prefix);
+    if n < 1 { return -1,word_edit::INVALID; }
+    for ch in path[prefix.len..path.len-1] { if !ascii::is_digit(ch) { return -1,word_edit::INVALID; } }
+    if !ooxml::word_body_spans(doc,if table { "tbl" } else { "p" },siblings) { return -1,"use.office.package_invalid"; }
+    if n > siblings.len { return -1,word_edit::MISSING; }
+    return n-1,"";
+}
+
+fn arrange_block(book: opc::Book&, source: const u8[:], parent: const u8[:], placement: BlockPosition,
+                 copy: bool, result: u8[>..]&) -> const u8[:] {
+    var second: u8[>..] = [];
+    var changed = false;
+    // Existing run callers validate the owner before selecting its children.
+    let paragraph,run = ooxml::paragraph_run(source);
+    if run > 0 && placement.anchor.len > 0 {
+        let owner,n = ooxml::paragraph_run(placement.anchor);
+        if n > 0 && owner != paragraph { return word_arrange::ANCHOR; }
     }
-    out.append(dxml[pends[pends.len - 1]..]);
-    return opc::set_part(book, "word/document.xml", out[..]);
+    return word_arrange::edit(book,if copy { "copy" } else { "move" },source,parent,placement,"",result,second,changed,true);
+}
+
+fn move_or_copy_docx_paragraph(book: opc::Book&, src_1based: i64, dst_index0: i64, is_copy: bool) -> bool {
+    if dst_index0 < 0 { return false; }
+    var result: u8[>..] = [];
+    return arrange_block(book,str("/body/p[",src_1based,"]")[..],"/body",
+                         BlockPosition { index: dst_index0, .. },is_copy,result).len == 0;
 }
 
 // Add a shape with EMU transform & text to PPTX slide_1based.
 fn add_pptx_shape(book: opc::Book&, slide_1based: i64, text: const u8[:], x_emu: i64, y_emu: i64) -> bool {
-    if slide_1based < 1 || !policy::emu_coord_bounded(x_emu) || !policy::emu_coord_bounded(y_emu) { return false; }
-    let spath = str("ppt/slides/slide", slide_1based, ".xml");
-    let sxml = opc::read(book, spath[..]);
-    let tree_end = find(sxml, "</p:spTree>");
-    if tree_end < 0 { return false; }
-    var sp: u8[>..] = [];
-    sp.append("<p:sp><p:nvSpPr><p:cNvPr id=\"99\" name=\"Shape\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"");
-    format(sp, x_emu); sp.append("\" y=\""); format(sp, y_emu);
-    sp.append("\"/><a:ext cx=\"2743200\" cy=\"914400\"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>");
-    escape_xml(text, sp);
-    sp.append("</a:t></a:r></a:p></p:txBody></p:sp>");
-    var out: u8[>..] = [];
-    out.append(sxml[..tree_end]);
-    out.append(sp[..]);
-    out.append(sxml[tree_end..]);
-    return opc::set_part(book, spath[..], out[..]);
+    var path: u8[>..] = [];
+    return insert_slide_shape(book,slide_1based,text,x_emu,y_emu,true,false,path).len == 0;
 }
 
 // Dump DOCX paragraphs into a replayable batch.json payload.

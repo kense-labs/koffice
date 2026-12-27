@@ -1,0 +1,21 @@
+{
+  "format": "aster.office.native-replay",
+  "schemaVersion": 1,
+  "documentKind": "presentation",
+  "scope": "/",
+  "base": "blank",
+  "baseSha256": "7607293a2b7273877c30beebfc53bbd88042e144e64121043c8385ba8336fa99",
+  "resultSha256": "e72738f5e7a5abbca7211195f3f32279fda83d3670fecb7c9110e0f062dcdad2",
+  "mutations": [
+    {
+      "operation": "add-slide",
+      "parent": "/",
+      "title": ""
+    },
+    {
+      "operation": "add-slide",
+      "parent": "/",
+      "title": ""
+    }
+  ]
+}

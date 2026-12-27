@@ -38,3 +38,28 @@ fn test_opc_rejects_xxe_and_corrupt_archives() {
     var opened = opc::Book { .. };
     assert(!opc::open(raw, opened));
 }
+
+fn test_repeated_mutations_reclaim_only_superseded_bytes() {
+    var book = opc::Book { .. };
+    var payload: u8[>..] = [];
+    payload.resize(65536,67);
+    assert(opc::set_part(book,"first.bin","original"));
+    assert(opc::set_part(book,"gone.bin","retired"));
+    assert(opc::set_part(book,"keep.bin","unchanged"));
+    assert(opc::delete_part(book,"gone.bin"));
+    let keep = opc::index(book,"keep.bin");
+    for i in 520 {
+        payload[0] = (i%128) as u8;
+        assert(opc::set_part(book,"first.bin",payload[..]));
+        assert(opc::set_part(book,"second.bin",payload[..]));
+        opc::compact(book);
+    }
+    assert(opc::index(book,"keep.bin") == keep);
+    assert(opc::read(book,"keep.bin") == "unchanged" && opc::index(book,"gone.bin") < 0);
+    assert(opc::read(book,"first.bin") == payload[..] && opc::read(book,"second.bin") == payload[..]);
+    assert(opc::live_bytes(book) == 2*payload.len+9 && book.buffer.len <= opc::MAX_INFLATED);
+    assert(opc::set_part(book,"second.bin","short"));
+    opc::compact(book);
+    assert(opc::read(book,"second.bin") == "short");
+    assert(opc::read(book,"first.bin") == payload[..]);
+}

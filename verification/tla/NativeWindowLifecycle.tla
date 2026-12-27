@@ -47,7 +47,8 @@ PresentFrame ==
     /\ swapW = winW
     /\ frameCount < 3
     /\ frameCount' = frameCount + 1
-    /\ UNCHANGED <<winState, winW, swapW, imeComposing, presentedAfterClose>>
+    /\ presentedAfterClose' = (presentedAfterClose \/ winState = "closed")
+    /\ UNCHANGED <<winState, winW, swapW, imeComposing>>
 
 CloseWindow ==
     /\ winState = "open"

@@ -13,6 +13,8 @@ fn test_shortcut_dispatcher_ime_and_modal_guards() {
     assert(ui_shortcuts::dispatch_shortcut(doc, "z", ui_shortcuts::MOD_CMD | ui_shortcuts::MOD_SHIFT, false, false) == ui_shortcuts::CMD_REDO);
     assert(ui_shortcuts::dispatch_shortcut(doc, "y", ui_shortcuts::MOD_CMD, false, false) == ui_shortcuts::CMD_REDO);
     assert(ui_shortcuts::dispatch_shortcut(doc, "s", ui_shortcuts::MOD_CMD, false, false) == ui_shortcuts::CMD_SAVE);
+    assert(ui_shortcuts::dispatch_shortcut(md, "S", ui_shortcuts::MOD_CMD, false, false) == ui_shortcuts::CMD_SAVE);
+    assert(ui_shortcuts::dispatch_shortcut(md, "S", ui_shortcuts::MOD_CMD | ui_shortcuts::MOD_SHIFT, false, false) == ui_shortcuts::CMD_NONE);
     assert(ui_shortcuts::dispatch_shortcut(doc, "f", ui_shortcuts::MOD_CMD, false, false) == ui_shortcuts::CMD_FIND);
     assert(ui_shortcuts::dispatch_shortcut(doc, "h", ui_shortcuts::MOD_CMD, false, false) == ui_shortcuts::CMD_REPLACE);
     assert(ui_shortcuts::dispatch_shortcut(doc, "b", ui_shortcuts::MOD_CMD, false, false) == ui_shortcuts::CMD_BOLD);

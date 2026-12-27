@@ -7,6 +7,8 @@ package {
 toolchain { version = "0.9.2" }
 
 dependencies {
+    koffice_cli = { path = "packages/koffice_cli" }
+    kcli = { path = "packages/kcli" }
     koffice_policy = { path = "packages/koffice_policy" }
     koffice_grapheme = { path = "packages/koffice_grapheme" }
     koffice_opc = { path = "packages/koffice_opc" }
@@ -26,4 +28,7 @@ dependencies {
     kgpui = { path = "packages/kgpui" }
     koffice_ui = { path = "packages/koffice_ui" }
     koffice_surface = { path = "packages/koffice_surface" }
+    koffice_session = { path = "packages/koffice_session" }
+    koffice_sdk = { path = "packages/koffice_sdk" }
+    koffice_abi = { path = "packages/koffice_abi" }
 }

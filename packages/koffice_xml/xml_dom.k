@@ -23,6 +23,14 @@ fn local_name(name: const u8[:]) -> const u8[:] {
     return if i < 0 { name } else { name[i + 1..] };
 }
 
+// Prefix with the colon for new children in the same XML namespace.
+fn tag_prefix(fragment: const u8[:]) -> const u8[:] {
+    var parser = xml::parser_new(fragment);
+    let token = xml::next_token(parser);
+    let tag = fragment[token.name_start..token.name_start+token.name_len];
+    return tag[..find(tag,":")+1];
+}
+
 fn get_attr(attrs: const u8[:], key: const u8[:], fallback: const u8[:] = "") -> u8[>..] {
     var pos = 0;
     var field: u8[>..] = [];
@@ -58,8 +66,18 @@ fn step_nest(st: Nest&, data: const u8[:], tok: xml::Token) -> bool {
     return true;
 }
 
+// XML 1.0 Char applies both to literal text in a part and to decoded
+// application strings. Escaping markup cannot make a forbidden code point valid.
+fn valid_text(value: const u8[:]) -> bool {
+    if !unicode::valid_utf8(value) { return false; }
+    each_utf8(value) { cp =>
+        if (cp < 32 && cp != 9 && cp != 10 && cp != 13) || cp == 65534 || cp == 65535 { return false; }
+    }
+    return true;
+}
+
 fn validate(data: const u8[:]) -> bool {
-    if data.len == 0 || !unicode::valid_utf8(data) || contains(data, 0) ||
+    if data.len == 0 || !valid_text(data) ||
         find(data, "<!DOCTYPE") >= 0 || find(data, "<!ENTITY") >= 0 {
         return false;
     }
@@ -263,5 +281,16 @@ fn swap_spans(src: const u8[:], a: Span, b: Span, out: u8[>..]&) -> bool {
     out.append(src[first.end..second.start]);
     out.append(src[first.start..first.end]);
     out.append(src[second.end..]);
+    return true;
+}
+
+fn parse_rgb(value: const u8[:], out: u8[..6]&) -> bool {
+    let rgb = if starts_with(value,"#") { value[1..] } else { value };
+    if rgb.len != 6 { return false; }
+    for ch in rgb {
+        if !ascii::is_digit(ch) && !(ch >= 'a' && ch <= 'f') && !(ch >= 'A' && ch <= 'F') { return false; }
+    }
+    out.clear();
+    for ch in rgb { out.push(if ch >= 'a' { ch-32 } else { ch }); }
     return true;
 }

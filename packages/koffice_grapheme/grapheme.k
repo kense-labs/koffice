@@ -30,7 +30,9 @@ fn boundary(prev: i64, next: i64, ri: i64, conjunct: i64, emoji: i64, props: i64
     return true;
 }
 
-fn measure(text: const u8[:]) -> i64, i64, i64 {
+// The same Unicode boundary state drives both word statistics and editing.
+fn scan_clusters(text: const u8[:], collect: bool, indices: i64[>..]&) -> i64, i64, i64 {
+    var byte_pos = 0;
     var count = 0;
     var visible = 0;
     var words = 0;
@@ -43,7 +45,12 @@ fn measure(text: const u8[:]) -> i64, i64, i64 {
     each_utf8(text) { cp =>
         let props = traits(cp);
         let kind = props & 15;
-        if boundary(prev, kind, regional, conjunct, emoji, props) { count++; empty = true; }
+        if boundary(prev, kind, regional, conjunct, emoji, props) {
+            if collect { indices.push(byte_pos); }
+            count++;
+            empty = true;
+        }
+        if collect { byte_pos += if cp < 128 { 1 } else if cp < 2048 { 2 } else if cp < 65536 { 3 } else { 4 }; }
         let white = (props & 128) != 0;
         if !white && empty { visible++; empty = false; }
         if !white && space { words++; }
@@ -58,7 +65,19 @@ fn measure(text: const u8[:]) -> i64, i64, i64 {
         else if kind != 4 || emoji != 1 { emoji = 0; }
         prev = kind;
     }
+    if collect { indices.push(text.len); }
     return count, visible, words;
+}
+
+fn measure(text: const u8[:]) -> i64, i64, i64 {
+    var scratch: i64[>..] = [];
+    return scan_clusters(text, false, scratch);
+}
+
+// Byte boundaries include both ends. Empty paragraphs have a single stop.
+fn offsets(text: const u8[:], indices: i64[>..]&) {
+    indices.clear();
+    let _, _, _ = scan_clusters(text, true, indices);
 }
 
 // Count UTF-16 code units (BMP = 1, supplementary planes >= 0x10000 = 2).

@@ -1,10 +1,14 @@
 """Gate 4: Symmetric ABBA CLI & MCP contract comparison against read-only aster-office baseline (M1 full)."""
 import json
+import os
+import threading
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 import subprocess
 import tempfile
 from pathlib import Path
 
-from toolchain import ROOT, aster_office_baseline, dump_json, sha256_file
+from toolchain import require_current_build, ROOT, aster_office_baseline, dump_json, sha256_file
 
 REQUIRED_M1_MCP_TOOLS = {
     "office_validate", "office_create", "office_open", "office_list",
@@ -21,14 +25,24 @@ def run_cli(exe: Path, args: list) -> tuple:
 
 
 def run_mcp_session_suite(exe: Path, work: Path) -> dict:
+    # The native compatibility tool installs a real executable on first use.
+    # Keep both arms' environment and managed state out of the developer home.
+    home = work / "mcp-home"
+    home.mkdir(mode=0o700)
+    env = {k: v for k, v in os.environ.items() if k.upper() in ("PATH", "SYSTEMROOT", "WINDIR")}
+    env.update(HOME=str(home), USERPROFILE=str(home), TMPDIR=str(home), TEMP=str(home), TMP=str(home))
     proc = subprocess.Popen(
-        [str(exe), "mcp"],
+        [str(exe), "mcp"], env=env,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
     )
     assert proc.stdin is not None and proc.stdout is not None
+
+    watchdog = threading.Timer(120, proc.kill)
+    watchdog.start()
+    called = set()
 
     def send(obj: dict) -> None:
         proc.stdin.write(json.dumps(obj) + "\n")
@@ -49,7 +63,11 @@ def run_mcp_session_suite(exe: Path, work: Path) -> dict:
 
     def call_tool(req_id: int, name: str, arguments: dict) -> tuple:
         send({"jsonrpc": "2.0", "id": req_id, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
-        res = recv_id(req_id)["result"]
+        response = recv_id(req_id)
+        if "result" not in response:
+            raise RuntimeError(f"{name} on {exe}: {response}")
+        called.add(name)
+        res = response["result"]
         is_err = bool(res.get("isError", False))
         parsed = json.loads(res["content"][0]["text"])
         return is_err, parsed
@@ -72,15 +90,91 @@ def run_mcp_session_suite(exe: Path, work: Path) -> dict:
         err_s, saved = call_tool(8, "office_save", {"session": "s1"})
         err_cl, closed = call_tool(9, "office_close", {"session": "s1", "discard": False})
         err_val, val_res = call_tool(10, "office_validate", {"file": str(doc_path)})
+        if any([err_c, err_l, err_g, err_v, err_r, err_s, err_cl, err_val]):
+            raise RuntimeError(f"Basic MCP workflow failed on {exe}")
+
+        def check(n, key, params, expected_error=None):
+            error, data = call_tool(n, "office_" + key, params)
+            if error != (expected_error is not None) or (error and data["code"] != expected_error):
+                raise RuntimeError(f"{key} on {exe} returned unexpected {data}")
+            return data
+
+        session = {"session": "s2"}
+        check(11, "open", dict(session, file=str(doc_path)))
+        template = "Hello {{name}} {{missing}}"
+        batch = check(12, "apply_batch", dict(session, mutations=[
+            {"operation": "add-paragraph", "parent": "/body", "text": template}]))
+        if batch["persisted"] or not batch["atomic"] or not batch["document"]["dirty"]:
+            raise RuntimeError("Batch must be staged in the open session")
+        check(13, "query", dict(session, selector="paragraph"))
+        check(14, "find", dict(session, find="Hello", mode="literal"))
+        target = work / "合并 output.docx"
+        before = sha256_file(doc_path)
+        args = dict(session, output=str(target), data={"name": "甲 & <乙>"})
+        merged = check(15, "merge_template", args)
+        if merged["revision"]["sha256"] != sha256_file(target):
+            raise RuntimeError("Merge receipt hash does not match the file")
+        check(16, "merge_template", args, "use.office.package_exists")
+        check(17, "merge_template", dict(args, output=str(doc_path), overwrite=True),
+              "use.office.template_output_same_file")
+        if sha256_file(doc_path) != before or check(18, "view", dict(session, view="text"))["result"]["text"] != template:
+            raise RuntimeError("Template session or its source file was mutated")
+        with ZipFile(target) as doc:
+            body = "".join(n.text or "" for n in ET.fromstring(doc.read("word/document.xml")).iter()
+                           if n.tag.endswith("}t"))
+        if body != "Hello 甲 & <乙> {{missing}}":
+            raise RuntimeError(f"Invalid template merge output: {body!r}")
+        check(19, "close", dict(session, discard=True))
+        seed = (ROOT / "verification/baseline/markdown-bootstrap.base64").read_text().strip()
+        store = {"store": str(work / "collab")}
+        actor = dict(store, artifactId="trial", actorId="alice", kind="markdown", mode="edit")
+        check(20, "collaboration_create", dict(actor, initialUpdateBase64=seed, operationId="init", clientId=90))
+        check(21, "collaboration_inspect", store)
+        check(22, "collaboration_mutate", dict(actor, operationId="change", mutation={
+            "type": "markdown-replace", "expectedMarkdown": "Hello", "markdown": "你好 World"}))
+        read = check(23, "collaboration_read", store)["content"]
+        content = read["source"] if isinstance(read, dict) else read
+        found = check(24, "collaboration_find", dict(store, find="World"))
+        diff = check(25, "collaboration_diff", store)
+        check(26, "collaboration_apply", dict(actor, operationId="apply", updateBase64="AAA="))
+        check(27, "collaboration_events", store)
+        check(28, "collaboration_checkpoint", dict(actor, operationId="checkpoint", leave=True))
+        if content != "你好 World" or found.get("matches", found.get("matchCount")) != 1:
+            raise RuntimeError(f"Invalid collab projection: {read}, {found}")
+        # KOffice has a native provider. Do not invoke the reference installer:
+        # it can fetch and run an external binary on first use.
+        if exe.name == "koffice-cli":
+            compat = check(29, "install_compat", {})
+            provider = home.resolve() / ".koffice-compat" / compat["version"] / "koffice-cli"
+            if (not compat["compatible"] or compat["runtime"] != "koffice-pure-k"
+                    or compat["path"] != str(provider) or provider.is_symlink()
+                    or not os.access(provider, os.X_OK)
+                    or not (sha256_file(provider) == sha256_file(exe) == compat["artifactSha256"])):
+                raise RuntimeError(f"Expected built-in K provider: {compat}")
+        inventory = set(json.loads((ROOT / "verification/baseline/office.json").read_text())["mcp"])
+        expected = inventory if exe.name == "koffice-cli" else inventory - {"office_install_compat"}
+        if tools != inventory or called != expected:
+            raise RuntimeError(f"Missing or unexpected MCP tools: {tools ^ inventory}, {called ^ expected}")
     finally:
-        proc.stdin.close()
-        proc.wait(timeout=15)
+        watchdog.cancel()
+        try:
+            proc.stdin.close()
+            proc.wait(timeout=15)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            proc.stdout.close()
+            proc.stderr.close()
 
     return {
         "has_tools_capability": "tools" in init_res.get("capabilities", {}),
         "has_all_13_m1_tools": REQUIRED_M1_MCP_TOOLS.issubset(tools),
         "mcp_tool_count": len(tools),
         "mcp_tool_names": sorted(tools),
+        "template_merge": merged["result"],
+        "collaboration_text": content,
+        "collaboration_update": diff["updateBase64"],
         "create_ok": not err_c,
         "list_count": listed.get("count"),
         "get_root_type": got.get("node", {}).get("type"),
@@ -191,6 +285,7 @@ def probe_arm(exe: Path, work: Path) -> dict:
 
 
 def main() -> None:
+    require_current_build()
     arm_a = aster_office_baseline()
     arm_b = ROOT / "target/bin/koffice-cli"
     if not arm_b.is_file():
@@ -200,6 +295,7 @@ def main() -> None:
 
     out = ROOT / "target/verification/ab-cli-mcp"
     out.mkdir(parents=True, exist_ok=True)
+    (out / "report.json").unlink(missing_ok=True)
 
     schedule = [("A", arm_a), ("B", arm_b), ("B", arm_b), ("A", arm_a)]
     observations = {"A": [], "B": []}
@@ -307,11 +403,12 @@ def main() -> None:
         "arm_a": {"path": str(arm_a), "sha256": sha256_file(arm_a)},
         "arm_b": {"path": str(arm_b), "sha256": sha256_file(arm_b)},
         "contract": ref,
+        "native_only_checks": ["office_install_compat"],
         "cross_interop_mutated_docx_xlsx_pptx": True,
         "cross_interop_yjs_v1_koffice_yrs": True,
     }
     dump_json(out / "report.json", report)
-    print(f"A-B CLI-MCP GATE PASSED (M8 full ABBA parity: DOCX/XLSX/PPTX + {ref['mcp']['mcp_tool_count']}/23 MCP tools + Yjs v1 KOffice<->Rust Yrs binary interop)")
+    print(f"A-B CLI-MCP GATE PASSED (selected ABBA observations: DOCX/XLSX/PPTX + {ref['mcp']['mcp_tool_count']}/23 MCP tools + Yjs v1 KOffice<->Rust Yrs binary interop)")
 
 
 if __name__ == "__main__":

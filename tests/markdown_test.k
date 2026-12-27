@@ -107,3 +107,44 @@ fn test_markdown_split_panes_scroll_sync_undo_ime_and_surface() {
     assert(raster::encode_png(canvas, png));
     assert(png.len > 100);
 }
+
+fn test_markdown_source_preview_states_and_mode_hits() {
+    let source = "# Title\n\n- [x] Read\n- [ ] Write\n\n| A | B |\n| --- | --- |\n| 1 | 2 |";
+    var doc = markdown::MdDocument { .. };
+    assert(markdown::parse(source,doc));
+    var c = raster::Canvas { .. };
+    var spec = koffice_surface::MarkdownSurfaceSpec { .. };
+    assert(koffice_surface::render_markdown_source(c,spec,doc,source,false));
+    assert(raster::get_pixel(c,697,180).r == 23);
+    assert(raster::get_pixel(c,700,213).r == 255);
+    assert(raster::get_pixel(c,940,265).r == 247);
+    assert(raster::get_pixel(c,956,325).r == 236);
+    assert(koffice_surface::markdown_mode_at(1130,18,1280)==markdown::MODE_VISUAL);
+    assert(koffice_surface::markdown_mode_at(1190,18,1280)==markdown::MODE_SOURCE);
+    assert(koffice_surface::markdown_mode_at(1240,18,1280)==markdown::MODE_SPLIT);
+    assert(koffice_surface::markdown_mode_at(1240,32,1280)==-1);
+    assert(koffice_surface::markdown_mode_at_locale(1092,12,1280,true)==markdown::MODE_VISUAL);
+    spec.width = 375;
+    assert(koffice_surface::render_markdown_source(c,spec,doc,source,true));
+    assert(raster::count_non_bg_pixels(c,20,128,85,17,raster::hex(0xffffff)) > 0);
+    assert(raster::count_non_bg_pixels(c,20,157,85,17,raster::hex(0xffffff)) == 0);
+}
+
+fn test_editor_block_styles_links_and_offsets() {
+    var out: u8[>..] = [];
+    let _,_,a = markdown::apply_editor_command("甲\n## 示例\n尾",5,7,markdown::MODE_SOURCE,"h3","","",out);
+    assert(a && out[..] == "甲\n### 示例\n尾");
+    let _,_,b = markdown::apply_editor_command("# 标题",0,4,markdown::MODE_VISUAL,"paragraph","","",out);
+    assert(b && out[..] == "标题\n\n");
+    let _,_,c = markdown::apply_editor_command("😀甲",1,3,markdown::MODE_SPLIT,"bold","","",out);
+    assert(!c && out.len == 0);
+    let left,right,d = markdown::apply_editor_command("😀[甲](/x)",2,9,markdown::MODE_SOURCE,"link-edit","/new","乙",out);
+    assert(d && left == 3 && right == 4 && out[..] == "😀[乙](/new)");
+    let _,_,e = markdown::apply_editor_command("甲",0,1,markdown::MODE_SOURCE,"link","JaVaScRiPt:bad","乙",out);
+    assert(!e && out.len == 0);
+    let _,_,f = markdown::apply_editor_command("甲",0,1,markdown::MODE_SOURCE,"align-right","","",out);
+    assert(f && out[..] == "<p style=\"text-align: right\">甲</p>");
+    assert(koffice_surface::md_toolbar_command(209,18,1280,false) == "bold");
+    assert(koffice_surface::md_toolbar_command(209,18,320,false) == "");
+    assert(koffice_surface::md_source_hit("甲乙",markdown::MODE_SOURCE,50,1280,800,80,85)==1);
+}

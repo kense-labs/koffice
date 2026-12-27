@@ -1,0 +1,7840 @@
+{
+  "commands": {
+    "add": [
+      "--above",
+      "--above-average",
+      "--allow-blank",
+      "--alt",
+      "--author",
+      "--bar-color",
+      "--bold",
+      "--bottom",
+      "--cf-type",
+      "--clear-filters",
+      "--color",
+      "--cols",
+      "--columns",
+      "--comment",
+      "--display",
+      "--display-name",
+      "--equal-average",
+      "--error-message",
+      "--error-style",
+      "--error-title",
+      "--fill",
+      "--fill-color",
+      "--filter",
+      "--formula",
+      "--formula1",
+      "--formula2",
+      "--header-row",
+      "--height",
+      "--href",
+      "--icon-set",
+      "--icons",
+      "--in-cell-dropdown",
+      "--index",
+      "--initials",
+      "--input",
+      "--json",
+      "--link",
+      "--location",
+      "--max",
+      "--max-color",
+      "--max-length",
+      "--mid-color",
+      "--mid-point",
+      "--midpoint",
+      "--min",
+      "--min-color",
+      "--min-length",
+      "--name",
+      "--operator",
+      "--output",
+      "--percent",
+      "--period",
+      "--prompt",
+      "--prompt-title",
+      "--range",
+      "--rank",
+      "--ref",
+      "--refers-to",
+      "--reverse",
+      "--rows",
+      "--rule-type",
+      "--scope",
+      "--show-column-stripes",
+      "--show-error",
+      "--show-first-column",
+      "--show-input",
+      "--show-last-column",
+      "--show-row-stripes",
+      "--show-value",
+      "--sqref",
+      "--standard-deviations",
+      "--std-dev",
+      "--stop-if-true",
+      "--style",
+      "--table-column",
+      "--table-style",
+      "--text",
+      "--text-color",
+      "--threshold",
+      "--tooltip",
+      "--totals-row",
+      "--type",
+      "--url",
+      "--validation-type",
+      "--volatile",
+      "--width",
+      "--x-emu",
+      "--y-emu"
+    ],
+    "add-part": [
+      "--json",
+      "--output",
+      "--type"
+    ],
+    "batch": [
+      "--input",
+      "--json",
+      "--output"
+    ],
+    "collab apply": [
+      "--actor-id",
+      "--artifact-id",
+      "--if-state-vector",
+      "--if-state-vector-input",
+      "--input",
+      "--json",
+      "--kind",
+      "--mode",
+      "--operation-id"
+    ],
+    "collab checkpoint": [
+      "--actor-id",
+      "--artifact-id",
+      "--if-state-vector",
+      "--if-state-vector-input",
+      "--json",
+      "--kind",
+      "--mode",
+      "--operation-id"
+    ],
+    "collab create": [
+      "--actor-id",
+      "--actor-kind",
+      "--artifact-id",
+      "--client-id",
+      "--json",
+      "--kind",
+      "--mode",
+      "--namespace",
+      "--operation-id"
+    ],
+    "collab diff": [
+      "--json",
+      "--output",
+      "--state-vector",
+      "--state-vector-input"
+    ],
+    "collab encode-update": [
+      "--input",
+      "--json",
+      "--output"
+    ],
+    "collab find": [
+      "--find",
+      "--json",
+      "--limit"
+    ],
+    "collab handle-message": [
+      "--actor-id",
+      "--artifact-id",
+      "--if-state-vector",
+      "--if-state-vector-input",
+      "--input",
+      "--json",
+      "--kind",
+      "--mode",
+      "--operation-id",
+      "--output"
+    ],
+    "collab help": [
+      "--json"
+    ],
+    "collab inspect": [
+      "--json"
+    ],
+    "collab join": [
+      "--actor-id",
+      "--actor-kind",
+      "--artifact-id",
+      "--client-id",
+      "--input",
+      "--json",
+      "--kind",
+      "--mode",
+      "--namespace",
+      "--operation-id"
+    ],
+    "collab leave": [
+      "--actor-id",
+      "--artifact-id",
+      "--if-state-vector",
+      "--if-state-vector-input",
+      "--json",
+      "--kind",
+      "--mode",
+      "--operation-id"
+    ],
+    "collab mutate": [
+      "--actor-id",
+      "--artifact-id",
+      "--if-state-vector",
+      "--if-state-vector-input",
+      "--json",
+      "--kind",
+      "--mode",
+      "--mutation",
+      "--mutation-input",
+      "--operation-id"
+    ],
+    "collab read": [
+      "--json"
+    ],
+    "collab session": [
+      "--actor-avatar-url",
+      "--actor-color",
+      "--actor-name",
+      "--json",
+      "--poll-ms",
+      "--timeout-ms"
+    ],
+    "collab sync-step1": [
+      "--json",
+      "--output"
+    ],
+    "collab watch": [
+      "--after-sequence",
+      "--include-updates",
+      "--json",
+      "--max-events",
+      "--poll-ms",
+      "--timeout-ms"
+    ],
+    "copy": [
+      "--after",
+      "--before",
+      "--index",
+      "--json",
+      "--name",
+      "--output",
+      "--to"
+    ],
+    "copy-sheet": [
+      "--json",
+      "--output",
+      "--position"
+    ],
+    "create": [
+      "--json"
+    ],
+    "delete-columns": [
+      "--count",
+      "--json",
+      "--output"
+    ],
+    "delete-rows": [
+      "--count",
+      "--json",
+      "--output"
+    ],
+    "dump": [
+      "--json",
+      "--output"
+    ],
+    "find": [
+      "--find",
+      "--json",
+      "--limit",
+      "--regex"
+    ],
+    "get": [
+      "--depth",
+      "--json"
+    ],
+    "help": [
+      "--json"
+    ],
+    "import": [
+      "--file",
+      "--format",
+      "--header",
+      "--json",
+      "--output",
+      "--start-cell",
+      "--stdin"
+    ],
+    "insert-columns": [
+      "--count",
+      "--json",
+      "--output"
+    ],
+    "insert-rows": [
+      "--count",
+      "--json",
+      "--output"
+    ],
+    "mcp": [],
+    "merge": [
+      "--data",
+      "--force",
+      "--json"
+    ],
+    "move": [
+      "--after",
+      "--before",
+      "--index",
+      "--json",
+      "--output",
+      "--to"
+    ],
+    "move-sheet": [
+      "--json",
+      "--output"
+    ],
+    "native help": [
+      "--json"
+    ],
+    "query": [
+      "--json"
+    ],
+    "raw": [
+      "--json",
+      "--output"
+    ],
+    "raw-set": [
+      "--input",
+      "--json",
+      "--output"
+    ],
+    "recalculate": [
+      "--json",
+      "--output"
+    ],
+    "remove": [
+      "--json",
+      "--output"
+    ],
+    "rename-sheet": [
+      "--json",
+      "--output"
+    ],
+    "set": [
+      "--above",
+      "--above-average",
+      "--align",
+      "--alignment",
+      "--allow-blank",
+      "--author",
+      "--bar-color",
+      "--bold",
+      "--bool",
+      "--boolean",
+      "--border",
+      "--border-all",
+      "--border-bottom",
+      "--border-bottom-color",
+      "--border-color",
+      "--border-diagonal",
+      "--border-diagonal-color",
+      "--border-diagonal-down",
+      "--border-diagonal-up",
+      "--border-left",
+      "--border-left-color",
+      "--border-right",
+      "--border-right-color",
+      "--border-top",
+      "--border-top-color",
+      "--bottom",
+      "--cell-direction",
+      "--cf-type",
+      "--clear-filters",
+      "--color",
+      "--comment",
+      "--display",
+      "--display-name",
+      "--double-strikethrough",
+      "--equal-average",
+      "--error-message",
+      "--error-style",
+      "--error-title",
+      "--fill",
+      "--fill-color",
+      "--filter",
+      "--find",
+      "--font-family",
+      "--font-size",
+      "--formula",
+      "--formula1",
+      "--formula2",
+      "--header-row",
+      "--highlight",
+      "--href",
+      "--icon-set",
+      "--icons",
+      "--in-cell-dropdown",
+      "--indent",
+      "--initials",
+      "--italic",
+      "--json",
+      "--lang",
+      "--language",
+      "--link",
+      "--location",
+      "--max",
+      "--max-color",
+      "--max-length",
+      "--merge-cells",
+      "--mid-color",
+      "--mid-point",
+      "--midpoint",
+      "--min",
+      "--min-color",
+      "--min-length",
+      "--name",
+      "--number",
+      "--number-format",
+      "--numfmt",
+      "--occurrence",
+      "--operator",
+      "--output",
+      "--percent",
+      "--period",
+      "--prompt",
+      "--prompt-title",
+      "--range",
+      "--rank",
+      "--reading-order",
+      "--ref",
+      "--refers-to",
+      "--regex",
+      "--replace",
+      "--reverse",
+      "--rotation",
+      "--rule-type",
+      "--scope",
+      "--script",
+      "--show-column-stripes",
+      "--show-error",
+      "--show-first-column",
+      "--show-input",
+      "--show-last-column",
+      "--show-row-stripes",
+      "--show-value",
+      "--shrink-to-fit",
+      "--sqref",
+      "--standard-deviations",
+      "--std-dev",
+      "--stop-if-true",
+      "--strikethrough",
+      "--style",
+      "--table-column",
+      "--table-style",
+      "--text",
+      "--text-case",
+      "--text-color",
+      "--text-rotation",
+      "--threshold",
+      "--tooltip",
+      "--totals-row",
+      "--underline",
+      "--url",
+      "--validation-type",
+      "--valign",
+      "--vertical-align",
+      "--volatile",
+      "--width-emu",
+      "--wrap",
+      "--wrap-text",
+      "--x-emu",
+      "--y-emu"
+    ],
+    "skills get": [
+      "--full",
+      "--json"
+    ],
+    "skills help": [
+      "--json"
+    ],
+    "skills list": [
+      "--json"
+    ],
+    "skills manifest": [
+      "--json"
+    ],
+    "skills path": [
+      "--json"
+    ],
+    "sort": [
+      "--case-sensitive",
+      "--header",
+      "--json",
+      "--key",
+      "--output"
+    ],
+    "swap": [
+      "--json",
+      "--output"
+    ],
+    "validate": [
+      "--json"
+    ],
+    "version": [
+      "--json"
+    ],
+    "view": [
+      "--json",
+      "--limit",
+      "--output",
+      "--timeout-ms",
+      "--type"
+    ],
+    "watch": [
+      "--json",
+      "--poll-ms",
+      "--port",
+      "--timeout-ms"
+    ]
+  },
+  "extensions": {
+    "csv": "spreadsheet",
+    "docx": "document",
+    "htm": "document",
+    "html": "document",
+    "markdown": "markdown",
+    "md": "markdown",
+    "ods": "spreadsheet",
+    "pdf": "pdf",
+    "pptx": "presentation",
+    "tsv": "spreadsheet",
+    "txt": "document",
+    "xls": "spreadsheet",
+    "xlsx": "spreadsheet"
+  },
+  "scenarios": {
+    "scenario.controls-journeys.base-control-layout": {
+      "assertions": [
+        "pending-disabled",
+        "pending-preserves-target",
+        "text-field-and-picker-height",
+        "field-reachable",
+        "field-focus"
+      ],
+      "steps": [
+        "open",
+        "open-dialog",
+        "dialog-entered",
+        "pending-disabled",
+        "pending-preserves-target",
+        "text-field-and-picker-height",
+        "field-reachable",
+        "focus-field",
+        "field-focus",
+        "base-controls"
+      ]
+    },
+    "scenario.controls-journeys.dialog-motion-lifetime": {
+      "assertions": [
+        "normal-motion",
+        "removed",
+        "invoker-focus"
+      ],
+      "steps": [
+        "open",
+        "normal-motion",
+        "open-dialog",
+        "entrance-complete",
+        "close-dialog",
+        "exit-complete",
+        "removed",
+        "invoker-focus"
+      ]
+    },
+    "scenario.controls-journeys.localized-dialog-close": {
+      "assertions": [
+        "localized-title",
+        "localized-close",
+        "dialog-closed",
+        "invoker-focus",
+        "localized-confirm",
+        "localized-cancel",
+        "prompt-invoker-focus"
+      ],
+      "steps": [
+        "open",
+        "open-dialog",
+        "dialog-entered",
+        "localized-title",
+        "localized-close",
+        "close-dialog",
+        "dialog-exited",
+        "dialog-closed",
+        "invoker-focus",
+        "open-prompt",
+        "prompt-entered",
+        "localized-confirm",
+        "localized-cancel",
+        "cancel-prompt",
+        "prompt-exited",
+        "prompt-invoker-focus"
+      ]
+    },
+    "scenario.controls-journeys.narrow-proofing-layout": {
+      "assertions": [
+        "dialog-fits",
+        "input-reachable",
+        "input-collapsed",
+        "menu-stays-closed",
+        "apply-reachable"
+      ],
+      "steps": [
+        "narrow",
+        "open",
+        "open-dialog",
+        "dialog-fits",
+        "input-reachable",
+        "choose-language",
+        "input-collapsed",
+        "exit-finished",
+        "menu-stays-closed",
+        "apply-reachable",
+        "narrow-dialog"
+      ]
+    },
+    "scenario.controls-journeys.picker-search-and-nested-escape": {
+      "assertions": [
+        "one-suggestion",
+        "chosen",
+        "picker-closed",
+        "trigger-focus",
+        "menu-visible",
+        "menu-closed",
+        "dialog-retained",
+        "nested-trigger-focus",
+        "dialog-closed",
+        "return-to-owner"
+      ],
+      "steps": [
+        "open",
+        "open-font",
+        "search-by-keyword",
+        "matching-suggestion",
+        "one-suggestion",
+        "choose",
+        "chosen",
+        "picker-closed",
+        "trigger-focus",
+        "open-dialog",
+        "open-nested-picker",
+        "menu-visible",
+        "dismiss-menu",
+        "menu-closed",
+        "dialog-retained",
+        "nested-trigger-focus",
+        "dismiss-dialog",
+        "dialog-exited",
+        "dialog-closed",
+        "return-to-owner"
+      ]
+    },
+    "scenario.controls-journeys.prompt-escape-stays-closed": {
+      "assertions": [
+        "field-focus",
+        "stays-closed",
+        "invoker-focus",
+        "cancel-result"
+      ],
+      "steps": [
+        "open",
+        "open-prompt",
+        "prompt-visible",
+        "field-focus",
+        "cancel-prompt",
+        "prompt-exited",
+        "stays-closed",
+        "invoker-focus",
+        "cancel-result"
+      ]
+    },
+    "scenario.controls-journeys.proofing-custom-draft-and-tab": {
+      "assertions": [
+        "input-collapsed",
+        "menu-closed",
+        "draft-preserved",
+        "next-control-focus",
+        "exact-editor-patch"
+      ],
+      "steps": [
+        "open",
+        "open-dialog",
+        "custom-language",
+        "leave-field",
+        "input-collapsed",
+        "exit-finished",
+        "menu-closed",
+        "draft-preserved",
+        "next-control-focus",
+        "apply",
+        "exact-editor-patch"
+      ]
+    },
+    "scenario.controls-journeys.proofing-keyboard-without-query": {
+      "assertions": [
+        "input-collapsed",
+        "menu-closed",
+        "value-preserved",
+        "exact-editor-patch"
+      ],
+      "steps": [
+        "open",
+        "open-dialog",
+        "next-language",
+        "choose-language",
+        "input-collapsed",
+        "exit-finished",
+        "menu-closed",
+        "value-preserved",
+        "apply",
+        "exact-editor-patch"
+      ]
+    },
+    "scenario.controls-journeys.proofing-pointer-close": {
+      "assertions": [
+        "input-collapsed",
+        "menu-stays-closed",
+        "value-preserved",
+        "input-focus",
+        "exact-editor-patch"
+      ],
+      "steps": [
+        "open",
+        "open-dialog",
+        "choose-language",
+        "input-collapsed",
+        "exit-finished",
+        "menu-stays-closed",
+        "value-preserved",
+        "input-focus",
+        "apply",
+        "exact-editor-patch"
+      ]
+    },
+    "scenario.controls-reduced-motion.dialog-reduced-motion-lifetime": {
+      "assertions": [
+        "platform-preference",
+        "shown",
+        "removed",
+        "invoker-focus",
+        "no-dialog-animation"
+      ],
+      "steps": [
+        "open",
+        "platform-preference",
+        "open-dialog",
+        "shown",
+        "close-dialog",
+        "removed",
+        "invoker-focus",
+        "no-dialog-animation"
+      ]
+    },
+    "scenario.editors-journeys.document-edit-history-docx": {
+      "assertions": [
+        "edited",
+        "original-restored",
+        "edit-restored",
+        "docx-text-preserved"
+      ],
+      "steps": [
+        "open",
+        "ready",
+        "focus-document",
+        "select-document",
+        "replace-document",
+        "edited",
+        "undo",
+        "original-restored",
+        "redo",
+        "edit-restored",
+        "export-reopen",
+        "reopened",
+        "docx-text-preserved",
+        "document"
+      ]
+    },
+    "scenario.editors-journeys.presentation-names-notes-pptx": {
+      "assertions": [
+        "cover-name-preserved",
+        "second-name-preserved",
+        "third-name-preserved",
+        "notes-preserved"
+      ],
+      "steps": [
+        "open",
+        "ready",
+        "edit-notes",
+        "export-reopen",
+        "reopened",
+        "cover-name-preserved",
+        "second-name-preserved",
+        "third-name-preserved",
+        "notes-preserved",
+        "presentation"
+      ]
+    },
+    "scenario.editors-journeys.spreadsheet-remains-editable-after-xlsx": {
+      "assertions": [
+        "cell-cleared",
+        "xlsx-text-preserved",
+        "reopened-cell-editable",
+        "second-edit-preserved",
+        "sheet-name-preserved"
+      ],
+      "steps": [
+        "open",
+        "ready",
+        "focus-cell",
+        "select-cell-text",
+        "clear-cell",
+        "cell-cleared",
+        "edit-cell",
+        "commit-cell",
+        "export-reopen",
+        "reopened",
+        "xlsx-text-preserved",
+        "focus-reopened-cell",
+        "select-reopened-text",
+        "clear-reopened-cell",
+        "reopened-cell-editable",
+        "edit-again",
+        "commit-again",
+        "export-reopen-again",
+        "reopened-again",
+        "second-edit-preserved",
+        "sheet-name-preserved",
+        "spreadsheet"
+      ]
+    },
+    "scenario.markdown-journeys.shortcuts-stay-inside-editor": {
+      "assertions": [
+        "no-link-dialog",
+        "no-format",
+        "no-save"
+      ],
+      "steps": [
+        "open",
+        "ready",
+        "outside",
+        "outside-bold",
+        "outside-link",
+        "outside-save",
+        "no-link-dialog",
+        "no-format",
+        "no-save"
+      ]
+    },
+    "scenario.markdown-journeys.source-to-visual-history": {
+      "assertions": [
+        "formatted",
+        "history-retained",
+        "undone",
+        "redone"
+      ],
+      "steps": [
+        "open",
+        "ready",
+        "source",
+        "focus",
+        "start-1",
+        "start-2",
+        "start-3",
+        "start-4",
+        "start-5",
+        "select-1",
+        "select-2",
+        "select-3",
+        "select-4",
+        "select-5",
+        "bold",
+        "formatted",
+        "visual",
+        "history-retained",
+        "undo",
+        "undone",
+        "redo",
+        "redone"
+      ]
+    },
+    "scenario.markdown-journeys.split-task-checkbox-history": {
+      "assertions": [
+        "checked-source",
+        "undo-available",
+        "unchecked-source",
+        "redone-source"
+      ],
+      "steps": [
+        "open",
+        "ready",
+        "split",
+        "complete-task",
+        "checked-source",
+        "undo-available",
+        "undo",
+        "unchecked-source",
+        "redo",
+        "redone-source"
+      ]
+    },
+    "scenario.markdown-journeys.table-history-keeps-cell-selection": {
+      "assertions": [
+        "table-created",
+        "table-undone",
+        "cell-focus",
+        "first-cell-edited",
+        "cell-edit-undone",
+        "cell-edit-redone",
+        "table-intact"
+      ],
+      "steps": [
+        "open",
+        "ready",
+        "table",
+        "table-created",
+        "source",
+        "undo",
+        "table-undone",
+        "redo",
+        "visual",
+        "cell-focus",
+        "type-in-restored-cell",
+        "first-cell-edited",
+        "undo-cell-edit",
+        "cell-edit-undone",
+        "redo-cell-edit",
+        "cell-edit-redone",
+        "table-intact"
+      ]
+    },
+    "scenario.markdown-journeys.unicode-history-and-save": {
+      "assertions": [
+        "typed",
+        "undone",
+        "redone",
+        "source-undone",
+        "source-redone",
+        "source-intact",
+        "saved"
+      ],
+      "steps": [
+        "open",
+        "ready",
+        "focus",
+        "unicode",
+        "typed",
+        "undo",
+        "undone",
+        "redo",
+        "redone",
+        "source",
+        "source-focus",
+        "source-undo",
+        "source-undone",
+        "source-redo",
+        "source-redone",
+        "split",
+        "source-intact",
+        "save-focus",
+        "save",
+        "saved"
+      ]
+    },
+    "scenario.markdown-journeys.visual-to-source-history": {
+      "assertions": [
+        "formatted",
+        "history-retained",
+        "undone",
+        "redone",
+        "editing-focus",
+        "selection-and-bold-retained",
+        "typing-undone",
+        "typing-redone"
+      ],
+      "steps": [
+        "open",
+        "ready",
+        "focus",
+        "select",
+        "bold",
+        "formatted",
+        "source",
+        "history-retained",
+        "undo",
+        "undone",
+        "redo",
+        "redone",
+        "back-to-visual",
+        "editing-focus",
+        "replace-original-selection",
+        "selection-and-bold-retained",
+        "undo-typing",
+        "typing-undone",
+        "redo-typing",
+        "typing-redone"
+      ]
+    },
+    "scenario.markdown-matrix.source-align-center-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-align-justify-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-align-left-button": {
+      "assertions": [
+        "step-5",
+        "step-86"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23",
+        "step-24",
+        "step-25",
+        "step-26",
+        "step-27",
+        "step-28",
+        "step-29",
+        "step-30",
+        "step-31",
+        "step-32",
+        "step-33",
+        "step-34",
+        "step-35",
+        "step-36",
+        "step-37",
+        "step-38",
+        "step-39",
+        "step-40",
+        "step-41",
+        "step-42",
+        "step-43",
+        "step-44",
+        "step-45",
+        "step-46",
+        "step-47",
+        "step-48",
+        "step-49",
+        "step-50",
+        "step-51",
+        "step-52",
+        "step-53",
+        "step-54",
+        "step-55",
+        "step-56",
+        "step-57",
+        "step-58",
+        "step-59",
+        "step-60",
+        "step-61",
+        "step-62",
+        "step-63",
+        "step-64",
+        "step-65",
+        "step-66",
+        "step-67",
+        "step-68",
+        "step-69",
+        "step-70",
+        "step-71",
+        "step-72",
+        "step-73",
+        "step-74",
+        "step-75",
+        "step-76",
+        "step-77",
+        "step-78",
+        "step-79",
+        "step-80",
+        "step-81",
+        "step-82",
+        "step-83",
+        "step-84",
+        "step-85",
+        "step-86"
+      ]
+    },
+    "scenario.markdown-matrix.source-align-right-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-blockquote-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-blockquote-control-shift-b": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-blockquote-meta-shift-b": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-bold-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-bold-control-b": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-bold-meta-b": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-bullet-list-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-bullet-list-control-shift-8": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-bullet-list-meta-shift-8": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-code-block-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-code-block-control-alt-c": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-code-block-meta-alt-c": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-code-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-code-control-e": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-code-meta-e": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-1-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-1-control-alt-1": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-1-meta-alt-1": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-2-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-2-control-alt-2": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-2-meta-alt-2": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-3-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-3-control-alt-3": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-3-meta-alt-3": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-4-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-4-control-alt-4": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-4-meta-alt-4": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-5-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-5-control-alt-5": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-5-meta-alt-5": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-6-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-6-control-alt-6": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-heading-6-meta-alt-6": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-horizontal-rule-button": {
+      "assertions": [
+        "step-5",
+        "step-9"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9"
+      ]
+    },
+    "scenario.markdown-matrix.source-image-cancel": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.source-image-close": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.source-image-escape": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.source-image-insert-button": {
+      "assertions": [
+        "step-5",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.source-italic-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-italic-control-i": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-italic-meta-i": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-link-cancel": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.source-link-close": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.source-link-edit-button": {
+      "assertions": [
+        "step-5",
+        "step-79"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23",
+        "step-24",
+        "step-25",
+        "step-26",
+        "step-27",
+        "step-28",
+        "step-29",
+        "step-30",
+        "step-31",
+        "step-32",
+        "step-33",
+        "step-34",
+        "step-35",
+        "step-36",
+        "step-37",
+        "step-38",
+        "step-39",
+        "step-40",
+        "step-41",
+        "step-42",
+        "step-43",
+        "step-44",
+        "step-45",
+        "step-46",
+        "step-47",
+        "step-48",
+        "step-49",
+        "step-50",
+        "step-51",
+        "step-52",
+        "step-53",
+        "step-54",
+        "step-55",
+        "step-56",
+        "step-57",
+        "step-58",
+        "step-59",
+        "step-60",
+        "step-61",
+        "step-62",
+        "step-63",
+        "step-64",
+        "step-65",
+        "step-66",
+        "step-67",
+        "step-68",
+        "step-69",
+        "step-70",
+        "step-71",
+        "step-72",
+        "step-73",
+        "step-74",
+        "step-75",
+        "step-76",
+        "step-77",
+        "step-78",
+        "step-79"
+      ]
+    },
+    "scenario.markdown-matrix.source-link-escape": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.source-link-insert-button": {
+      "assertions": [
+        "step-5",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.source-link-insert-control-k": {
+      "assertions": [
+        "step-5",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.source-link-insert-meta-k": {
+      "assertions": [
+        "step-5",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.source-link-remove-button": {
+      "assertions": [
+        "step-5",
+        "step-74"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23",
+        "step-24",
+        "step-25",
+        "step-26",
+        "step-27",
+        "step-28",
+        "step-29",
+        "step-30",
+        "step-31",
+        "step-32",
+        "step-33",
+        "step-34",
+        "step-35",
+        "step-36",
+        "step-37",
+        "step-38",
+        "step-39",
+        "step-40",
+        "step-41",
+        "step-42",
+        "step-43",
+        "step-44",
+        "step-45",
+        "step-46",
+        "step-47",
+        "step-48",
+        "step-49",
+        "step-50",
+        "step-51",
+        "step-52",
+        "step-53",
+        "step-54",
+        "step-55",
+        "step-56",
+        "step-57",
+        "step-58",
+        "step-59",
+        "step-60",
+        "step-61",
+        "step-62",
+        "step-63",
+        "step-64",
+        "step-65",
+        "step-66",
+        "step-67",
+        "step-68",
+        "step-69",
+        "step-70",
+        "step-71",
+        "step-72",
+        "step-73",
+        "step-74"
+      ]
+    },
+    "scenario.markdown-matrix.source-ordered-list-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-ordered-list-control-shift-7": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-ordered-list-meta-shift-7": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-paragraph-button": {
+      "assertions": [
+        "step-5",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.source-paragraph-control-alt-0": {
+      "assertions": [
+        "step-5",
+        "step-22"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22"
+      ]
+    },
+    "scenario.markdown-matrix.source-paragraph-meta-alt-0": {
+      "assertions": [
+        "step-5",
+        "step-22"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22"
+      ]
+    },
+    "scenario.markdown-matrix.source-redo-button": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20",
+        "step-22"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22"
+      ]
+    },
+    "scenario.markdown-matrix.source-redo-control-shift-z": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.source-redo-control-y": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.source-redo-meta-shift-z": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.source-redo-meta-y": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.source-save-control-s": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-21",
+        "step-22"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22"
+      ]
+    },
+    "scenario.markdown-matrix.source-save-meta-s": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-21",
+        "step-22"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22"
+      ]
+    },
+    "scenario.markdown-matrix.source-strike-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-strike-control-shift-s": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-strike-control-shift-x": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-strike-meta-shift-s": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-strike-meta-shift-x": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-table-button": {
+      "assertions": [
+        "step-5",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12"
+      ]
+    },
+    "scenario.markdown-matrix.source-task-list-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-task-list-control-shift-9": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-task-list-meta-shift-9": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.source-undo-button": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ]
+    },
+    "scenario.markdown-matrix.source-undo-control-z": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.source-undo-meta-z": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.split-align-center-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-align-justify-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-align-left-button": {
+      "assertions": [
+        "step-5",
+        "step-86"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23",
+        "step-24",
+        "step-25",
+        "step-26",
+        "step-27",
+        "step-28",
+        "step-29",
+        "step-30",
+        "step-31",
+        "step-32",
+        "step-33",
+        "step-34",
+        "step-35",
+        "step-36",
+        "step-37",
+        "step-38",
+        "step-39",
+        "step-40",
+        "step-41",
+        "step-42",
+        "step-43",
+        "step-44",
+        "step-45",
+        "step-46",
+        "step-47",
+        "step-48",
+        "step-49",
+        "step-50",
+        "step-51",
+        "step-52",
+        "step-53",
+        "step-54",
+        "step-55",
+        "step-56",
+        "step-57",
+        "step-58",
+        "step-59",
+        "step-60",
+        "step-61",
+        "step-62",
+        "step-63",
+        "step-64",
+        "step-65",
+        "step-66",
+        "step-67",
+        "step-68",
+        "step-69",
+        "step-70",
+        "step-71",
+        "step-72",
+        "step-73",
+        "step-74",
+        "step-75",
+        "step-76",
+        "step-77",
+        "step-78",
+        "step-79",
+        "step-80",
+        "step-81",
+        "step-82",
+        "step-83",
+        "step-84",
+        "step-85",
+        "step-86"
+      ]
+    },
+    "scenario.markdown-matrix.split-align-right-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-blockquote-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-blockquote-control-shift-b": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-blockquote-meta-shift-b": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-bold-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-bold-control-b": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-bold-meta-b": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-bullet-list-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-bullet-list-control-shift-8": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-bullet-list-meta-shift-8": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-code-block-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-code-block-control-alt-c": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-code-block-meta-alt-c": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-code-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-code-control-e": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-code-meta-e": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-1-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-1-control-alt-1": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-1-meta-alt-1": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-2-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-2-control-alt-2": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-2-meta-alt-2": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-3-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-3-control-alt-3": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-3-meta-alt-3": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-4-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-4-control-alt-4": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-4-meta-alt-4": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-5-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-5-control-alt-5": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-5-meta-alt-5": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-6-button": {
+      "assertions": [
+        "step-5",
+        "step-19"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-6-control-alt-6": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-heading-6-meta-alt-6": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-horizontal-rule-button": {
+      "assertions": [
+        "step-5",
+        "step-9"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9"
+      ]
+    },
+    "scenario.markdown-matrix.split-image-cancel": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.split-image-close": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.split-image-escape": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.split-image-insert-button": {
+      "assertions": [
+        "step-5",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.split-italic-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-italic-control-i": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-italic-meta-i": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-link-cancel": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.split-link-close": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.split-link-edit-button": {
+      "assertions": [
+        "step-5",
+        "step-79"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23",
+        "step-24",
+        "step-25",
+        "step-26",
+        "step-27",
+        "step-28",
+        "step-29",
+        "step-30",
+        "step-31",
+        "step-32",
+        "step-33",
+        "step-34",
+        "step-35",
+        "step-36",
+        "step-37",
+        "step-38",
+        "step-39",
+        "step-40",
+        "step-41",
+        "step-42",
+        "step-43",
+        "step-44",
+        "step-45",
+        "step-46",
+        "step-47",
+        "step-48",
+        "step-49",
+        "step-50",
+        "step-51",
+        "step-52",
+        "step-53",
+        "step-54",
+        "step-55",
+        "step-56",
+        "step-57",
+        "step-58",
+        "step-59",
+        "step-60",
+        "step-61",
+        "step-62",
+        "step-63",
+        "step-64",
+        "step-65",
+        "step-66",
+        "step-67",
+        "step-68",
+        "step-69",
+        "step-70",
+        "step-71",
+        "step-72",
+        "step-73",
+        "step-74",
+        "step-75",
+        "step-76",
+        "step-77",
+        "step-78",
+        "step-79"
+      ]
+    },
+    "scenario.markdown-matrix.split-link-escape": {
+      "assertions": [
+        "step-6",
+        "step-8",
+        "step-11",
+        "step-13",
+        "step-15",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.split-link-insert-button": {
+      "assertions": [
+        "step-5",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.split-link-insert-control-k": {
+      "assertions": [
+        "step-5",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.split-link-insert-meta-k": {
+      "assertions": [
+        "step-5",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.split-link-remove-button": {
+      "assertions": [
+        "step-5",
+        "step-74"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23",
+        "step-24",
+        "step-25",
+        "step-26",
+        "step-27",
+        "step-28",
+        "step-29",
+        "step-30",
+        "step-31",
+        "step-32",
+        "step-33",
+        "step-34",
+        "step-35",
+        "step-36",
+        "step-37",
+        "step-38",
+        "step-39",
+        "step-40",
+        "step-41",
+        "step-42",
+        "step-43",
+        "step-44",
+        "step-45",
+        "step-46",
+        "step-47",
+        "step-48",
+        "step-49",
+        "step-50",
+        "step-51",
+        "step-52",
+        "step-53",
+        "step-54",
+        "step-55",
+        "step-56",
+        "step-57",
+        "step-58",
+        "step-59",
+        "step-60",
+        "step-61",
+        "step-62",
+        "step-63",
+        "step-64",
+        "step-65",
+        "step-66",
+        "step-67",
+        "step-68",
+        "step-69",
+        "step-70",
+        "step-71",
+        "step-72",
+        "step-73",
+        "step-74"
+      ]
+    },
+    "scenario.markdown-matrix.split-ordered-list-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-ordered-list-control-shift-7": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-ordered-list-meta-shift-7": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-paragraph-button": {
+      "assertions": [
+        "step-5",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.split-paragraph-control-alt-0": {
+      "assertions": [
+        "step-5",
+        "step-22"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22"
+      ]
+    },
+    "scenario.markdown-matrix.split-paragraph-meta-alt-0": {
+      "assertions": [
+        "step-5",
+        "step-22"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22"
+      ]
+    },
+    "scenario.markdown-matrix.split-redo-button": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20",
+        "step-22"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22"
+      ]
+    },
+    "scenario.markdown-matrix.split-redo-control-shift-z": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.split-redo-control-y": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.split-redo-meta-shift-z": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.split-redo-meta-y": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20",
+        "step-23"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22",
+        "step-23"
+      ]
+    },
+    "scenario.markdown-matrix.split-save-control-s": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-21",
+        "step-22"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22"
+      ]
+    },
+    "scenario.markdown-matrix.split-save-meta-s": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-21",
+        "step-22"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21",
+        "step-22"
+      ]
+    },
+    "scenario.markdown-matrix.split-strike-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-strike-control-shift-s": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-strike-control-shift-x": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-strike-meta-shift-s": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-strike-meta-shift-x": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-table-button": {
+      "assertions": [
+        "step-5",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12"
+      ]
+    },
+    "scenario.markdown-matrix.split-task-list-button": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-task-list-control-shift-9": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-task-list-meta-shift-9": {
+      "assertions": [
+        "step-5",
+        "step-18"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18"
+      ]
+    },
+    "scenario.markdown-matrix.split-undo-button": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-20"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ]
+    },
+    "scenario.markdown-matrix.split-undo-control-z": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.split-undo-meta-z": {
+      "assertions": [
+        "step-5",
+        "step-18",
+        "step-21"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20",
+        "step-21"
+      ]
+    },
+    "scenario.markdown-matrix.visual-align-center-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-align-justify-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-align-left-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-align-right-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-blockquote-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-blockquote-control-shift-b": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-blockquote-meta-shift-b": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-bold-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-bold-control-b": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-bold-meta-b": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-bullet-list-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-bullet-list-control-shift-8": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-bullet-list-meta-shift-8": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-code-block-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-code-block-control-alt-c": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-code-block-meta-alt-c": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-code-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-code-control-e": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-code-meta-e": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-1-button": {
+      "assertions": [
+        "step-4",
+        "step-9"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-1-control-alt-1": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-1-meta-alt-1": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-2-button": {
+      "assertions": [
+        "step-4",
+        "step-9"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-2-control-alt-2": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-2-meta-alt-2": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-3-button": {
+      "assertions": [
+        "step-4",
+        "step-9"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-3-control-alt-3": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-3-meta-alt-3": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-4-button": {
+      "assertions": [
+        "step-4",
+        "step-9"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-4-control-alt-4": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-4-meta-alt-4": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-5-button": {
+      "assertions": [
+        "step-4",
+        "step-9"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-5-control-alt-5": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-5-meta-alt-5": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-6-button": {
+      "assertions": [
+        "step-4",
+        "step-9"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-6-control-alt-6": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-heading-6-meta-alt-6": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-horizontal-rule-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-image-cancel": {
+      "assertions": [
+        "step-5",
+        "step-7",
+        "step-10",
+        "step-12",
+        "step-14",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ]
+    },
+    "scenario.markdown-matrix.visual-image-close": {
+      "assertions": [
+        "step-5",
+        "step-7",
+        "step-10",
+        "step-12",
+        "step-14",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ]
+    },
+    "scenario.markdown-matrix.visual-image-escape": {
+      "assertions": [
+        "step-5",
+        "step-7",
+        "step-10",
+        "step-12",
+        "step-14",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ]
+    },
+    "scenario.markdown-matrix.visual-image-insert-button": {
+      "assertions": [
+        "step-4",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.visual-italic-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-italic-control-i": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-italic-meta-i": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-link-cancel": {
+      "assertions": [
+        "step-5",
+        "step-7",
+        "step-10",
+        "step-12",
+        "step-14",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ]
+    },
+    "scenario.markdown-matrix.visual-link-close": {
+      "assertions": [
+        "step-5",
+        "step-7",
+        "step-10",
+        "step-12",
+        "step-14",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ]
+    },
+    "scenario.markdown-matrix.visual-link-edit-button": {
+      "assertions": [
+        "step-4",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.visual-link-escape": {
+      "assertions": [
+        "step-5",
+        "step-7",
+        "step-10",
+        "step-12",
+        "step-14",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13",
+        "step-14",
+        "step-15",
+        "step-16",
+        "step-17",
+        "step-18",
+        "step-19",
+        "step-20"
+      ]
+    },
+    "scenario.markdown-matrix.visual-link-insert-button": {
+      "assertions": [
+        "step-4",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.visual-link-insert-control-k": {
+      "assertions": [
+        "step-4",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.visual-link-insert-meta-k": {
+      "assertions": [
+        "step-4",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.visual-link-remove-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-ordered-list-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-ordered-list-control-shift-7": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-ordered-list-meta-shift-7": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-paragraph-button": {
+      "assertions": [
+        "step-4",
+        "step-9"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9"
+      ]
+    },
+    "scenario.markdown-matrix.visual-paragraph-control-alt-0": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-paragraph-meta-alt-0": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-redo-button": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-10",
+        "step-12"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12"
+      ]
+    },
+    "scenario.markdown-matrix.visual-redo-control-shift-z": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-10",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.visual-redo-control-y": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-10",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.visual-redo-meta-shift-z": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-10",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.visual-redo-meta-y": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-10",
+        "step-13"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12",
+        "step-13"
+      ]
+    },
+    "scenario.markdown-matrix.visual-save-control-s": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-11",
+        "step-12"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12"
+      ]
+    },
+    "scenario.markdown-matrix.visual-save-meta-s": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-11",
+        "step-12"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11",
+        "step-12"
+      ]
+    },
+    "scenario.markdown-matrix.visual-strike-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-strike-control-shift-s": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-strike-control-shift-x": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-strike-meta-shift-s": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-strike-meta-shift-x": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-table-button": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11"
+      ]
+    },
+    "scenario.markdown-matrix.visual-task-list-button": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-task-list-control-shift-9": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-task-list-meta-shift-9": {
+      "assertions": [
+        "step-4",
+        "step-8"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8"
+      ]
+    },
+    "scenario.markdown-matrix.visual-undo-button": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-10"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10"
+      ]
+    },
+    "scenario.markdown-matrix.visual-undo-control-z": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-11"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11"
+      ]
+    },
+    "scenario.markdown-matrix.visual-undo-meta-z": {
+      "assertions": [
+        "step-4",
+        "step-8",
+        "step-11"
+      ],
+      "steps": [
+        "step-1",
+        "step-2",
+        "step-3",
+        "step-4",
+        "step-5",
+        "step-6",
+        "step-7",
+        "step-8",
+        "step-9",
+        "step-10",
+        "step-11"
+      ]
+    },
+    "scenario.pdf-journeys.blank-page-insertion-and-undo": {
+      "assertions": [
+        "rotations-preserved",
+        "four-pages",
+        "original-rotations"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "organize",
+        "dialog-entered",
+        "insert",
+        "a4-page-inserted-after-selection",
+        "rotations-preserved",
+        "mutated-worker-ready",
+        "four-pages",
+        "undo-insertion",
+        "original-pages",
+        "original-rotations"
+      ]
+    },
+    "scenario.pdf-journeys.merge-file-upload-and-undo": {
+      "assertions": [
+        "merged-page-rotation-preserved",
+        "original-rotations"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "organize",
+        "dialog-entered",
+        "merge-real-pdf",
+        "merged-file-order",
+        "merged-page-rotation-preserved",
+        "merged-worker-ready",
+        "undo-merge",
+        "original-file-restored",
+        "original-rotations"
+      ]
+    },
+    "scenario.pdf-journeys.narrow-search-and-save-failure-feedback": {
+      "assertions": [
+        "search-result-inside-toolbar",
+        "search-result-in-viewport",
+        "failure-visible",
+        "failure-inside-toolbar",
+        "failure-in-viewport",
+        "toolbar-inside-dialog",
+        "automatic-failure-visible"
+      ],
+      "steps": [
+        "phone",
+        "open",
+        "worker-ready",
+        "query",
+        "search",
+        "visible-search-result-count",
+        "search-result-inside-toolbar",
+        "search-result-in-viewport",
+        "narrow-search",
+        "save",
+        "host-rejected",
+        "failure-visible",
+        "failure-inside-toolbar",
+        "failure-in-viewport",
+        "more",
+        "organize",
+        "dialog-entered",
+        "toolbar-inside-dialog",
+        "rotate",
+        "automatic-save-rejected",
+        "dialog-left",
+        "automatic-failure-visible",
+        "narrow-failure"
+      ]
+    },
+    "scenario.pdf-journeys.navigation-save-reopen": {
+      "assertions": [
+        "page-two",
+        "source-widths",
+        "loaded-twice",
+        "all-pages"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "next-page",
+        "page-two",
+        "save",
+        "saved-source-rotations",
+        "source-widths",
+        "reopen",
+        "reopened-worker-ready",
+        "loaded-twice",
+        "all-pages",
+        "pdf-reopened"
+      ]
+    },
+    "scenario.pdf-journeys.new-text-annotation-save-reopen": {
+      "assertions": [
+        "real-input-observed",
+        "actual-annotation-contents",
+        "second-save",
+        "text-survives-reopen"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "worker-ready",
+        "text-tool",
+        "place-annotation",
+        "write-text",
+        "real-input-observed",
+        "save",
+        "file-saved",
+        "actual-annotation-contents",
+        "reopen",
+        "reopened-worker",
+        "save-reopened",
+        "second-save",
+        "text-survives-reopen",
+        "pdf-annotation-reopened"
+      ]
+    },
+    "scenario.pdf-journeys.page-deletion-and-undo": {
+      "assertions": [
+        "surviving-rotations",
+        "all-rotations-restored"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "organize",
+        "dialog-entered",
+        "select-second-page",
+        "delete",
+        "only-selected-page-removed",
+        "surviving-rotations",
+        "mutated-worker-ready",
+        "undo-deletion",
+        "all-pages-restored",
+        "all-rotations-restored"
+      ]
+    },
+    "scenario.pdf-journeys.page-extraction-file-fidelity": {
+      "assertions": [
+        "physical-extracted-page",
+        "original-source-untouched",
+        "all-original-pages"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "organize",
+        "dialog-entered",
+        "extract",
+        "done",
+        "dialog-left",
+        "physical-extracted-page",
+        "original-source-untouched",
+        "all-original-pages"
+      ]
+    },
+    "scenario.pdf-journeys.page-reorder-file-fidelity": {
+      "assertions": [
+        "rotations-follow-pages",
+        "two-saves",
+        "order-survives-pdfium-reopen"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "organize",
+        "dialog-entered",
+        "move-first-page-later",
+        "physical-page-order",
+        "rotations-follow-pages",
+        "reopen",
+        "reopened-worker",
+        "save-reopened",
+        "two-saves",
+        "order-survives-pdfium-reopen"
+      ]
+    },
+    "scenario.pdf-journeys.page-splitting-file-fidelity": {
+      "assertions": [
+        "both-physical-output-files",
+        "source-untouched"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "organize",
+        "dialog-entered",
+        "split",
+        "done",
+        "dialog-left",
+        "both-physical-output-files",
+        "source-untouched"
+      ]
+    },
+    "scenario.pdf-journeys.read-only-pdf": {
+      "assertions": [
+        "no-save-action",
+        "no-organizer",
+        "no-annotation-tool",
+        "navigation-allowed",
+        "no-host-write"
+      ],
+      "steps": [
+        "open",
+        "ready",
+        "no-save-action",
+        "no-organizer",
+        "no-annotation-tool",
+        "next-page",
+        "navigation-allowed",
+        "no-host-write"
+      ]
+    },
+    "scenario.pdf-journeys.rotation-save-refused-recovery": {
+      "assertions": [
+        "failure-visible",
+        "last-saved-file-retained",
+        "saved-status"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "organize",
+        "dialog-entered",
+        "rotate",
+        "host-refused",
+        "failure-visible",
+        "last-saved-file-retained",
+        "recover-host",
+        "viewer-ready",
+        "save-again",
+        "edited-file-preserved",
+        "saved-status"
+      ]
+    },
+    "scenario.pdf-journeys.rotation-save-rejection-recovery": {
+      "assertions": [
+        "failure-visible",
+        "last-saved-file-retained",
+        "undo-available",
+        "correct-pages",
+        "saved-status",
+        "source-loaded-twice"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "organize",
+        "dialog-entered",
+        "rotate",
+        "host-rejected",
+        "failure-visible",
+        "last-saved-file-retained",
+        "undo-available",
+        "recover-host",
+        "viewer-ready",
+        "save-again",
+        "physical-file-rotations",
+        "correct-pages",
+        "saved-status",
+        "reopen",
+        "reopened-ready",
+        "source-loaded-twice",
+        "pdf-recovered"
+      ]
+    },
+    "scenario.pdf-journeys.rotation-undo-redo-file-fidelity": {
+      "assertions": [
+        "page-order-and-sizes",
+        "three-real-saves"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "organize",
+        "dialog-entered",
+        "rotate-first-page",
+        "rotated-file",
+        "mutated-worker-ready",
+        "undo",
+        "original-file-restored",
+        "undo-worker-ready",
+        "redo",
+        "rotated-file-restored",
+        "page-order-and-sizes",
+        "three-real-saves"
+      ]
+    },
+    "scenario.pdf-journeys.search-navigation-and-clear": {
+      "assertions": [
+        "second-page",
+        "first-page",
+        "last-page",
+        "query-cleared",
+        "search-focus-returned",
+        "results-disabled",
+        "no-write"
+      ],
+      "steps": [
+        "open",
+        "worker-ready",
+        "query",
+        "search",
+        "three-real-matches",
+        "next-result",
+        "second-result",
+        "second-page",
+        "previous-result",
+        "first-result",
+        "first-page",
+        "previous-wraps",
+        "last-result",
+        "last-page",
+        "clear",
+        "query-cleared",
+        "search-focus-returned",
+        "results-disabled",
+        "no-write"
+      ]
+    },
+    "scenario.pdf-journeys.source-failure-retry": {
+      "assertions": [
+        "retry-available",
+        "all-pages",
+        "retried-source"
+      ],
+      "steps": [
+        "open",
+        "failure-shown",
+        "retry-available",
+        "retry",
+        "worker-ready",
+        "all-pages",
+        "retried-source",
+        "save-recovered-source",
+        "correct-recovered-file"
+      ]
+    },
+    "scenario.pdf-keyboard-regressions.backspace-edits-text": {
+      "assertions": [
+        "native-text-edited",
+        "annotation-retained"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "worker-ready",
+        "text-tool",
+        "place-annotation",
+        "write-text",
+        "erase-one-character",
+        "native-text-edited",
+        "save",
+        "file-saved",
+        "annotation-retained"
+      ]
+    },
+    "scenario.pdf-keyboard-regressions.keyboard-save-keeps-text-editing": {
+      "assertions": [
+        "current-draft-saved",
+        "caret-and-focus-retained",
+        "second-save-accepted",
+        "continued-text-saved"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "worker-ready",
+        "text-tool",
+        "place-annotation",
+        "write-text",
+        "save-active-text",
+        "file-saved",
+        "current-draft-saved",
+        "continue-typing",
+        "caret-and-focus-retained",
+        "save-next-edit",
+        "second-save-accepted",
+        "continued-text-saved"
+      ]
+    },
+    "scenario.pdf-keyboard-regressions.saving-does-not-add-undo-step": {
+      "assertions": [
+        "second-save-accepted",
+        "one-undo-reverts-one-change"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "worker-ready",
+        "text-tool",
+        "place-annotation",
+        "write-text",
+        "save-active-text",
+        "file-saved",
+        "undo-text-change",
+        "save-undone-text",
+        "second-save-accepted",
+        "one-undo-reverts-one-change"
+      ]
+    },
+    "scenario.pdf-keyboard-regressions.text-undo-redo-preserves-annotation": {
+      "assertions": [
+        "text-history-preserves-annotation"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "worker-ready",
+        "text-tool",
+        "place-annotation",
+        "write-text",
+        "undo-typing",
+        "redo-typing",
+        "save",
+        "file-saved",
+        "text-history-preserves-annotation"
+      ]
+    },
+    "scenario.pdf-text-edit-regressions.text-edit-after-toolbar-focus": {
+      "assertions": [
+        "real-input-observed",
+        "actual-annotation-contents"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "worker-ready",
+        "text-tool",
+        "place-annotation",
+        "select-tool",
+        "resume-text-edit",
+        "write-text",
+        "real-input-observed",
+        "visible-new-text",
+        "save",
+        "file-saved",
+        "actual-annotation-contents"
+      ]
+    },
+    "scenario.spreadsheet-derived-journeys.recalculated-results-reach-the-existing-change-callback": {
+      "assertions": [
+        "controlled-result",
+        "no-initial-history",
+        "result-preserved",
+        "formula-preserved"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "ready",
+        "calculated",
+        "controlled-result",
+        "no-initial-history",
+        "round-trip",
+        "reopened",
+        "result-preserved",
+        "formula-preserved"
+      ]
+    },
+    "scenario.studio-host.presentation-native-notes-save-and-reopen": {
+      "assertions": [
+        "host-theme",
+        "format-color",
+        "single-editor-chrome",
+        "a-dirty",
+        "b-clean",
+        "actual-pptx",
+        "notes-preserved",
+        "names-preserved",
+        "clean",
+        "no-reopened-history"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "ready",
+        "host-theme",
+        "format-color",
+        "single-editor-chrome",
+        "edit-note",
+        "a-dirty",
+        "b-clean",
+        "file",
+        "save",
+        "saved",
+        "read",
+        "parsed",
+        "actual-pptx",
+        "reopen",
+        "reopened",
+        "notes-preserved",
+        "names-preserved",
+        "clean",
+        "no-reopened-history",
+        "presentation"
+      ]
+    },
+    "scenario.studio-host.spreadsheet-tab-isolation-history-and-real-file-reopen": {
+      "assertions": [
+        "host-theme",
+        "initial-file",
+        "a-initial-label",
+        "a-initially-clean",
+        "b-initial-label",
+        "b-initially-clean",
+        "no-initial-history",
+        "format-color",
+        "single-editor-chrome",
+        "a-dirty",
+        "b-clean",
+        "only-one-attempt",
+        "b-unchanged",
+        "a-file",
+        "undo-file",
+        "redo-file",
+        "reopened-cell",
+        "reopened-no-history"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "ready",
+        "host-theme",
+        "read-initial",
+        "initial-parsed",
+        "initial-file",
+        "a-initial-label",
+        "a-initially-clean",
+        "b-initial-label",
+        "b-initially-clean",
+        "no-initial-history",
+        "format-color",
+        "single-editor-chrome",
+        "focus",
+        "select",
+        "edit",
+        "commit",
+        "a-dirty",
+        "b-clean",
+        "switch-b",
+        "save-b",
+        "only-b-saved",
+        "only-one-attempt",
+        "read-b",
+        "b-parsed",
+        "b-unchanged",
+        "switch-a",
+        "file-a",
+        "save-a",
+        "a-saved",
+        "read-a",
+        "a-parsed",
+        "a-file",
+        "undo",
+        "file-undo",
+        "save-undo",
+        "undo-saved",
+        "read-undo",
+        "undo-parsed",
+        "undo-file",
+        "redo",
+        "file-redo",
+        "save-redo",
+        "redo-saved",
+        "read-redo",
+        "redo-parsed",
+        "redo-file",
+        "reopen",
+        "reopened",
+        "reopened-cell",
+        "reopened-no-history",
+        "spreadsheet"
+      ]
+    },
+    "scenario.studio-host.word-hidden-tab-and-refused-save-recovery": {
+      "assertions": [
+        "host-theme",
+        "one-attempt",
+        "write-rejection-enabled",
+        "still-one-write",
+        "draft-remains-dirty",
+        "disk-unchanged",
+        "write-rejection-disabled",
+        "failure-cleared",
+        "draft-saved",
+        "three-attempts"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "ready",
+        "host-theme",
+        "focus-a",
+        "select-a",
+        "end-a",
+        "draft-a",
+        "switch-b",
+        "save-b",
+        "only-b-saved",
+        "one-attempt",
+        "switch-a",
+        "reject",
+        "write-rejection-enabled",
+        "refused-save",
+        "failure",
+        "still-one-write",
+        "draft-remains-dirty",
+        "read-original",
+        "original-parsed",
+        "disk-unchanged",
+        "allow-write",
+        "write-rejection-disabled",
+        "file-retry",
+        "retry",
+        "retry-accepted",
+        "failure-cleared",
+        "read-retry",
+        "retry-parsed",
+        "draft-saved",
+        "three-attempts",
+        "recovery"
+      ]
+    },
+    "scenario.studio-host.word-tracking-off-and-real-file-reopen": {
+      "assertions": [
+        "host-theme",
+        "editor-color",
+        "single-editor-chrome",
+        "file-one",
+        "file-two"
+      ],
+      "steps": [
+        "desktop",
+        "open",
+        "ready",
+        "host-theme",
+        "editor-color",
+        "single-editor-chrome",
+        "focus",
+        "select",
+        "end",
+        "plain-edit",
+        "file",
+        "save",
+        "write-accepted",
+        "read",
+        "parsed",
+        "file-one",
+        "reopen",
+        "reopened",
+        "focus-again",
+        "select-again",
+        "end-again",
+        "second-edit",
+        "file-again",
+        "save-again",
+        "second-write",
+        "read-again",
+        "parsed-again",
+        "file-two",
+        "word"
+      ]
+    }
+  },
+  "templates": {
+    "animated-deck": "presentation",
+    "blank-document": "document",
+    "blank-markdown": "markdown",
+    "blank-presentation": "presentation",
+    "blank-spreadsheet": "spreadsheet",
+    "conditional-format": "spreadsheet",
+    "data-validation": "spreadsheet",
+    "document-comparison": "document",
+    "document-index": "document",
+    "project-brief": "document",
+    "proofing-languages": "document",
+    "quarterly-plan": "spreadsheet",
+    "run-borders": "document",
+    "run-shading": "document",
+    "strategy-deck": "presentation",
+    "structured-references": "spreadsheet",
+    "table-of-contents": "document",
+    "text-effects": "document"
+  }
+}

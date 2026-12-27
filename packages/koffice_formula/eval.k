@@ -8,6 +8,9 @@ import fmt;
 import koffice_policy;
 import .types;
 import .enterprise_funcs;
+import .native_values;
+import .array_constants;
+import .criteria;
 
 struct CellEntry {
     sheet: i64 = 0,
@@ -18,6 +21,7 @@ struct CellEntry {
     formula_len: i64 = 0,
     cached: Value = Value { .. },
     state: i64 = 0, // 0=clean, 1=evaluating, 2=done, 3=dirty
+    preserve_cache: bool = false, // Manual calculation or a shared/array owner loaded by the desktop.
     is_spill_child: bool = false,
     spill_owner_row: i64 = -1,
     spill_owner_col: i64 = -1,
@@ -53,6 +57,14 @@ root struct Workbook {
     table_cols: u8[>..] = [],
     named_ranges: NamedRangeDef[>..] = [],
     recalc_count: i64 = 0,
+    native_calculation: bool = false,
+    function_issue: i64 = 0,
+    last_shape: Shape = Shape { .. },
+    expanded_cells: i64 = 0,
+    invalid_text: bool = false,
+    // Nested calls own disjoint slices of this stack. Large argument lists
+    // must not allocate 256 inline Values per recursive parser frame.
+    arguments: Value[>..] = [],
 }
 
 fn cell_hash_key(sheet: i64, row: i64, col: i64) -> i64 {
@@ -131,7 +143,13 @@ fn find_sheet(wb: const Workbook&, name: const u8[:]) -> i64 {
     var start = 0;
     for i in wb.sheet_names.len + 1 {
         if i == wb.sheet_names.len || wb.sheet_names[i] == '\n' {
-            if wb.sheet_names[start..i] == name { return idx; }
+            let candidate = wb.sheet_names[start..i];
+            if candidate == name { return idx; }
+            if wb.native_calculation && candidate.len == name.len {
+                var j = 0;
+                while j < name.len && ascii_lower_byte(candidate[j]) == ascii_lower_byte(name[j]) { j++; }
+                if j == name.len { return idx; }
+            }
             idx++;
             start = i + 1;
         }
@@ -160,10 +178,12 @@ fn find_cell(wb: const Workbook&, sheet: i64, row: i64, col: i64) -> i64 {
 }
 
 fn set_cell_value(wb: Workbook&, sheet: i64, row: i64, col: i64, v: Value) -> bool {
+    if v.invalid_text { return false; }
     if !policy::spreadsheet_coord_ok(row, col) || sheet < 0 || sheet >= wb.sheet_count { return false; }
     let idx = find_cell(wb, sheet, row, col);
     if idx >= 0 {
         var c = wb.cells[idx];
+        c.preserve_cache = false;
         c.has_formula = false;
         c.cached = v;
         c.state = 2;
@@ -182,11 +202,13 @@ fn set_cell_formula(wb: Workbook&, sheet: i64, row: i64, col: i64, expr: const u
         return false;
     }
     let clean = if expr[0] == '=' { expr[1..] } else { expr };
+    if trim(clean).len == 0 { return false; }
     let off = wb.formulas.len;
     wb.formulas.append(clean);
     let idx = find_cell(wb, sheet, row, col);
     if idx >= 0 {
         var c = wb.cells[idx];
+        c.preserve_cache = false;
         c.has_formula = true;
         c.formula_off = off;
         c.formula_len = clean.len;
@@ -280,6 +302,24 @@ fn resolve_structured_ref(wb: const Workbook&, expr: const u8[:]) -> i64, i64, i
     return 0, 0, 0, 0, 0, false;
 }
 
+// Worksheet names may contain commas, exclamation marks, parentheses and
+// doubled apostrophes. Consume the whole qualifier before reading coordinates.
+fn quoted_worksheet(wb: const Workbook&, src: const u8[:], start: i64) -> i64,i64 {
+    var name: u8[>..] = [];
+    var pos = start+1;
+    while pos < src.len {
+        let ch = src[pos];
+        pos++;
+        if ch == '\'' {
+            if pos < src.len && src[pos] == '!' { return find_sheet(wb,name[..]),pos+1; }
+            if pos >= src.len || src[pos] != '\'' { break; }
+            pos++;
+        }
+        name.push(ch);
+    }
+    return -1,pos;
+}
+
 // Parse any spreadsheet range selector (`A1:B10`, `Sheet!A1:B10`, `'Sheet Name'!A1:B10`,
 // single cell `A1`, or structured `Table[Col]`) into (sheet, r0, r1, c0, c1, ok).
 fn parse_range_bounds(wb: const Workbook&, raw: const u8[:], default_sheet: i64) -> i64, i64, i64, i64, i64, bool {
@@ -291,10 +331,13 @@ fn parse_range_bounds(wb: const Workbook&, raw: const u8[:], default_sheet: i64)
     var ts = default_sheet;
     var rest = s;
     let bang = find(s, "!");
-    if bang > 0 {
-        var sn = trim(s[..bang]);
-        if sn.len >= 2 && sn[0] == '\'' && sn[sn.len - 1] == '\'' { sn = sn[1..sn.len - 1]; }
-        ts = find_sheet(wb, sn);
+    if s[0] == '\'' {
+        let sheet,next = quoted_worksheet(wb,s,0);
+        if sheet < 0 { return 0, 0, 0, 0, 0, false; }
+        ts = sheet;
+        rest = trim(s[next..]);
+    } else if bang > 0 {
+        ts = find_sheet(wb, trim(s[..bang]));
         if ts < 0 { return 0, 0, 0, 0, 0, false; }
         rest = trim(s[bang + 1..]);
     }
@@ -302,6 +345,15 @@ fn parse_range_bounds(wb: const Workbook&, raw: const u8[:], default_sheet: i64)
     if colon > 0 {
         let r0, c0, ok0 = parse_a1(trim(rest[..colon]));
         let r1, c1, ok1 = parse_a1(trim(rest[colon + 1..]));
+        if wb.native_calculation && !ok0 && !ok1 {
+            let first = trim(rest[..colon]);
+            let last = trim(rest[colon+1..]);
+            if first.len > 0 && last.len > 0 && ascii::is_alpha(first[first.len-1]) && ascii::is_alpha(last[last.len-1]) {
+                let _,a,valid_first = parse_a1(str(first,"1")[..]);
+                let _,b,valid_last = parse_a1(str(last,"1")[..]);
+                if valid_first && valid_last { return ts,0,MAX_ROWS-1,min(a,b),max(a,b),true; }
+            }
+        }
         if !ok0 || !ok1 { return 0, 0, 0, 0, 0, false; }
         return ts, min(r0, r1), max(r0, r1), min(c0, c1), max(c0, c1), true;
     }
@@ -311,6 +363,9 @@ fn parse_range_bounds(wb: const Workbook&, raw: const u8[:], default_sheet: i64)
 }
 
 struct EvalCtx {
+    array_row: i64 = 0,
+    array_col: i64 = 0,
+    shape: Shape = Shape { .. },
     pos: i64 = 0,
     sheet: i64 = 0,
     row: i64 = 0,
@@ -358,11 +413,13 @@ recursive fn eval_cell_index(wb: Workbook&, idx: i64, depth: i64) -> Value {
     mark.state = 1;
     wb.cells[idx] = mark;
 
-    var fbuf: u8[..1024] = [];
-    let flen = min(c.formula_len, 1024);
-    fbuf.append(wb.formulas[c.formula_off..c.formula_off + flen]);
+    var fbuf: u8[..8192] = [];
+    fbuf.append(wb.formulas[c.formula_off..c.formula_off + c.formula_len]);
     var ctx = EvalCtx { pos: 0, sheet: c.sheet, row: c.row, col: c.col, depth: depth + 1 };
-    let res = parse_cmp(wb, fbuf[..], ctx);
+    var res = parse_cmp(wb, fbuf[..], ctx);
+    wb.last_shape = ctx.shape;
+    if res.invalid_text { wb.invalid_text = true; }
+    if trim(fbuf[ctx.pos..]).len != 0 && res.kind != VAL_ERROR { res = val_err("#VALUE!"); }
 
     var done = wb.cells[idx];
     done.cached = res;
@@ -400,17 +457,15 @@ recursive fn parse_cmp(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Value 
     var left = parse_concat(wb, src, ctx);
     skip_ws(src, ctx);
     if ctx.pos < src.len {
-        var op = 0; // 1:=, 2:<>, 3:<, 4:<=, 5:>, 6:>=
-        if ctx.pos + 1 < src.len && src[ctx.pos] == '<' && src[ctx.pos + 1] == '>' { op = 2; ctx.pos += 2; }
-        else if ctx.pos + 1 < src.len && src[ctx.pos] == '<' && src[ctx.pos + 1] == '=' { op = 4; ctx.pos += 2; }
-        else if ctx.pos + 1 < src.len && src[ctx.pos] == '>' && src[ctx.pos + 1] == '=' { op = 6; ctx.pos += 2; }
-        else if src[ctx.pos] == '=' { op = 1; ctx.pos += 1; }
-        else if src[ctx.pos] == '<' { op = 3; ctx.pos += 1; }
-        else if src[ctx.pos] == '>' { op = 5; ctx.pos += 1; }
+        let op,size = comparison_prefix(src[ctx.pos..]);
+        ctx.pos += size;
         if op > 0 {
             let right = parse_concat(wb, src, ctx);
             if left.kind == VAL_ERROR { return left; }
             if right.kind == VAL_ERROR { return right; }
+            if wb.native_calculation {
+                return val_bool(comparison_holds(op,compare_native(left,right)));
+            }
             let ln, lok = to_number(left);
             let rn, rok = to_number(right);
             if lok && rok {
@@ -443,6 +498,7 @@ recursive fn parse_concat(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Val
         format_val(left, out);
         format_val(right, out);
         left = val_text(out[..]);
+        if left.invalid_text { wb.invalid_text = true; return left; }
     }
     return left;
 }
@@ -536,9 +592,23 @@ recursive fn parse_unary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Valu
 }
 
 // Collect numeric values from a single argument expression (handles A1:B5, Table[Col], or scalar expr).
-recursive fn collect_arg_values(wb: Workbook&, arg_src: const u8[:], sheet: i64, depth: i64, out: Value[..256]&) -> bool {
+recursive fn collect_arg_values(wb: Workbook&, arg_src: const u8[:], sheet: i64, depth: i64, base: i64, cur_row: i64, cur_col: i64) -> bool {
     let t = trim(arg_src);
     if t.len == 0 { return true; }
+    if wb.native_calculation && t[0] == '{' {
+        var cursor = Syntax { .. };
+        var literals = ConstantArray { .. };
+        if !constant_array(t,cursor,literals) { return false; }
+        if cursor.pos == t.len {
+            if wb.arguments.len-base+literals.items.len > 256 { return false; }
+            for item in literals.items {
+                let v = constant_value(t,item);
+                if v.invalid_text { return false; }
+                wb.arguments.push(v);
+            }
+            return true;
+        }
+    }
     // Structured reference
     if find(t, "[") > 0 && ends_with(t, "]") && find(t, "(") < 0 {
         let ts, r0, r1, c0, c1, ok = resolve_structured_ref(wb, t);
@@ -547,7 +617,8 @@ recursive fn collect_arg_values(wb: Workbook&, arg_src: const u8[:], sheet: i64,
             while r <= r1 {
                 var c = c0;
                 while c <= c1 {
-                    if out.len < 256 { out.push(eval_coord(wb, ts, r, c, depth)); }
+                    if wb.arguments.len - base >= 256 { return false; }
+                    wb.arguments.push(eval_coord(wb, ts, r, c, depth));
                     c++;
                 }
                 r++;
@@ -566,7 +637,7 @@ recursive fn collect_arg_values(wb: Workbook&, arg_src: const u8[:], sheet: i64,
             var sn = lhs[..bang];
             if starts_with(sn, "'") && ends_with(sn, "'") && sn.len >= 2 { sn = sn[1..sn.len - 1]; }
             target_sheet = find_sheet(wb, sn);
-            if target_sheet < 0 { if out.len < 256 { out.push(val_err("#REF!")); } return true; }
+            if target_sheet < 0 { wb.arguments.push(val_err("#REF!")); return true; }
             lhs = lhs[bang + 1..];
         }
         let r0, c0, ok0 = parse_a1(lhs);
@@ -574,12 +645,13 @@ recursive fn collect_arg_values(wb: Workbook&, arg_src: const u8[:], sheet: i64,
         if ok0 && ok1 {
             let ra = min(r0, r1); let rb = max(r0, r1);
             let ca = min(c0, c1); let cb = max(c0, c1);
-            if (rb - ra + 1) * (cb - ca + 1) > 256 { if out.len < 256 { out.push(val_err("#REF!")); } return true; }
+            if (rb - ra + 1) * (cb - ca + 1) > 256 { wb.arguments.push(val_err("#REF!")); return true; }
             var r = ra;
             while r <= rb {
                 var c = ca;
                 while c <= cb {
-                    if out.len < 256 { out.push(eval_coord(wb, target_sheet, r, c, depth)); }
+                    if wb.arguments.len - base >= 256 { return false; }
+                    wb.arguments.push(eval_coord(wb, target_sheet, r, c, depth));
                     c++;
                 }
                 r++;
@@ -587,8 +659,11 @@ recursive fn collect_arg_values(wb: Workbook&, arg_src: const u8[:], sheet: i64,
             return true;
         }
     }
-    var sub = EvalCtx { pos: 0, sheet: sheet, depth: depth };
-    if out.len < 256 { out.push(parse_cmp(wb, t, sub)); }
+    var sub = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
+    if wb.arguments.len - base >= 256 { return false; }
+    let result = parse_cmp(wb,t,sub);
+    if trim(t[sub.pos..]).len > 0 { wb.arguments.push(val_err("#VALUE!")); }
+    else { wb.arguments.push(result); }
     return true;
 }
 
@@ -656,9 +731,7 @@ fn criteria_matches(v: Value, crit: Value) -> bool {
             if op == 5 { return vn > rn; }
             return vn >= rn;
         }
-        var vt: u8[..256] = "";
-        if v.kind == VAL_TEXT { vt.append(v.text[..]); }
-        let m = wildcard_match(vt[..], rhs);
+        let m = wildcard_match(if v.kind == VAL_TEXT { v.text[..] } else { "" }, rhs);
         return if op == 2 { !m } else if op == 1 { m } else { false };
     }
     let rn, rok = parse_f64_strict(trim(cs));
@@ -666,12 +739,59 @@ fn criteria_matches(v: Value, crit: Value) -> bool {
         let vn, vok = to_number(v);
         return vok && vn == rn;
     }
-    var vt: u8[..256] = "";
-    if v.kind == VAL_TEXT { vt.append(v.text[..]); }
-    return wildcard_match(vt[..], cs);
+    return wildcard_match(if v.kind == VAL_TEXT { v.text[..] } else { "" }, cs);
 }
 
-recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8[:], sheet: i64, cur_row: i64, cur_col: i64, depth: i64) -> Value {
+fn arity(name: const u8[:]) -> i64,i64 {
+    if name == "PI" || name == "NA" { return 0,0; }
+    if name == "ROW" || name == "COLUMN" { return 0,1; }
+    if name == "ABS" || name == "SQRT" || name == "LEN" || name == "NOT" || name == "TRANSPOSE" { return 1,1; }
+    if name == "LEFT" || name == "RIGHT" { return 1,2; }
+    if name == "COUNTIF" || name == "POWER" || name == "MOD" || name == "ROUND" || name == "IFERROR" { return 2,2; }
+    if name == "SUMIF" || name == "AVERAGEIF" || name == "IF" { return 2,3; }
+    if name == "MID" { return 3,3; }
+    if name == "SEQUENCE" { return 1,4; }
+    if name == "SUBTOTAL" { return 2,255; }
+    if name == "SUM" || name == "MIN" || name == "MAX" || name == "COUNT" || name == "COUNTA" ||
+       name == "AVERAGE" || name == "AND" || name == "OR" || name == "CONCAT" || name == "CONCATENATE" { return 1,255; }
+    return -1,-1;
+}
+
+// Shape follows expressions actually evaluated. Aggregates reduce their
+// argument ranges locally, while scalar operators broadcast a singleton axis.
+fn include_shape(wb: Workbook&, ctx: EvalCtx&, rows: i64, cols: i64) {
+    if rows == 1 && cols == 1 { return; }
+    let prior = ctx.shape;
+    let height = max(rows,prior.rows);
+    let width = max(cols,prior.cols);
+    if (prior.rows > 1 && rows > 1 && prior.rows != rows) ||
+       (prior.cols > 1 && cols > 1 && prior.cols != cols) || height*width > 256 {
+        if wb.function_issue == 0 { wb.function_issue = 3; }
+        return;
+    }
+    ctx.shape = Shape { rows:height,cols:width };
+}
+
+recursive fn function_argument(wb: Workbook&, source: const u8[:], parent: EvalCtx&, first: bool = false) -> Value {
+    var inner = EvalCtx { array_row: if first { 0 } else { parent.array_row },
+                          array_col: if first { 0 } else { parent.array_col },
+                          sheet:parent.sheet,row:parent.row,col:parent.col,depth:parent.depth+1,.. };
+    let result = parse_cmp(wb,source,inner);
+    if !first && inner.shape.rows > 0 {
+        if inner.shape.rows == 1 && inner.shape.cols == 1 && parent.shape.rows == 0 { parent.shape = inner.shape; }
+        else { include_shape(wb,parent,inner.shape.rows,inner.shape.cols); }
+    }
+    if wb.native_calculation && trim(source[inner.pos..]).len > 0 && result.kind != VAL_ERROR { return val_err("#VALUE!"); }
+    return result;
+}
+
+recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8[:], parent: EvalCtx&) -> Value {
+    let sheet = parent.sheet;
+    let cur_row = parent.row;
+    let cur_col = parent.col;
+    let depth = parent.depth+1;
+    let base = wb.arguments.len;
+    defer wb.arguments.resize(base,val_blank());
     var fn_u: u8[..32] = [];
     for ch in fname {
         if fn_u.len >= 32 { break; }
@@ -685,20 +805,22 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
     var arg_start = 0;
     var pdepth = 0;
     var bdepth = 0;
-    var in_q = false;
+    var quote: u8 = 0;
     var i = 0;
     while i < raw_args.len {
         let ch = raw_args[i];
-        if in_q {
-            if ch == '"' { in_q = false; }
+        if quote != 0 {
+            if ch == quote { quote = 0; }
         } else {
-            if ch == '"' { in_q = true; }
+            if ch == '"' || (ch == '\'' && bdepth == 0) { quote = ch; }
             else if ch == '(' { pdepth++; }
             else if ch == ')' { pdepth--; }
-            else if ch == '[' { bdepth++; }
-            else if ch == ']' { bdepth--; }
+            else if ch == '[' || ch == '{' { bdepth++; }
+            else if ch == ']' || ch == '}' { bdepth--; }
             else if ch == ',' && pdepth == 0 && bdepth == 0 {
-                if starts.len < 32 { starts.push(arg_start); ends.push(i); }
+                if starts.len >= 31 { return text_error(); }
+                starts.push(arg_start);
+                ends.push(i);
                 arg_start = i + 1;
             }
         }
@@ -709,30 +831,30 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
         ends.push(raw_args.len);
     }
 
+    // A function is dispatched only when its branch is actually selected.
+    // Unsupported calls are fatal in the native transaction even in IFERROR.
+    if wb.native_calculation {
+        let lo,hi = arity(name);
+        if lo < 0 || starts.len < lo || starts.len > hi {
+            if wb.function_issue == 0 { wb.function_issue = if lo < 0 { 1 } else { 2 }; }
+            return val_err("#VALUE!");
+        }
+    }
     if name == "IF" {
         if starts.len < 2 || starts.len > 3 { return val_err("#VALUE!"); }
-        var c0 = EvalCtx { pos: 0, sheet: sheet, depth: depth };
-        let cond = parse_cmp(wb, raw_args[starts[0]..ends[0]], c0);
+        let cond = function_argument(wb,raw_args[starts[0]..ends[0]],parent);
         if cond.kind == VAL_ERROR { return cond; }
-        let truth, ok = to_bool(cond);
+        let truth,ok = to_bool(cond);
         if !ok { return val_err("#VALUE!"); }
-        if truth {
-            var c1 = EvalCtx { pos: 0, sheet: sheet, depth: depth };
-            return parse_cmp(wb, raw_args[starts[1]..ends[1]], c1);
-        }
-        if starts.len == 3 {
-            var c2 = EvalCtx { pos: 0, sheet: sheet, depth: depth };
-            return parse_cmp(wb, raw_args[starts[2]..ends[2]], c2);
-        }
+        if truth { return function_argument(wb,raw_args[starts[1]..ends[1]],parent); }
+        if starts.len == 3 { return function_argument(wb,raw_args[starts[2]..ends[2]],parent); }
         return val_bool(false);
     }
     if name == "IFERROR" {
         if starts.len != 2 { return val_err("#VALUE!"); }
-        var c0 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
-        let primary = parse_cmp(wb, raw_args[starts[0]..ends[0]], c0);
+        let primary = function_argument(wb,raw_args[starts[0]..ends[0]],parent);
         if primary.kind != VAL_ERROR { return primary; }
-        var c1 = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
-        return parse_cmp(wb, raw_args[starts[1]..ends[1]], c1);
+        return function_argument(wb,raw_args[starts[1]..ends[1]],parent);
     }
     if name == "IFNA" {
         if starts.len != 2 { return val_err("#VALUE!"); }
@@ -1012,6 +1134,14 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
     if name == "NA" {
         return val_err("#N/A");
     }
+    if wb.native_calculation && (name == "ROW" || name == "COLUMN") && starts.len == 1 {
+        let _,r0,r1,c0,c1,ok = parse_range_bounds(wb,raw_args[starts[0]..ends[0]],sheet);
+        if !ok { return val_err("#VALUE!"); }
+        include_shape(wb,parent,r1-r0+1,c1-c0+1);
+        let r = if r0 == r1 { r0 } else { r0+parent.array_row };
+        let c = if c0 == c1 { c0 } else { c0+parent.array_col };
+        return val_num(if name == "ROW" { r+1 } else { c+1 });
+    }
     if name == "ROW" {
         if starts.len == 0 { return val_num(cur_row + 1); }
         let r_arg = trim(raw_args[starts[0]..ends[0]]);
@@ -1030,17 +1160,25 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
         if (name == "COUNTIF" && starts.len != 2) || (name != "COUNTIF" && (starts.len < 2 || starts.len > 3)) {
             return val_err("#VALUE!");
         }
-        var crit_vals: Value[..256] = [];
-        collect_arg_values(wb, raw_args[starts[0]..ends[0]], sheet, depth, crit_vals);
+        if wb.native_calculation {
+            let area = raw_args[starts[0]..ends[0]];
+            let amounts = if starts.len == 3 { raw_args[starts[2]..ends[2]] } else { area };
+            return calculate_if(wb,name,area,raw_args[starts[1]..ends[1]],amounts,parent);
+        }
+        if !collect_arg_values(wb, raw_args[starts[0]..ends[0]], sheet, depth, base, cur_row, cur_col) { return text_error(); }
         var cc = EvalCtx { pos: 0, sheet: sheet, row: cur_row, col: cur_col, depth: depth };
         let crit = parse_cmp(wb, raw_args[starts[1]..ends[1]], cc);
-        if crit.kind == VAL_ERROR { return crit; }
-        var sum_vals: Value[..256] = [];
-        if starts.len == 3 {
-            collect_arg_values(wb, raw_args[starts[2]..ends[2]], sheet, depth, sum_vals);
-        } else {
-            for v in crit_vals { if sum_vals.len < 256 { sum_vals.push(v); } }
+        if cc.shape.rows > 0 {
+            wb.function_issue = if name == "SUMIF" { 4 } else if name == "COUNTIF" { 5 } else { 6 };
+            return val_err("#VALUE!");
         }
+        if crit.kind == VAL_ERROR { return crit; }
+        let split = wb.arguments.len;
+        if starts.len == 3 {
+            if !collect_arg_values(wb, raw_args[starts[2]..ends[2]], sheet, depth, split, cur_row, cur_col) { return text_error(); }
+        }
+        let crit_vals = wb.arguments[base..split];
+        let sum_vals = if starts.len == 3 { wb.arguments[split..] } else { crit_vals };
         var total = 0.0;
         var matched = 0;
         var num_cnt = 0;
@@ -1067,12 +1205,12 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
         let code = floor(code_f) as i64;
         if !policy::subtotal_code_valid(code) { return val_err("#VALUE!"); }
         let base_fn = if code > 100 { code - 100 } else { code };
-        var svals: Value[..256] = [];
         var ai = 1;
         while ai < starts.len {
-            collect_arg_values(wb, raw_args[starts[ai]..ends[ai]], sheet, depth, svals);
+            if !collect_arg_values(wb, raw_args[starts[ai]..ends[ai]], sheet, depth, base, cur_row, cur_col) { return text_error(); }
             ai++;
         }
+        let svals = wb.arguments[base..];
         for v in svals { if v.kind == VAL_ERROR { return v; } }
         if base_fn == 9 {
             var t = 0.0; for v in svals { if v.kind == VAL_NUMBER { t += v.num; } } return val_num(t);
@@ -1122,16 +1260,93 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
     }
     if name == "TRANSPOSE" {
         if starts.len != 1 { return val_err("#VALUE!"); }
-        var tvals: Value[..256] = [];
-        collect_arg_values(wb, raw_args[starts[0]..ends[0]], sheet, depth, tvals);
-        return if tvals.len > 0 { tvals[0] } else { val_blank() };
+        // Native array_result materializes the transposed range after the
+        // dependency pass. Only the origin value is needed here.
+        if wb.native_calculation {
+            let input = trim(raw_args);
+            if starts_with(input,"{") {
+                var cursor = Syntax { .. };
+                var constants = ConstantArray { .. };
+                if !constant_array(input,cursor,constants) || cursor.pos != input.len { return val_err("#VALUE!"); }
+                return constant_value(input,constants.items[0]);
+            }
+            let tab,row,_,col,_,ok = parse_range_bounds(wb,input,sheet);
+            if !ok { return val_err("#VALUE!"); }
+            return eval_coord(wb,tab,row,col,depth);
+        }
+        if !collect_arg_values(wb, raw_args[starts[0]..ends[0]], sheet, depth, base, cur_row, cur_col) { return text_error(); }
+        return if wb.arguments.len > base { wb.arguments[base] } else { val_blank() };
+    }
+
+    if wb.native_calculation && scalar_aggregate(name) {
+        var acc = Aggregate { .. };
+        for a in starts.len {
+            let arg = trim(raw_args[starts[a]..ends[a]]);
+            if starts_with(arg,"{") {
+                var cursor = Syntax { .. };
+                var constants = ConstantArray { .. };
+                if !constant_array(arg,cursor,constants) { return text_error(); }
+                if cursor.pos == arg.len {
+                    for item in constants.items {
+                        let raw = constant_value(arg,item);
+                        if raw.invalid_text { return text_error(); }
+                        let v = if name == "COUNTA" || name == "COUNT" { raw } else { aggregate_scalar(raw,false) };
+                        if !accumulate(acc,name,v,true) { return v; }
+                    }
+                    continue;
+                }
+            }
+            let ts,r0,r1,c0,c1,reference = parse_range_bounds(wb,arg,sheet);
+            if reference {
+                // The static planner has already scheduled every populated
+                // formula in this area, including full-column dependencies.
+                let width = c1-c0+1;
+                let size = width*(r1-r0+1);
+                if size > 256 {
+                    for v in wb.cells {
+                        if v.sheet == ts && v.row >= r0 && v.row <= r1 && v.col >= c0 && v.col <= c1 &&
+                           !accumulate(acc,name,v.cached,true) { return v.cached; }
+                    }
+                } else {
+                    for offset in size {
+                        let pos = find_cell(wb,ts,r0+offset/width,c0+offset%width);
+                        if pos >= 0 && !accumulate(acc,name,wb.cells[pos].cached,true) { return wb.cells[pos].cached; }
+                    }
+                }
+            } else {
+                var ctx = EvalCtx { sheet:sheet,row:cur_row,col:cur_col,depth:depth,.. };
+                let raw = parse_cmp(wb,arg,ctx);
+                if trim(arg[ctx.pos..]).len > 0 { return val_err("#VALUE!"); }
+                let v = if name == "COUNTA" { raw } else { aggregate_scalar(raw,name == "COUNT") };
+                if !accumulate(acc,name,v,false) { return v; }
+                let size = ctx.shape.rows*ctx.shape.cols;
+                wb.expanded_cells += size;
+                if !policy::dag_edge_budget_ok(wb.expanded_cells) { return text_error(); }
+                for offset in size {
+                    if offset == 0 { continue; }
+                    var item = EvalCtx { array_row:offset/ctx.shape.cols,array_col:offset%ctx.shape.cols,
+                                         sheet:sheet,row:cur_row,col:cur_col,depth:depth,.. };
+                    let value = parse_cmp(wb,arg,item);
+                    if value.invalid_text || wb.function_issue != 0 || trim(arg[item.pos..]).len > 0 { return text_error(); }
+                    let next = if name == "COUNTA" { value } else { aggregate_scalar(value,name == "COUNT") };
+                    if !accumulate(acc,name,next,false) { return next; }
+                }
+            }
+        }
+        return aggregate_result(acc,name);
     }
 
     // Collect expanded values across all args
-    var vals: Value[..256] = [];
+    let first = name == "LEFT" || name == "RIGHT" || name == "MID" || name == "LEN";
+    let elementwise = name == "ABS" || name == "SQRT" || name == "NOT" || name == "ROUND" || name == "POWER" || name == "MOD";
     for a in starts.len {
-        collect_arg_values(wb, raw_args[starts[a]..ends[a]], sheet, depth, vals);
+        let arg = raw_args[starts[a]..ends[a]];
+        if wb.native_calculation && (first || elementwise) {
+            let scalar = function_argument(wb,arg,parent,first);
+            wb.arguments.push(scalar);
+        } else if !collect_arg_values(wb,arg,sheet,depth,base,cur_row,cur_col) { return text_error(); }
     }
+    let vals = wb.arguments[base..];
     if name != "ISERROR" && name != "ISNA" && name != "ISBLANK" && name != "ISNUMBER" && name != "ISTEXT" && name != "ISNONTEXT" && name != "ISLOGICAL" && name != "TYPE" {
         for v in vals { if v.kind == VAL_ERROR { return v; } }
     }
@@ -1207,6 +1422,7 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
         let d, ok2 = to_number(vals[1]);
         if !ok1 || !ok2 { return val_err("#VALUE!"); }
         let factor = pow(10.0, d);
+        if wb.native_calculation && n < 0.0 { return val_num(-floor(-n * factor + 0.5) / factor); }
         return val_num(floor(n * factor + 0.5) / factor);
     }
     if name == "AND" {
@@ -1224,7 +1440,7 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
     if name == "LEN" && vals.len == 1 {
         var buf: u8[>..] = [];
         format_val(vals[0], buf);
-        return val_num(buf.len);
+        return val_num(formula_characters(buf[..],wb.native_calculation));
     }
     if name == "UPPER" && vals.len == 1 {
         var buf: u8[>..] = []; format_val(vals[0], buf);
@@ -1240,49 +1456,63 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
         var buf: u8[>..] = []; format_val(vals[0], buf);
         return val_text(trim(buf[..]));
     }
-    if name == "LEFT" && (vals.len == 1 || vals.len == 2) {
-        var buf: u8[..256] = "";
-        var tmp: u8[>..] = []; format_val(vals[0], tmp);
-        buf.append(tmp[..min(tmp.len, 256)]);
+    if (name == "LEFT" || name == "RIGHT") && (vals.len == 1 || vals.len == 2) {
+        var buf: u8[>..] = [];
+        format_val(vals[0], buf);
+        let total = formula_characters(buf[..],wb.native_calculation);
         var n: i64 = 1;
         if vals.len == 2 {
             let nf, okn = to_number(vals[1]);
             if !okn || nf < 0.0 { return val_err("#VALUE!"); }
-            n = floor(nf) as i64;
+            n = if nf >= total { total } else { floor(nf) as i64 };
         }
-        return val_text(buf[..min(n, buf.len)]);
-    }
-    if name == "RIGHT" && (vals.len == 1 || vals.len == 2) {
-        var buf: u8[..256] = "";
-        var tmp: u8[>..] = []; format_val(vals[0], tmp);
-        buf.append(tmp[..min(tmp.len, 256)]);
-        var n: i64 = 1;
-        if vals.len == 2 {
-            let nf, okn = to_number(vals[1]);
-            if !okn || nf < 0.0 { return val_err("#VALUE!"); }
-            n = floor(nf) as i64;
-        }
-        let take = min(n, buf.len);
-        return val_text(buf[buf.len - take..]);
+        let take = min(n,total);
+        let pos = formula_boundary(buf[..],if name == "LEFT" { take } else { total-take },wb.native_calculation);
+        if pos < 0 { return text_error(); }
+        return if name == "LEFT" { val_text(buf[..pos]) } else { val_text(buf[pos..]) };
     }
     if name == "MID" && vals.len == 3 {
-        var buf: u8[..256] = "";
-        var tmp: u8[>..] = []; format_val(vals[0], tmp);
-        buf.append(tmp[..min(tmp.len, 256)]);
+        var buf: u8[>..] = [];
+        format_val(vals[0],buf);
         let sf, ok1 = to_number(vals[1]);
         let cf, ok2 = to_number(vals[2]);
         if !ok1 || !ok2 || sf < 1.0 || cf < 0.0 { return val_err("#VALUE!"); }
+        let total = formula_characters(buf[..],wb.native_calculation);
+        if sf >= total + 1 { return val_text(""); }
         let st = (floor(sf) as i64) - 1;
-        let cnt = floor(cf) as i64;
-        if st >= buf.len { return val_text(""); }
-        return val_text(buf[st..min(st + cnt, buf.len)]);
+        let cnt = if cf >= total { total } else { floor(cf) as i64 };
+        let first = formula_boundary(buf[..],st,wb.native_calculation);
+        let end = formula_boundary(buf[..],min(st + cnt,total),wb.native_calculation);
+        if first < 0 || end < 0 { return text_error(); }
+        return val_text(buf[first..end]);
     }
     if name == "CONCAT" || name == "CONCATENATE" {
         var buf: u8[>..] = [];
-        for v in vals { format_val(v, buf); }
+        for v in vals {
+            format_val(v,buf);
+            if buf.len > MAX_TEXT_BYTES { return text_error(); }
+        }
         return val_text(buf[..]);
     }
     return eval_enterprise_func(name, vals[..]);
+}
+
+// In an element-wise expression a one-row or one-column operand expands
+// across its singleton dimension. Aggregate functions consume whole areas
+// through collect_arg_values instead.
+recursive fn eval_reference(wb: Workbook&, src: const u8[:], ctx: EvalCtx&, sheet: i64, row: i64, col: i64) -> Value {
+    if !wb.native_calculation || ctx.pos >= src.len || src[ctx.pos] != ':' {
+        return eval_coord(wb,sheet,row,col,ctx.depth);
+    }
+    ctx.pos++;
+    let start = ctx.pos;
+    while ctx.pos < src.len && (ascii::is_alnum(src[ctx.pos]) || src[ctx.pos] == '$') { ctx.pos++; }
+    let bottom,right,ok = parse_a1(src[start..ctx.pos]);
+    if !ok { return val_err("#REF!"); }
+    include_shape(wb,ctx,max(row,bottom)-min(row,bottom)+1,max(col,right)-min(col,right)+1);
+    let r = min(row,bottom)+(if row == bottom { 0 } else { ctx.array_row });
+    let c = min(col,right)+(if col == right { 0 } else { ctx.array_col });
+    return eval_coord(wb,sheet,r,c,ctx.depth);
 }
 
 recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Value {
@@ -1291,6 +1521,30 @@ recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Va
     if ctx.pos >= src.len { return val_err("#VALUE!"); }
     let ch = src[ctx.pos];
 
+    if ch == '#' && wb.native_calculation {
+        var cursor = Syntax { pos: ctx.pos, .. };
+        if !error_token(src,cursor) { return text_error(); }
+        let literal = src[ctx.pos..cursor.pos];
+        ctx.pos = cursor.pos;
+        return val_err(literal);
+    }
+
+    if ch == '{' && wb.native_calculation {
+        var cursor = Syntax { pos: ctx.pos, .. };
+        var constants = ConstantArray { .. };
+        if !constant_array(src,cursor,constants) { return text_error(); }
+        let direct = trim(src[..ctx.pos]).len == 0 && trim(src[cursor.pos..]).len == 0;
+        ctx.pos = cursor.pos;
+        if direct && ctx.shape.rows == 0 { ctx.shape = Shape { rows: constants.rows, cols: constants.cols }; }
+        else { include_shape(wb,ctx,constants.rows,constants.cols); }
+        let r = if constants.rows == 1 { 0 } else { ctx.array_row };
+        let c = if constants.cols == 1 { 0 } else { ctx.array_col };
+        if r >= constants.rows || c >= constants.cols { return val_err("#VALUE!"); }
+        let v = constant_value(src,constants.items[r*constants.cols+c]);
+        if v.invalid_text { wb.invalid_text = true; }
+        return v;
+    }
+
     // Parenthesized expression
     if ch == '(' {
         ctx.pos++;
@@ -1298,7 +1552,8 @@ recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Va
         let inner = parse_cmp(wb, src, ctx);
         ctx.depth--;
         skip_ws(src, ctx);
-        if ctx.pos < src.len && src[ctx.pos] == ')' { ctx.pos++; }
+        if ctx.pos >= src.len || src[ctx.pos] != ')' { return val_err("#VALUE!"); }
+        ctx.pos++;
         return inner;
     }
 
@@ -1306,6 +1561,7 @@ recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Va
     if ch == '"' {
         ctx.pos++;
         var out: u8[>..] = [];
+        var closed = false;
         while ctx.pos < src.len {
             if src[ctx.pos] == '"' {
                 if ctx.pos + 1 < src.len && src[ctx.pos + 1] == '"' {
@@ -1313,6 +1569,7 @@ recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Va
                     ctx.pos += 2;
                 } else {
                     ctx.pos++;
+                    closed = true;
                     break;
                 }
             } else {
@@ -1320,36 +1577,40 @@ recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Va
                 ctx.pos++;
             }
         }
-        return val_text(out[..]);
+        if !closed { return val_err("#VALUE!"); }
+        let literal = val_text(out[..]);
+        if literal.invalid_text { wb.invalid_text = true; }
+        return literal;
     }
 
     // Numeric literal
     if (ch >= '0' && ch <= '9') || ch == '.' {
         let start = ctx.pos;
         while ctx.pos < src.len && ((src[ctx.pos] >= '0' && src[ctx.pos] <= '9') || src[ctx.pos] == '.') { ctx.pos++; }
+        if ctx.pos < src.len && (src[ctx.pos] == 'e' || src[ctx.pos] == 'E') {
+            ctx.pos++;
+            if ctx.pos < src.len && (src[ctx.pos] == '+' || src[ctx.pos] == '-') { ctx.pos++; }
+            while ctx.pos < src.len && ascii::is_digit(src[ctx.pos]) { ctx.pos++; }
+        }
         let n, ok = parse_f64_strict(src[start..ctx.pos]);
         return if ok { val_num(n) } else { val_err("#VALUE!") };
     }
 
     // Quoted sheet reference 'Sheet Name'!A1
     if ch == '\'' {
-        ctx.pos++;
-        let s0 = ctx.pos;
-        while ctx.pos < src.len && src[ctx.pos] != '\'' { ctx.pos++; }
-        let sname = src[s0..ctx.pos];
-        if ctx.pos + 1 >= src.len || src[ctx.pos + 1] != '!' { return val_err("#REF!"); }
-        ctx.pos += 2;
+        let ts,next = quoted_worksheet(wb,src,ctx.pos);
+        ctx.pos = next;
         let a0 = ctx.pos;
         while ctx.pos < src.len && (ascii::is_alnum(src[ctx.pos]) || src[ctx.pos] == '$') { ctx.pos++; }
-        let ts = find_sheet(wb, sname);
         let r, c, ok = parse_a1(src[a0..ctx.pos]);
         if ts < 0 || !ok { return val_err("#REF!"); }
-        return eval_coord(wb, ts, r, c, ctx.depth);
+        return eval_reference(wb,src,ctx,ts,r,c);
     }
 
     // Identifier: TRUE/FALSE, Function(...), Sheet!A1, Table[Col], or A1 cell reference
     let start = ctx.pos;
-    while ctx.pos < src.len && (ascii::is_alnum(src[ctx.pos]) || src[ctx.pos] == '_' || src[ctx.pos] == '$') {
+    while ctx.pos < src.len && (ascii::is_alnum(src[ctx.pos]) || src[ctx.pos] == '_' || src[ctx.pos] == '$' ||
+                                src[ctx.pos] == '.' || (wb.native_calculation && src[ctx.pos] >= 128)) {
         ctx.pos++;
     }
     let ident = src[start..ctx.pos];
@@ -1360,20 +1621,23 @@ recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Va
         ctx.pos++;
         let arg_start = ctx.pos;
         var pd = 1;
-        var in_q = false;
+        var quote: u8 = 0;
         while ctx.pos < src.len && pd > 0 {
             let c = src[ctx.pos];
-            if in_q { if c == '"' { in_q = false; } }
+            if quote != 0 { if c == quote { quote = 0; } }
             else {
-                if c == '"' { in_q = true; }
+                if c == '"' || (c == '\'' && wb.native_calculation) { quote = c; }
                 else if c == '(' { pd++; }
                 else if c == ')' { pd--; }
             }
             if pd > 0 { ctx.pos++; }
         }
         let arg_end = ctx.pos;
-        if ctx.pos < src.len && src[ctx.pos] == ')' { ctx.pos++; }
-        return eval_function(wb, ident, src[arg_start..arg_end], ctx.sheet, ctx.row, ctx.col, ctx.depth + 1);
+        if ctx.pos >= src.len || src[ctx.pos] != ')' { return val_err("#VALUE!"); }
+        ctx.pos++;
+        let result = eval_function(wb,ident,src[arg_start..arg_end],ctx);
+        if result.invalid_text { wb.invalid_text = true; }
+        return result;
     }
 
     // Cross-sheet ref Sheet!A1
@@ -1384,7 +1648,7 @@ recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Va
         let ts = find_sheet(wb, ident);
         let r, c, ok = parse_a1(src[a0..ctx.pos]);
         if ts < 0 || !ok { return val_err("#REF!"); }
-        return eval_coord(wb, ts, r, c, ctx.depth);
+        return eval_reference(wb,src,ctx,ts,r,c);
     }
 
     // Structured table reference
@@ -1419,7 +1683,7 @@ recursive fn parse_primary(wb: Workbook&, src: const u8[:], ctx: EvalCtx&) -> Va
     }
 
     let r, c, ok = parse_a1(ident);
-    if ok { return eval_coord(wb, ctx.sheet, r, c, ctx.depth); }
+    if ok { return eval_reference(wb,src,ctx,ctx.sheet,r,c); }
     return val_err("#NAME?");
 }
 
@@ -1579,8 +1843,9 @@ fn recalculate_with_spill(wb: Workbook&) -> i64 {
 // Recalculate all formula cells in the workbook (dependency-ordered via memoized DFS).
 fn recalculate_all(wb: Workbook&) -> i64 {
     wb.recalc_count = 0;
+    wb.invalid_text = false;
     for i in wb.cells.len {
-        if wb.cells[i].has_formula {
+        if wb.cells[i].has_formula && !wb.cells[i].preserve_cache {
             var c = wb.cells[i];
             c.state = 3;
             wb.cells[i] = c;

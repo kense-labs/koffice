@@ -1,0 +1,88 @@
+"""Independent controls for the non-matrix inventory and its partial projections."""
+from copy import deepcopy
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import aster_journeys as j
+
+
+class AsterJourneys(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        rows, cls.revision = j.reference()
+        cls.rows = {r["name"]: r for r in rows}
+
+    def test_all_original_ids_and_multiline_assertions(self):
+        self.assertEqual(len(self.rows), 44)
+        self.assertEqual(sum(len(r["steps"]) for r in self.rows.values()), 664)
+        self.assertEqual(sum(len(r["assertions"]) for r in self.rows.values()), 213)
+        host = self.rows["word-tracking-off-and-real-file-reopen"]
+        self.assertNotEqual(self.revision, host["source_revision"])
+        control = self.rows["base-control-layout"]
+        step = next(s for s in control["steps"] if s["id"] == "pending-preserves-target")
+        self.assertIn("tolerance_px = 0", step["acl"])
+        self.assertIn('layout = "same_size"', step["acl"])
+        self.assertEqual(j.evaluate(control, {})["probe"]["status"], "uncovered")
+
+    def test_original_workbook_has_formula_and_no_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "input.xlsx"
+            j.workbook(file)
+            summary = j.sheet_summary(file)
+        row = self.rows["spreadsheet-tab-isolation-history-and-real-file-reopen"]
+        self.assertEqual(summary, j.expected(row, "initial-file"))
+        self.assertEqual(summary["formula"], "=SUM(C4:E4)/3")
+        self.assertIsNone(summary["formulaValue"])
+        self.assertEqual(j.expected(row, "b-unchanged")["formulaValue"], 2/3)
+
+    def test_partial_projection_cannot_mark_full_scenario_passed(self):
+        row = self.rows["word-hidden-tab-and-refused-save-recovery"]
+        keys = j.PROBES[row["name"]][1].split()
+        observed = {k: j.expected(row, k) for k in keys}
+        result = j.evaluate(row, observed)
+        self.assertFalse(result["scenario_passed"])
+        self.assertEqual(result["probe"]["channel"], "sdk_c_abi")
+        self.assertIn("failure-cleared", result["probe"]["unmapped"])
+        observed["draft-saved"]["revisionAuthors"] = []
+        observed["draft-remains-dirty"] = False
+        self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"],
+                         ["draft-remains-dirty", "draft-saved"])
+        del observed["one-attempt"]
+        with self.assertRaises(ValueError):
+            j.evaluate(row, observed)
+
+    def test_report_rejects_changed_source_outputs_and_summary(self):
+        # Use synthetic expected projections only to test the offline verifier.
+        # No gate report is written or marked passing.
+        rows = []
+        for row in self.rows.values():
+            keys = j.PROBES.get(row["name"], (None, ""))[1].split()
+            rows.append(j.evaluate(row, {key: j.expected(row, key) for key in keys}))
+        data = dict(gate=j.OUT.name, ok=False, diagnostic_only=True, revision=self.revision,
+                    inputs={"test": "input"}, summary=j.summary(rows), rows=rows)
+        with patch.object(j, "inputs", return_value={"test": "input"}), \
+                patch.object(j, "reference", return_value=(list(self.rows.values()), self.revision)):
+            self.assertEqual(j.check_report(data)["complete"], 0)
+            for field in ("step", "inputs", "count", "observation", "native", "inventory"):
+                changed = deepcopy(data)
+                if field == "step":
+                    changed["rows"][0]["steps"][0]["acl"] = "altered"
+                elif field == "inputs":
+                    changed["inputs"]["test"] = "stale"
+                elif field == "count":
+                    changed["summary"]["native"] += 1
+                elif field == "observation":
+                    doc = next(r for r in changed["rows"] if r["name"] == "document-edit-history-docx")
+                    doc["probe"]["observed"]["edited"] = "stale"
+                elif field == "native":
+                    changed["rows"][0]["scenario_passed"] = True
+                else:
+                    changed["rows"].pop()
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    j.check_report(changed)
+
+
+if __name__ == "__main__":
+    unittest.main()

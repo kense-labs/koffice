@@ -30,10 +30,16 @@ fn create_blank_docx(output: u8[>..]&, initial_text: const u8[:] = "") -> bool {
         opc::finalize(pack, "word/document.xml", opc::override("word/document.xml", "wordprocessingml.document.main"), output);
 }
 
+fn default_xlsx_styles(native: bool = false) -> u8[>..] {
+    let font = if native { "<name val=\"Aptos\"/><family val=\"2\"/><color theme=\"1\"/><sz val=\"11\"/><scheme val=\"minor\"/>" }
+               else { "<sz val=\"11\"/><name val=\"Calibri\"/>" };
+    return str(opc::XML, "<styleSheet xmlns=\"", XL_NS, "\"><fonts count=\"1\"><font>",font,"</font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>");
+}
+
 fn create_blank_xlsx(output: u8[>..]&) -> bool {
     let wb = str(opc::XML, "<workbook xmlns=\"", XL_NS, "\" xmlns:r=\"", opc::R, "\"><sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
     let sheet = str(opc::XML, "<worksheet xmlns=\"", XL_NS, "\"><sheetData/></worksheet>");
-    let styles = str(opc::XML, "<styleSheet xmlns=\"", XL_NS, "\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>");
+    let styles = default_xlsx_styles();
     let rels = str(opc::relation(1, "worksheet", "worksheets/sheet1.xml")[..], opc::relation(2, "styles", "styles.xml")[..]);
     var types = opc::override("xl/workbook.xml", "spreadsheetml.sheet.main");
     types.append(opc::override("xl/worksheets/sheet1.xml", "spreadsheetml.worksheet")[..]);

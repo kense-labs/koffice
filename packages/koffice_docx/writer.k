@@ -8,6 +8,9 @@ namespace writer;
 import std;
 import koffice_policy;
 import koffice_layout;
+import .format_runs;
+import .pdf_source;
+import .pdf_export;
 
 // Page size presets (96 DPI CSS px matching aster-office & OOXML)
 const PAGE_A3: i64 = 0;      // 1123 x 1587
@@ -104,6 +107,8 @@ struct DocBlock {
     kind: i64 = BLK_PARA,
     heading_level: i64 = 0, // 1..6 for BLK_HEADING
     height_px: i64 = 24,
+    space_before_px: i64 = 0,
+    space_after_px: i64 = 0,
     keep_with_next: bool = false,
     keep_together: bool = false,
     repeat_header_height: i64 = 0,
@@ -175,9 +180,11 @@ root struct WriterDocument {
     author: u8[..64] = "",
     date_str: u8[..32] = "2026-12-25",
     track_changes: bool = false,
+    normal_style_known: bool = true,
     section: SectionSpec = SectionSpec { .. },
     blocks: DocBlock[>..] = [],
     text_pool: u8[>..] = [],
+    spans: docx_format::Span[>..] = [],
     fields: FieldItem[>..] = [],
     notes: NoteItem[>..] = [],
     bib: BibEntry[>..] = [],
@@ -192,8 +199,10 @@ fn doc_init(d: WriterDocument&, title: const u8[:], author: const u8[:]) {
     d.author.clear(); d.author.append(author[..min(author.len, 64)]);
     d.section = section_from_preset(PAGE_A4, ORIENT_PORTRAIT);
     d.track_changes = false;
+    d.normal_style_known = true;
     d.blocks.clear();
     d.text_pool.clear();
+    d.spans.clear();
     d.fields.clear();
     d.notes.clear();
     d.bib.clear();
@@ -242,6 +251,12 @@ fn add_page_break(d: WriterDocument&) -> i64 {
     return d.blocks.len - 1;
 }
 
+// A paragraph owns its margins exactly once even when it wraps.
+fn line_extent(b: DocBlock, first: bool, last: bool) -> i64 {
+    return b.height_px + (if first { b.space_before_px } else { 0 }) +
+           (if last { b.space_after_px } else { 0 });
+}
+
 // Paginate WriterDocument using koffice_layout Protocol v16.
 fn paginate_doc(d: const WriterDocument&, res: layout::LayoutResult&) -> bool {
     var blks: layout::Block[>..] = [];
@@ -254,7 +269,7 @@ fn paginate_doc(d: const WriterDocument&, res: layout::LayoutResult&) -> bool {
         }
         let blk = layout::Block {
             id: i,
-            height: b.height_px,
+            height: line_extent(b,true,true),
             break_before: page_break_pending,
             keep_together: b.keep_together,
             keep_with_next: b.keep_with_next,
@@ -457,111 +472,4 @@ fn mail_merge_matches(field_value: const u8[:], op: const u8[:], expected: const
     if op == "neq" { return field_value != expected; }
     if op == "contains" { return find(field_value, expected) >= 0; }
     return false;
-}
-
-// Escape ASCII text for PDF literal string (...)
-fn append_pdf_literal(out: u8[>..]&, s: const u8[:]) {
-    out.push('(');
-    for ch in s {
-        if ch == '(' || ch == ')' || ch == '\\' { out.push('\\'); out.push(ch); }
-        else if ch >= 32 && ch <= 126 { out.push(ch); }
-        else { out.push(' '); }
-    }
-    out.push(')');
-}
-
-// Export WriterDocument to a standards-compliant searchable PDF 1.4 byte stream.
-fn export_searchable_pdf(d: const WriterDocument&, out: u8[>..]&) -> bool {
-    out.clear();
-    var lr = layout::LayoutResult { .. };
-    if !paginate_doc(d, lr) { return false; }
-    let pages = max(1, lr.pages.len);
-    // Page size in PDF points (72 pt / 96 px = 0.75)
-    let pw_pt = (d.section.width_px * 3) / 4;
-    let ph_pt = (d.section.height_px * 3) / 4;
-
-    var offsets: i64[>..] = [];
-    out.append("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
-
-    // Object 1: Catalog
-    offsets.push(out.len);
-    out.append("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-
-    // Object 2: Pages tree (page objects start at 4, pairs of (Page, Content))
-    offsets.push(out.len);
-    out.append("2 0 obj\n<< /Type /Pages /Kids [");
-    for p in pages {
-        if p > 0 { out.push(' '); }
-        format(out, 4 + p * 2);
-        out.append(" 0 R");
-    }
-    out.append("] /Count ");
-    format(out, pages);
-    out.append(" >>\nendobj\n");
-
-    // Object 3: Standard Helvetica Font
-    offsets.push(out.len);
-    out.append("3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
-
-    // Per-page objects (Page + Content stream with searchable BT..ET text)
-    for p in pages {
-        let page_obj = 4 + p * 2;
-        let content_obj = page_obj + 1;
-        offsets.push(out.len);
-        format(out, page_obj);
-        out.append(" 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ");
-        format(out, pw_pt); out.push(' '); format(out, ph_pt);
-        out.append("] /Resources << /Font << /F1 3 0 R >> >> /Contents ");
-        format(out, content_obj);
-        out.append(" 0 R >>\nendobj\n");
-
-        var stream: u8[>..] = [];
-        stream.append("BT\n/F1 12 Tf\n");
-        var y_pt = ph_pt - 72;
-        for pi in lr.placements.len {
-            let pl = lr.placements[pi];
-            if pl.page_index != p { continue; }
-            if pl.block_id >= 0 && pl.block_id < d.blocks.len {
-                let b = d.blocks[pl.block_id];
-                let txt = d.text_pool[b.text_off..b.text_off + b.text_len];
-                if txt.len > 0 {
-                    stream.append("1 0 0 1 72 ");
-                    format(stream, max(48, y_pt));
-                    stream.append(" Tm ");
-                    append_pdf_literal(stream, txt);
-                    stream.append(" Tj\n");
-                    y_pt -= 18;
-                }
-            }
-        }
-        stream.append("ET\n");
-
-        offsets.push(out.len);
-        format(out, content_obj);
-        out.append(" 0 obj\n<< /Length ");
-        format(out, stream.len);
-        out.append(" >>\nstream\n");
-        out.append(stream[..]);
-        out.append("endstream\nendobj\n");
-    }
-
-    let xref_off = out.len;
-    let total_objs = offsets.len + 1;
-    out.append("xref\n0 ");
-    format(out, total_objs);
-    out.append("\n0000000000 65535 f \n");
-    for off in offsets {
-        var digits: u8[>..] = [];
-        format(digits, off);
-        var zeros = 10 - digits.len;
-        while zeros > 0 { out.push('0'); zeros--; }
-        out.append(digits[..]);
-        out.append(" 00000 n \n");
-    }
-    out.append("trailer\n<< /Size ");
-    format(out, total_objs);
-    out.append(" /Root 1 0 R >>\nstartxref\n");
-    format(out, xref_off);
-    out.append("\n%%EOF\n");
-    return true;
 }

@@ -1,0 +1,165 @@
+// Linked only into a disposable copy of the macOS test executable. All input
+// enters the application's normal event queue. No AX, global input, responder
+// calls, selectors on the editor, or access to the files being edited.
+@import Cocoa;
+
+static void click(NSWindow *win, CGFloat x, CGFloat y) {
+    NSView *content = win.contentView;
+    NSPoint point = [content convertPoint:NSMakePoint(x, NSHeight(content.bounds) - y) toView:nil];
+    for (int up = 0; up <= 1; ++up) {
+        NSEvent *event = [NSEvent mouseEventWithType:up ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
+            location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+            windowNumber:win.windowNumber context:nil eventNumber:0 clickCount:1 pressure:up ? 0 : 1];
+        [NSApp postEvent:event atStart:NO];
+    }
+}
+
+static void key(NSWindow *win, NSString *text, unsigned short code, NSEventModifierFlags mods) {
+    for (int up = 0; up <= 1; ++up) {
+        NSEvent *event = [NSEvent keyEventWithType:up ? NSEventTypeKeyUp : NSEventTypeKeyDown
+            location:NSZeroPoint modifierFlags:mods timestamp:NSProcessInfo.processInfo.systemUptime
+            windowNumber:win.windowNumber context:nil characters:text charactersIgnoringModifiers:text
+            isARepeat:NO keyCode:code];
+        [NSApp postEvent:event atStart:NO];
+    }
+}
+
+static void reviewDocument(NSWindow *window) {
+    // The independent review run opens only doc_01.docx at the default 90% zoom.
+    // Aim at the second paragraph, so a hard-coded first-paragraph anchor fails.
+    NSRect bounds = window.contentView.bounds;
+    CGFloat right = NSWidth(bounds);
+    CGFloat status = NSHeight(bounds) - 28;
+    click(window, 430, 255);
+    click(window, 316, 18); // Review tab in the Chinese ribbon.
+    click(window, right - 220, status - 60);
+    key(window, @"n", 45, 0);
+    key(window, @"o", 31, 0);
+    key(window, @"t", 17, 0);
+    key(window, @"e", 14, 0);
+    click(window, right - 46, status - 22); // Post.
+    click(window, right - 220, 190); // Select the new thread.
+    key(window, @"o", 31, 0);
+    key(window, @"k", 40, 0);
+    key(window, @"\r", 36, 0); // Submit reply with Return.
+    click(window, right - 150, status - 22); // Resolve.
+    key(window, @"s", 1, NSEventModifierFlagCommand);
+    fprintf(stderr, "KOFFICE_APPKIT_REVIEW window=%ld\n", (long)window.windowNumber);
+}
+
+static void exercise(NSWindow *window) {
+    if (![window.title isEqualToString:@"KOffice"] || !window.isVisible ||
+        !window.isKeyWindow || window.firstResponder != window.contentView) return;
+    static BOOL submitted = NO;
+    if (submitted) return;
+    submitted = YES;
+    if ([NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"] isEqualToString:@"docx-review"]) {
+        reviewDocument(window);
+        return;
+    }
+    if ([NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"] isEqualToString:@"pptx-notes"]) {
+        click(window, 400, 710);
+        key(window, @"o", 31, 0);
+        key(window, @"k", 40, 0);
+        key(window, @"s", 1, NSEventModifierFlagCommand);
+        fprintf(stderr, "KOFFICE_APPKIT_NOTES window=%ld\n", (long)window.windowNumber);
+        return;
+    }
+    const NSEventModifierFlags cmd = NSEventModifierFlagCommand;
+    NSString *scenario = NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"];
+    if ([scenario isEqualToString:@"md-format"] || [scenario isEqualToString:@"md-modal"]) {
+        key(window, @"2", 19, cmd); // Source mode.
+        key(window, @"a", 0, cmd);
+        click(window, 215, 18); // Bold.
+        if ([scenario isEqualToString:@"md-modal"]) {
+            key(window, @"k", 40, cmd);
+            key(window, @"x", 7, 0); // Draft in the link prompt.
+            key(window, @"s", 1, cmd); // Must not save the dirty document.
+            key(window, @"\x1b", 53, 0);
+        } else {
+            key(window, @"z", 6, cmd);
+            key(window, @"z", 6, cmd | NSEventModifierFlagShift);
+            key(window, @"s", 1, cmd | NSEventModifierFlagShift); // Strikethrough.
+            key(window, @"s", 1, cmd);
+        }
+        fprintf(stderr, "KOFFICE_APPKIT_MARKDOWN window=%ld\n", (long)window.windowNumber);
+        return;
+    }
+    if ([scenario hasPrefix:@"bombadil-"]) {
+        // The test process can only select an editor and one of ten inputs.
+        // Post local NSEvents, never take over the machine's keyboard.
+        NSInteger n = [NSProcessInfo.processInfo.environment[@"KOFFICE_TEST_VALUE"] integerValue];
+        if (n < 0 || n > 9) return;
+        if ([scenario isEqualToString:@"bombadil-docx"]) {
+            click(window, 430, 255);
+            key(window, @"\uf702", 123, NSEventModifierFlagShift);
+        } else if ([scenario isEqualToString:@"bombadil-xlsx"]) {
+            click(window, 90 + (n % 5) * 97, 252 + (n / 5) * 25);
+        } else if ([scenario isEqualToString:@"bombadil-pptx"]) {
+            click(window, 400, 710);
+        } else if (![scenario isEqualToString:@"bombadil-md"] &&
+                   ![scenario isEqualToString:@"bombadil-pdf"]) {
+            return;
+        }
+        const unsigned short codes[] = {0, 11, 8, 2, 14, 3, 5, 4, 34, 38};
+        key(window, [@"abcdefghij" substringWithRange:NSMakeRange(n, 1)], codes[n], 0);
+        key(window, @"z", 6, cmd);
+        key(window, @"z", 6, cmd | NSEventModifierFlagShift);
+        key(window, @"s", 1, cmd);
+        fprintf(stderr, "KOFFICE_BOMBADIL window=%ld value=%ld\n", (long)window.windowNumber, (long)n);
+        return;
+    }
+    if ([scenario isEqualToString:@"docx-format"]) {
+        key(window, @"b", 11, cmd);
+        click(window, 245, 80);
+        key(window, @"u", 32, cmd);
+        key(window, @"x", 7, cmd | NSEventModifierFlagShift);
+        key(window, @"s", 1, cmd);
+        return;
+    }
+    if ([scenario isEqualToString:@"sheet-fill"]) {
+        key(window, @"\uf701", 125, NSEventModifierFlagShift);
+        key(window, @"\uf701", 125, NSEventModifierFlagShift);
+        key(window, @"d", 2, cmd);
+        key(window, @"s", 1, cmd);
+        return;
+    }
+    if ([scenario isEqualToString:@"room-history"]) {
+        NSRect bounds = window.contentView.bounds;
+        click(window, NSWidth(bounds) / 2, NSHeight(bounds) - 12);
+        key(window, @"\uf701", 125, 0);
+        key(window, @"\r", 36, 0);
+        key(window, @"\r", 36, 0);
+        key(window, @"s", 1, cmd);
+        return;
+    }
+    // Two Markdown files, a spreadsheet, then a DOCX. The application starts
+    // on the last file. Both save operations and tab changes are user events.
+    click(window, 60, 18);
+    key(window, @"a", 0, 0);
+    key(window, @"z", 6, cmd);
+    key(window, @"z", 6, cmd | NSEventModifierFlagShift);
+    key(window, @"s", 1, cmd);
+    click(window, 240, 18);
+    key(window, @"b", 11, 0);
+    key(window, @"s", 1, cmd);
+    click(window, 420, 18);
+    click(window, 187, 202); // B2, center of the second visible row and column.
+    key(window, @"7", 26, 0);
+    key(window, @"s", 1, cmd);
+    click(window, 600, 18);
+    key(window, @"d", 2, 0);
+    key(window, @"s", 1, cmd);
+    click(window, 60, 18);
+    fprintf(stderr, "KOFFICE_APPKIT_QUEUE window=%ld\n", (long)window.windowNumber);
+}
+
+__attribute__((constructor))
+static void registerDriver(void) {
+    @autoreleasepool {
+        for (NSString *name in @[NSWindowDidBecomeKeyNotification, NSWindowDidUpdateNotification]) {
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil
+                usingBlock:^(NSNotification *note) { exercise(note.object); }];
+        }
+    }
+}

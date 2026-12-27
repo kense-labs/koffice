@@ -1,0 +1,76 @@
+import std;
+import os;
+import net;
+import crypto;
+import koffice_docx;
+import koffice_formula;
+import koffice_markdown;
+import koffice_pdf;
+import koffice_pptx;
+import koffice_surface;
+import koffice_ui;
+import koffice_xlsx;
+
+fn test_workspace_pending_save_verify_copy_and_protect_source() {
+    var folder: u8[>..] = [];
+    assert(os::create_temp_dir("koffice-recovery-",folder));
+    defer os::remove_dir_all(folder[..]);
+    let path = str(folder[..],"/预算.md");
+    let copy = str(folder[..],"/恢复副本.md");
+    let original = "# Original\n";
+    let changed = "# Original\nReview\n";
+    assert(write_file_atomic(path[..],original));
+    let file = save_recovery::location(path[..]);
+    let base = crypto::sha256(original);
+    let dir = save_recovery::directory(file[..]);
+    let pending = str(dir[..],"/pending");
+    let lease = save_recovery::claim(file[..]);
+    assert(lease >= 0);
+    assert(save_recovery::save(file[..],base[..],changed,true) == "file_save_busy");
+    net::close(lease);
+    assert(save_recovery::stage(file[..],base[..],changed));
+    assert(save_recovery::private_dir(dir[..]));
+    assert((stat_mode(pending[..],false) & 511) == 384);
+    assert(save_recovery::save(file[..],base[..],"other",true) == "recovery_pending");
+    assert(save_recovery::recover(file[..],base[..],path[..]) == "recovery_destination_exists");
+    assert(save_recovery::unchanged(file[..],base[..]));
+    assert(write_file(pending[..],"truncated"));
+    assert(save_recovery::recover(file[..],base[..],copy[..]) == "recovery_invalid");
+    assert(!file_exists(copy[..]));
+    assert(write_file(pending[..],changed));
+    assert(save_recovery::recover(file[..],base[..],copy[..]) == "");
+    assert(!is_dir(dir[..]) && save_recovery::unchanged(file[..],base[..]));
+    var data: u8[>..] = [];
+    assert(read_file(copy[..],data) && data[..] == changed);
+}
+
+fn test_workspace_save_conflict_keeps_history_and_refuses_room_recovery() {
+    var folder: u8[>..] = [];
+    assert(os::create_temp_dir("koffice-recovery-tab-",folder));
+    defer os::remove_dir_all(folder[..]);
+    let path = str(folder[..],"/local.md");
+    assert(write_file_atomic(path[..],"base\n"));
+    var ws = koffice_workspace::DesktopWorkspace { .. };
+    var doc = writer::WriterDocument { .. };
+    var sheet = xlsx::SpreadsheetModel { .. };
+    var calc = formula::Workbook { .. };
+    var deck = pptx::PresentationDeck { .. };
+    var md = markdown::MdDocument { .. };
+    var pdf_doc = pdf::PdfDocument { .. };
+    var cm = ui_context::ContextMenu { .. };
+    assert(koffice_workspace::open_tab_from_disk(ws,path[..],doc,sheet,calc,deck,md,pdf_doc,cm) == 0);
+    let edit = """[{"action":"type_text","text":"written"}]""";
+    assert(koffice_workspace::exec_script_json(ws,edit,doc,sheet,calc,deck,md,pdf_doc,cm));
+    assert(write_file_atomic(path[..],"external\n"));
+    assert(!koffice_workspace::save_active_to_disk(ws,sheet,deck,pdf_doc));
+    assert(ws.last_error[..] == "file_changed_on_disk" && ws.tabs[0].dirty && ws.tabs[0].save_count == 0);
+    assert(ws.tabs[0].saved_cursor == -1 && ws.tabs[0].undo_depth == 1);
+    ws.session.port = 9;
+    let recover = """[{"action":"recover_copy","path":"copy.md"}]""";
+    assert(!koffice_workspace::exec_script_json(ws,recover,doc,sheet,calc,deck,md,pdf_doc,cm));
+    assert(ws.last_error[..] == "protected_room_source");
+    assert(!koffice_workspace::save_active_to_disk(ws,sheet,deck,pdf_doc));
+    assert(ws.last_error[..] == "protected_room_source");
+    var disk: u8[>..] = [];
+    assert(read_file(path[..],disk) && disk[..] == "external\n");
+}

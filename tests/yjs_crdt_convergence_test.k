@@ -96,3 +96,118 @@ fn test_yjs_mid_string_splice_and_cjk_emoji_utf16() {
     assert(ycrdt::ydoc_read_map_str(d1, "aster.office.metadata", "kind", kind));
     assert(kind[..] == "markdown");
 }
+
+fn test_deleted_payload_uses_utf16_span_and_is_absent_from_wire() {
+    var d = ycrdt::YDoc { .. };
+    ycrdt::ydoc_init(d, 17);
+    ycrdt::ydoc_text_insert(d, "body", "old😀");
+    ycrdt::apply_delete_span(d, 17, 0, 5);
+    ycrdt::ydoc_text_insert(d, "body", "新");
+    var empty = yjs::StateVector { .. };
+    var wire: u8[>..] = [];
+    ycrdt::ydoc_encode_update_v1(d, empty, wire);
+    assert(find(wire[..], "old") < 0);
+    var peer = ycrdt::YDoc { .. };
+    assert(ycrdt::ydoc_apply_update_v1(peer, wire[..]));
+    assert(ycrdt::ydoc_clock(peer, 17) == 6);
+    var text: u8[>..] = [];
+    ycrdt::ydoc_read_text(peer, "body", text);
+    assert(text[..] == "新");
+}
+
+fn test_reload_cross_client_anchors_old_seed_and_delete_only_update() {
+    let root = "aster.office.markdown.source";
+    var source = ycrdt::YDoc { client_id:42, .. };
+    ycrdt::bootstrap_canonical(source,"aster.office","doc","markdown","中文🌍中文中文");
+    var empty = yjs::StateVector { .. };
+    var seed: u8[>..] = [];
+    assert(ycrdt::ydoc_encode_update_v1(source,empty,seed));
+    source.client_id = 44;
+    ycrdt::ydoc_text_delete_all(source,root);
+    ycrdt::ydoc_text_insert(source,root,"next");
+    source.client_id = 46;
+    ycrdt::ydoc_text_insert(source,root,"🌍");
+    var wire: u8[>..] = [];
+    assert(ycrdt::ydoc_encode_update_v1(source,empty,wire));
+    var loaded = ycrdt::YDoc { .. };
+    assert(ycrdt::ydoc_apply_update_v1(loaded,wire[..],true));
+    assert(ycrdt::ydoc_apply_update_v1(loaded,seed[..],true));
+    var text: u8[>..] = [];
+    ycrdt::ydoc_read_text(loaded,root,text);
+    assert(text[..] == "next🌍");
+    var current = yjs::StateVector { .. };
+    ycrdt::ydoc_state_vector(loaded,current);
+    ycrdt::ydoc_text_delete_all(source,root);
+    assert(ycrdt::ydoc_encode_update_v1(source,current,wire));
+    assert(wire[0] == 0 && wire.len > 2);
+    assert(ycrdt::ydoc_apply_update_v1(loaded,wire[..],true));
+    ycrdt::ydoc_read_text(loaded,root,text);
+    assert(text.len == 0);
+}
+
+fn test_snapshot_splice_resolves_forward_right_origin() {
+    var doc = ycrdt::YDoc { client_id:3, .. };
+    ycrdt::ydoc_text_insert(doc,"body","原文");
+    doc.client_id = 7;
+    ycrdt::ydoc_text_splice(doc,"body",0,0,"前");
+    doc.client_id = 9;
+    ycrdt::ydoc_text_splice(doc,"body",2,0,"🌍");
+    var empty = yjs::StateVector { .. };
+    var wire: u8[>..] = [];
+    assert(ycrdt::ydoc_encode_update_v1(doc,empty,wire));
+    var loaded = ycrdt::YDoc { .. };
+    assert(ycrdt::ydoc_apply_update_v1(loaded,wire[..],true));
+    var text: u8[>..] = [];
+    ycrdt::ydoc_read_text(loaded,"body",text);
+    assert(text[..] == "前原🌍文");
+}
+
+fn test_unresolved_origin_cannot_be_acknowledged_as_detached_text() {
+    // A one-character string from client 2, anchored to client 1 clock 0.
+    var wire: u8[10] = [1,1,2,0,132,1,0,1,65,0];
+    var doc = ycrdt::YDoc { .. };
+    assert(!ycrdt::ydoc_apply_update_v1(doc,wire[..],true));
+    wire[5] = 2;
+    assert(!ycrdt::ydoc_apply_update_v1(doc,wire[..],true));
+    assert(doc.items.len == 0);
+}
+
+fn test_concurrent_keystrokes_stay_with_their_writer_in_both_arrival_orders() {
+    let positions: i64[3] = [0,2,3];
+    let expectations: const u8[:][3] = ["L1R2🌍甲","🌍L1R2甲","🌍甲L1R2"];
+    var original = ycrdt::YDoc { client_id:55,.. };
+    ycrdt::ydoc_text_insert(original,"body","🌍甲");
+    var empty = yjs::StateVector { .. };
+    var baseline = yjs::StateVector { .. };
+    ycrdt::ydoc_state_vector(original,baseline);
+    var seed: u8[>..] = [];
+    assert(ycrdt::ydoc_encode_update_v1(original,empty,seed));
+    for position,i in positions {
+        var left = ycrdt::YDoc { client_id:10,.. };
+        var right = ycrdt::YDoc { client_id:33,.. };
+        assert(ycrdt::ydoc_apply_update_v1(left,seed[..],true));
+        assert(ycrdt::ydoc_apply_update_v1(right,seed[..],true));
+        ycrdt::ydoc_text_splice(left,"body",position,0,"L");
+        ycrdt::ydoc_text_splice(left,"body",position+1,0,"1");
+        ycrdt::ydoc_text_splice(right,"body",position,0,"R");
+        ycrdt::ydoc_text_splice(right,"body",position+1,0,"2");
+        var a: u8[>..] = [];
+        var b: u8[>..] = [];
+        assert(ycrdt::ydoc_encode_update_v1(left,baseline,a));
+        assert(ycrdt::ydoc_encode_update_v1(right,baseline,b));
+        assert(ycrdt::ydoc_apply_update_v1(right,a[..],true));
+        assert(ycrdt::ydoc_apply_update_v1(left,b[..],true));
+        assert(ycrdt::ydoc_apply_update_v1(left,b[..],true));
+        var text: u8[>..] = [];
+        ycrdt::ydoc_read_text(left,"body",text);
+        assert(text[..] == expectations[i]);
+        ycrdt::ydoc_read_text(right,"body",text);
+        assert(text[..] == expectations[i]);
+        var full: u8[>..] = [];
+        assert(ycrdt::ydoc_encode_update_v1(left,empty,full));
+        var reloaded = ycrdt::YDoc { .. };
+        assert(ycrdt::ydoc_apply_update_v1(reloaded,full[..],true));
+        ycrdt::ydoc_read_text(reloaded,"body",text);
+        assert(text[..] == expectations[i]);
+    }
+}

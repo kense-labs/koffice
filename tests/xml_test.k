@@ -23,3 +23,20 @@ fn test_xml_spans_and_lossless_t_replace() {
     assert(find(out[..], "Hello final") > 0);
     assert(find(out[..], "Second final") > 0);
 }
+
+fn test_xml_text_rejects_unrepresentable_characters_in_values_and_parts() {
+    assert(xml_dom::valid_text("中文🙂\t\n\r"));
+    assert(xml_dom::validate("<a>一\t二\n三\r🙂</a>"));
+    for i in 32 {
+        let text: u8[1] = [i as! u8];
+        assert(xml_dom::valid_text(text[..]) == (i == 9 || i == 10 || i == 13));
+    }
+    for b in [190,191] {
+        let text: u8[3] = [239,191,b as! u8];
+        assert(!xml_dom::valid_text(text[..]));
+        let xml = str("<a>",text[..],"</a>");
+        assert(!xml_dom::validate(xml[..]));
+    }
+    let broken: u8[2] = [239,191];
+    assert(!xml_dom::valid_text(broken[..]));
+}

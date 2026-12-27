@@ -1,11 +1,13 @@
 // Full Pure-K Yjs v1 CRDT Document Engine (YATA Item List, Real DeleteSet Tombstoning,
 // Delta State Encoding, and Canonical `aster.office.collaboration` v1 5-Format Bootstrap).
-// 100% wire-compatible with Rust Yrs (`aster-office collab`) and Browser Yjs.
+// The replica adapter accepts the Yjs v1 item types it can persist and resend.
 namespace ycrdt;
 import std;
+import text.unicode;
 import koffice_policy;
 import koffice_grapheme;
 import .yjs_v1;
+import .containers;
 
 const PROTOCOL_NAME: const u8[:] = "aster.office.collaboration";
 const PROTOCOL_VERSION: i64 = 1;
@@ -21,7 +23,14 @@ struct YItem {
     has_right: bool = false,
     right_client: i64 = 0,
     right_clock: i64 = 0,
-    parent_name: u8[..64] = "",
+    parent_name: u8[..96] = "",
+    parent_client: i64 = -1,
+    parent_clock: i64 = 0,
+    key_off: i64 = 0,
+    key_len: i64 = 0,
+    raw_off: i64 = 0,
+    raw_len: i64 = 0,
+    type_kind: i64 = -1,
     parent_sub: u8[..64] = "",
     has_sub: bool = false,
     tag: i64 = yjs::TAG_STRING,
@@ -30,6 +39,7 @@ struct YItem {
     val_off: i64 = 0,
     val_len: i64 = 0,
     deleted: bool = false,
+    superseded: bool = false,
 }
 
 struct DelSpan {
@@ -41,6 +51,7 @@ struct DelSpan {
 root struct YDoc {
     client_id: i64 = 1,
     items: YItem[>..] = [],     // Ordered YATA sequence per parent
+    last_insert: i64 = -1,
     val_pool: u8[>..] = [],
     deletes: DelSpan[>..] = [],
 }
@@ -48,6 +59,7 @@ root struct YDoc {
 fn ydoc_init(d: YDoc&, client_id: i64) {
     d.client_id = if client_id > 0 { client_id } else { 1 };
     d.items.clear();
+    d.last_insert = -1;
     d.val_pool.clear();
     d.deletes.clear();
 }
@@ -69,24 +81,38 @@ fn ydoc_state_vector(d: const YDoc&, sv: yjs::StateVector&) {
     }
 }
 
-fn ydoc_has_item(d: const YDoc&, client: i64, clock: i64) -> bool {
-    for it in d.items {
+fn item_index(d: const YDoc&, client: i64, clock: i64) -> i64 {
+    // Consecutive Y.Array clocks often precede another map in the
+    // item list. Cuts can move the index, so confirm the ID on every hit.
+    let recent = d.last_insert;
+    if recent >= 0 && recent < d.items.len {
+        let item = d.items[recent];
+        if item.client == client && clock >= item.clock && clock < item.clock+item.len_u16 { return recent; }
+    }
+    for it,i in d.items {
         if it.client == client && clock >= it.clock && clock < it.clock + it.len_u16 {
-            return true;
+            return i;
         }
     }
-    return false;
+    return -1;
 }
 
-// Split a TAG_STRING item at `idx` into two contiguous items at UTF-16 offset `cut_u16`
-// (0 < cut_u16 < it.len_u16), preserving YATA left/right origins accurately.
-fn split_string_item_at(d: YDoc&, idx: i64, cut_u16: i64) -> bool {
+fn ydoc_has_item(d: const YDoc&, client: i64, clock: i64) -> bool {
+    return item_index(d,client,clock) >= 0;
+}
+
+// A remote anchor may point into a string or into an already deleted span.
+// Both have UTF-16 clocks. Only a live payload needs a byte offset.
+fn split_item_at(d: YDoc&, idx: i64, cut_u16: i64) -> bool {
     if idx < 0 || idx >= d.items.len { return false; }
     let it = d.items[idx];
-    if it.tag != yjs::TAG_STRING || cut_u16 <= 0 || cut_u16 >= it.len_u16 { return false; }
-    let s = d.val_pool[it.val_off..it.val_off + it.val_len];
-    let bcut = grapheme::utf16_to_byte_offset(s, cut_u16);
-    if bcut < 0 || bcut > it.val_len { return false; }
+    if cut_u16 <= 0 || cut_u16 >= it.len_u16 { return false; }
+    var bcut = 0;
+    if it.tag == yjs::TAG_STRING {
+        let s = d.val_pool[it.val_off..it.val_off + it.val_len];
+        bcut = grapheme::utf16_to_byte_offset(s,cut_u16);
+        if bcut < 0 || bcut > it.val_len { return false; }
+    } else if it.tag != yjs::TAG_DELETED { return false; }
     var left = it;
     left.len_u16 = cut_u16;
     left.val_len = bcut;
@@ -110,106 +136,133 @@ fn split_string_item_at(d: YDoc&, idx: i64, cut_u16: i64) -> bool {
     return true;
 }
 
-// YATA deterministic integration: orders concurrent items with identical origins
-// by (client_id, clock) and splits mid-item origins so ANY permutation of updates
-// (including Rust Yrs mid-string splices) yields Strong Eventual Consistency.
-fn integrate_item(d: YDoc&, it: YItem) {
-    if ydoc_has_item(d, it.client, it.clock) { return; } // idempotent deduplication!
-
-    // Find insertion index for items sharing the same parent_name
-    var ins = d.items.len;
+// Resolve concurrent insertions between the same two YATA anchors. The
+// vector already orders the scanned items, so two index boundaries suffice:
+// origins before first are outside this gap, origins before insert belong to
+// an earlier writer whose subsequent keystrokes must stay together.
+fn insertion_index(d: YDoc&, it: YItem) -> i64 {
+    var first = 0;
     if it.has_origin {
-        var origin_pos = -1;
-        for i in d.items.len {
-            let ex = d.items[i];
-            if ex.client == it.origin_client && it.origin_clock >= ex.clock && it.origin_clock < ex.clock + ex.len_u16 {
-                // If origin points strictly inside a multi-char TAG_STRING, split right after origin_clock!
-                let cut = (it.origin_clock - ex.clock) + 1;
-                if ex.tag == yjs::TAG_STRING && cut < ex.len_u16 {
-                    split_string_item_at(d, i, cut);
-                }
-                origin_pos = i;
-                break;
-            }
-        }
-        if origin_pos >= 0 {
-            ins = origin_pos + 1;
-            while ins < d.items.len {
-                let peer = d.items[ins];
-                if peer.parent_name[..] != it.parent_name[..] { break; }
-                if it.has_right && peer.client == it.right_client && it.right_clock >= peer.clock && it.right_clock < peer.clock + peer.len_u16 {
-                    break;
-                }
-                // Same left origin: lower client ID comes first (deterministic YATA tie-break)
-                if peer.has_origin && peer.origin_client == it.origin_client && peer.origin_clock == it.origin_clock {
-                    if peer.client < it.client || (peer.client == it.client && peer.clock < it.clock) {
-                        ins++;
-                        continue;
-                    }
-                    break;
-                }
-                break;
-            }
-        }
-    } else if it.has_right {
-        // Inserted at head of sequence before rightOrigin
-        for i in d.items.len {
-            let ex = d.items[i];
-            if ex.client == it.right_client && it.right_clock >= ex.clock && it.right_clock < ex.clock + ex.len_u16 {
-                let cut = it.right_clock - ex.clock;
-                if ex.tag == yjs::TAG_STRING && cut > 0 {
-                    split_string_item_at(d, i, cut);
-                    ins = i + 1;
-                } else {
-                    ins = i;
-                }
-                break;
-            }
-        }
-    } else if !it.has_sub {
-        // Root-origin item (no left origin): order deterministically before items with larger client ID
-        var scan = 0;
-        var found_parent = false;
-        while scan < d.items.len {
-            let peer = d.items[scan];
-            if peer.parent_name[..] == it.parent_name[..] && !peer.has_sub {
-                found_parent = true;
-                if !peer.has_origin {
-                    if peer.client < it.client || (peer.client == it.client && peer.clock < it.clock) {
-                        scan++;
-                        continue;
-                    }
-                    ins = scan;
-                    break;
-                }
-            }
-            scan++;
-        }
-        if !found_parent { ins = d.items.len; }
+        let index = item_index(d,it.origin_client,it.origin_clock);
+        if index < 0 { return d.items.len; }
+        let cut = it.origin_clock-d.items[index].clock+1;
+        if cut < d.items[index].len_u16 { split_item_at(d,index,cut); }
+        first = index+1;
     }
-
-    // Check if already covered by an existing DeleteSpan (out-of-order delete arrived first!)
-    var item = it;
-    for ds in d.deletes {
-        if ds.client == item.client && item.clock >= ds.clock && item.clock + item.len_u16 <= ds.clock + ds.len {
-            item.deleted = true;
+    var end = d.items.len;
+    if it.has_right {
+        let index = item_index(d,it.right_client,it.right_clock);
+        if index >= 0 {
+            end = index;
+            let cut = it.right_clock-d.items[index].clock;
+            if cut > 0 && split_item_at(d,index,cut) { end++; }
         }
     }
-
-    // Insert at `ins`
-    d.items.push(item);
-    var k = d.items.len - 1;
-    while k > ins {
-        d.items[k] = d.items[k - 1];
-        k--;
+    if !it.has_origin {
+        while first < end {
+            let p = d.items[first];
+            if same_branch(d,p,it) { break; }
+            first++;
+        }
     }
-    d.items[ins] = item;
+    var insert = first;
+    for i in first..end {
+        let p = d.items[i];
+        if !same_branch(d,p,it) { continue; }
+        let same_start = p.has_origin == it.has_origin &&
+            (!p.has_origin || (p.origin_client == it.origin_client && p.origin_clock == it.origin_clock));
+        if same_start {
+            if p.client < it.client { insert = i+1; }
+            else if p.has_right == it.has_right &&
+                    (!p.has_right || (p.right_client == it.right_client && p.right_clock == it.right_clock)) { break; }
+        } else {
+            if !p.has_origin { break; }
+            let predecessor = item_index(d,p.origin_client,p.origin_clock);
+            if predecessor < first || predecessor >= i { break; }
+            if predecessor < insert { insert = i+1; }
+        }
+    }
+    return insert;
 }
 
-// Apply one DeleteSet span (client, clock, len), splitting multi-char String items cleanly if needed!
+fn integrate_item(d: YDoc&, it: YItem) {
+    if ydoc_has_item(d,it.client,it.clock) { return; }
+    integrate_new(d,it,false);
+}
+
+fn integrate_new(d: YDoc&, it: YItem, append: bool) {
+    let ins = if append { d.items.len } else { insertion_index(d,it) };
+    d.items.push(it);
+    var k = d.items.len-1;
+    while k > ins {
+        d.items[k] = d.items[k-1];
+        k--;
+    }
+    d.items[ins] = it;
+    d.last_insert = ins;
+    if it.deleted || d.deletes.len == 0 { return; }
+    // A DeleteSet can arrive before the text and cover only its middle.
+    // Each cut leaves the next live suffix immediately after the tombstone.
+    var part = ins;
+    var i = first_delete(d,it.client,it.clock);
+    while i < d.deletes.len {
+        let span = d.deletes[i];
+        if span.client != it.client || span.clock >= it.clock+it.len_u16 { break; }
+        if span.clock+span.len > it.clock {
+            part = delete_item_range(d,part,span.clock,span.clock+span.len);
+        }
+        i++;
+    }
+}
+
+fn first_delete(d: const YDoc&, client: i64, start: i64) -> i64 {
+    var index = 0;
+    var upper = d.deletes.len;
+    while index < upper {
+        let mid = index+(upper-index)/2;
+        let s = d.deletes[mid];
+        if s.client > client || (s.client == client && s.clock+s.len < start) { index = mid+1; }
+        else { upper = mid; }
+    }
+    return index;
+}
+
+// DeleteSet is a union of half-open clock intervals, not an event log.
+// Clients sort descending and spans sort ascending within each client.
+fn record_delete(d: YDoc&, client: i64, clock: i64, length: i64) {
+    var start = clock;
+    var end = clock+length;
+    let index = first_delete(d,client,start);
+    var next = index;
+    while next < d.deletes.len {
+        let span = d.deletes[next];
+        if span.client != client || span.clock > end { break; }
+        start = min(start,span.clock);
+        end = max(end,span.clock+span.len);
+        next++;
+    }
+    let merged = DelSpan { client:client,clock:start,len:end-start };
+    if index == next {
+        d.deletes.push(merged);
+        var i = d.deletes.len-1;
+        while i > index { d.deletes[i] = d.deletes[i-1]; i--; }
+    } else if next > index+1 {
+        let removed = next-index-1;
+        for i in next..d.deletes.len { d.deletes[i-removed] = d.deletes[i]; }
+        for _ in removed { d.deletes.pop(); }
+    }
+    d.deletes[index] = merged;
+}
+
+fn deleted_clocks(d: const YDoc&) -> i64 {
+    var count = 0;
+    for span in d.deletes { count += span.len; }
+    return count;
+}
+
 fn apply_delete_span(d: YDoc&, client: i64, dclock: i64, dlen: i64) {
     if !policy::yjs_deleteset_span_valid(dclock, dlen) { return; }
-    d.deletes.push(DelSpan { client: client, clock: dclock, len: dlen });
+    record_delete(d,client,dclock,dlen);
     let dend = dclock + dlen;
     var i = 0;
     while i < d.items.len {
@@ -218,64 +271,22 @@ fn apply_delete_span(d: YDoc&, client: i64, dclock: i64, dlen: i64) {
         let iend = it.clock + it.len_u16;
         if dend <= it.clock || dclock >= iend { i++; continue; }
 
-        // Full coverage -> mark deleted
-        if dclock <= it.clock && dend >= iend {
-            var mut_it = it;
-            mut_it.deleted = true;
-            d.items[i] = mut_it;
-            i++;
-            continue;
-        }
+        i = delete_item_range(d,i,dclock,dend);
+    }
+}
 
-        // Partial coverage on TAG_STRING -> split at UTF-16 boundary
-        if it.tag == yjs::TAG_STRING && it.len_u16 > 1 {
-            let s = d.val_pool[it.val_off..it.val_off + it.val_len];
-            let cut0_u16 = max(0, dclock - it.clock);
-            let cut1_u16 = min(it.len_u16, dend - it.clock);
-            let b0 = grapheme::utf16_to_byte_offset(s, cut0_u16);
-            let b1 = grapheme::utf16_to_byte_offset(s, cut1_u16);
-            if b0 >= 0 && b1 >= b0 {
-                // Replace item i with up to 3 pieces (prefix alive, middle deleted, suffix alive)
-                var pieces: YItem[..3] = [];
-                if cut0_u16 > 0 {
-                    var p0 = it;
-                    p0.len_u16 = cut0_u16;
-                    p0.val_off = it.val_off;
-                    p0.val_len = b0;
-                    p0.deleted = false;
-                    pieces.push(p0);
-                }
-                var pm = it;
-                pm.clock = it.clock + cut0_u16;
-                pm.len_u16 = cut1_u16 - cut0_u16;
-                pm.val_off = it.val_off + b0;
-                pm.val_len = b1 - b0;
-                pm.deleted = true;
-                pieces.push(pm);
-                if cut1_u16 < it.len_u16 {
-                    var p2 = it;
-                    p2.clock = it.clock + cut1_u16;
-                    p2.len_u16 = it.len_u16 - cut1_u16;
-                    p2.val_off = it.val_off + b1;
-                    p2.val_len = it.val_len - b1;
-                    p2.deleted = false;
-                    pieces.push(p2);
-                }
-                // Splice pieces into d.items at index i
-                let extra = pieces.len - 1;
-                for _ in extra { d.items.push(pieces[0]); }
-                var mv = d.items.len - 1;
-                while mv > i + extra {
-                    d.items[mv] = d.items[mv - extra];
-                    mv--;
-                }
-                for pi in pieces.len { d.items[i + pi] = pieces[pi]; }
-                i += pieces.len;
-                continue;
-            }
-        }
+// Keep the predecessor clock on both pieces after a cut. Treating
+// the suffix as a new root insertion changes its order in Yrs.
+fn delete_item_range(d: YDoc&, index: i64, start: i64, end: i64) -> i64 {
+    let it = d.items[index];
+    var i = index;
+    if end < it.clock+it.len_u16 && !split_item_at(d,i,end-it.clock) { return i+1; }
+    if start > it.clock {
+        if !split_item_at(d,i,start-it.clock) { return i+1; }
         i++;
     }
+    d.items[i].deleted = true;
+    return i+1;
 }
 
 // Delete all alive TAG_STRING items in a named YText root.
@@ -292,33 +303,69 @@ fn ydoc_text_delete_all(d: YDoc&, root_name: const u8[:]) {
 // Splice a named YText root at UTF-16 range [del_start_u16, del_start_u16 + del_len_u16)
 // and insert `ins_text` at `del_start_u16`, emitting authentic YATA origins + DeleteSet spans.
 fn ydoc_text_splice(d: YDoc&, root_name: const u8[:], del_start_u16: i64, del_len_u16: i64, ins_text: const u8[:]) {
-    // 1. Locate left origin (char at del_start_u16 - 1) and right origin (char at del_start_u16 + del_len_u16)
+    if root_name.len > 96 { return; }
+    var parent = Container { .. };
+    parent.name.append(root_name);
+    text_splice(d,parent,del_start_u16,del_len_u16,ins_text);
+}
+
+fn text_splice(d: YDoc&, parent: Container, del_start_u16: i64, del_len_u16: i64,
+               ins_text: const u8[:], xml: bool = false) -> bool {
+    if del_start_u16 < 0 || del_len_u16 < 0 || del_start_u16 > 4294967295-del_len_u16 { return false; }
     var has_o = false; var oc: i64 = 0; var oclk: i64 = 0;
     var has_r = false; var rc: i64 = 0; var rclk: i64 = 0;
     var cur_u16: i64 = 0;
     var del_spans: DelSpan[>..] = [];
     let del_end_u16 = del_start_u16 + del_len_u16;
+    let right_at = if xml { del_start_u16 } else { del_end_u16 };
 
     for it in d.items {
-        if it.deleted || it.tag != yjs::TAG_STRING || it.parent_name[..] != root_name { continue; }
+        if !belongs(it,parent) { continue; }
+        if it.deleted {
+            // Y.Text inserts after a removed range and skips any tombstones
+            // already between the two surviving characters.
+            if !xml && cur_u16 == right_at {
+                has_o = true; oc = it.client; oclk = it.clock + it.len_u16 - 1;
+            }
+            continue;
+        }
+        if xml && it.tag == yjs::TAG_FORMAT {
+            // Format markers occupy clocks but no UTF-16 units. Replacement
+            // takes the first deleted character's marks. Typing at a span
+            // boundary keeps the preceding character's marks.
+            if cur_u16 == del_start_u16 {
+                if del_len_u16 > 0 || cur_u16 == 0 {
+                    has_o = true; oc = it.client; oclk = it.clock;
+                } else if !has_r {
+                    has_r = true; rc = it.client; rclk = it.clock;
+                }
+            }
+            continue;
+        }
+        if it.has_sub || it.tag != yjs::TAG_STRING { return false; }
         let it_start = cur_u16;
         let it_end = cur_u16 + it.len_u16;
-        if del_start_u16 > 0 && del_start_u16 - 1 >= it_start && del_start_u16 - 1 < it_end {
-            has_o = true; oc = it.client; oclk = it.clock + (del_start_u16 - 1 - it_start);
+        if right_at > it_start && right_at <= it_end {
+            if right_at < it_end && grapheme::utf16_to_byte_offset(
+                d.val_pool[it.val_off..it.val_off+it.val_len],right_at-it_start) < 0 { return false; }
+            has_o = true; oc = it.client; oclk = it.clock + (right_at - 1 - it_start);
         }
-        if !has_r && del_end_u16 >= it_start && del_end_u16 < it_end {
-            has_r = true; rc = it.client; rclk = it.clock + (del_end_u16 - it_start);
+        if !has_r && right_at >= it_start && right_at < it_end {
+            has_r = true; rc = it.client; rclk = it.clock + (right_at - it_start);
         }
         // Compute overlap with [del_start_u16, del_end_u16)
         let ov0 = max(it_start, del_start_u16);
         let ov1 = min(it_end, del_end_u16);
         if ov1 > ov0 {
+            let txt = d.val_pool[it.val_off..it.val_off+it.val_len];
+            if (ov0 > it_start && grapheme::utf16_to_byte_offset(txt,ov0-it_start) < 0) ||
+               (ov1 < it_end && grapheme::utf16_to_byte_offset(txt,ov1-it_start) < 0) { return false; }
             del_spans.push(DelSpan { client: it.client, clock: it.clock + (ov0 - it_start), len: ov1 - ov0 });
         }
         cur_u16 = it_end;
     }
 
-    // 2. Integrate inserted text first (splitting origin item cleanly if needed)
+    if del_end_u16 > cur_u16 { return false; }
     if ins_text.len > 0 {
         let clk = ydoc_clock(d, d.client_id);
         let u16_len = grapheme::utf16_len(ins_text);
@@ -328,14 +375,14 @@ fn ydoc_text_splice(d: YDoc&, root_name: const u8[:], del_start_u16: i64, del_le
             client: d.client_id, clock: clk, len_u16: max(1, u16_len),
             has_origin: has_o, origin_client: oc, origin_clock: oclk,
             has_right: has_r, right_client: rc, right_clock: rclk,
+            parent_name:parent.name,parent_client:parent.client,parent_clock:parent.clock,
             tag: yjs::TAG_STRING, val_off: voff, val_len: ins_text.len, ..
         };
-        item.parent_name.append(root_name[..min(root_name.len, 64)]);
         integrate_item(d, item);
     }
 
-    // 3. Apply DeleteSet spans
     for sp in del_spans { apply_delete_span(d, sp.client, sp.clock, sp.len); }
+    return true;
 }
 
 // Local YText append/insert on named root (e.g., "aster.office.markdown.source").
@@ -461,264 +508,4 @@ fn ydoc_read_map_str(d: const YDoc&, root_name: const u8[:], key: const u8[:], o
         }
     }
     return found;
-}
-
-// Encode delta Yjs v1 UpdateV1 relative to `remote_sv` (all items with clock >= remote_sv[client] + DeleteSet).
-fn ydoc_encode_update_v1(d: const YDoc&, remote_sv: const yjs::StateVector&, out: u8[>..]&) {
-    out.clear();
-    // Group unsent items by distinct client ID
-    var clients: i64[>..] = [];
-    for it in d.items {
-        let rclk = yjs::sv_get(remote_sv, it.client);
-        if it.clock + it.len_u16 <= rclk { continue; }
-        var seen = false;
-        for c in clients { if c == it.client { seen = true; break; } }
-        if !seen { clients.push(it.client); }
-    }
-    // Sort clients descending (canonical Yjs v1 convention)
-    var i = 1;
-    while i < clients.len {
-        let cur = clients[i];
-        var j = i - 1;
-        while j >= 0 && clients[j] < cur { clients[j + 1] = clients[j]; j--; }
-        clients[j + 1] = cur;
-        i++;
-    }
-
-    yjs::write_var_uint(out, clients.len);
-    for cid in clients {
-        let rclk = yjs::sv_get(remote_sv, cid);
-        // Collect this client's items sorted by clock ascending
-        var idxs: i64[>..] = [];
-        for ii in d.items.len {
-            let it = d.items[ii];
-            if it.client == cid && it.clock + it.len_u16 > rclk { idxs.push(ii); }
-        }
-        var a = 1;
-        while a < idxs.len {
-            let cur = idxs[a];
-            var b = a - 1;
-            while b >= 0 && d.items[idxs[b]].clock > d.items[cur].clock { idxs[b + 1] = idxs[b]; b--; }
-            idxs[b + 1] = cur;
-            a++;
-        }
-        yjs::write_var_uint(out, idxs.len);
-        yjs::write_var_uint(out, cid);
-        yjs::write_var_uint(out, d.items[idxs[0]].clock);
-        for ii in idxs {
-            let it = d.items[ii];
-            var info: i64 = it.tag & 31;
-            if it.has_origin { info = info | 0x80; }
-            if it.has_right { info = info | 0x40; }
-            if it.has_sub { info = info | 0x20; }
-            out.push(info as! u8);
-            if it.has_origin {
-                yjs::write_var_uint(out, it.origin_client);
-                yjs::write_var_uint(out, it.origin_clock);
-            }
-            if it.has_right {
-                yjs::write_var_uint(out, it.right_client);
-                yjs::write_var_uint(out, it.right_clock);
-            }
-            if !it.has_origin && !it.has_right {
-                out.push(1); // named root string
-                yjs::write_var_string(out, it.parent_name[..]);
-            }
-            if it.has_sub {
-                yjs::write_var_string(out, it.parent_sub[..]);
-            }
-            if it.tag == yjs::TAG_STRING {
-                yjs::write_var_string(out, d.val_pool[it.val_off..it.val_off + it.val_len]);
-            } else if it.tag == yjs::TAG_ANY {
-                yjs::write_var_uint(out, 1);
-                out.push(it.any_kind as! u8);
-                if it.any_kind == 119 {
-                    yjs::write_var_string(out, d.val_pool[it.val_off..it.val_off + it.val_len]);
-                } else if it.any_kind == 125 {
-                    yjs::write_var_uint(out, it.int_val);
-                }
-            } else if it.tag == yjs::TAG_DELETED {
-                yjs::write_var_uint(out, it.len_u16);
-            }
-        }
-    }
-
-    // Encode DeleteSet grouped by client
-    var dclients: i64[>..] = [];
-    for ds in d.deletes {
-        var seen = false;
-        for c in dclients { if c == ds.client { seen = true; break; } }
-        if !seen { dclients.push(ds.client); }
-    }
-    yjs::write_var_uint(out, dclients.len);
-    for cid in dclients {
-        var spans: i64[>..] = [];
-        for si in d.deletes.len { if d.deletes[si].client == cid { spans.push(si); } }
-        yjs::write_var_uint(out, cid);
-        yjs::write_var_uint(out, spans.len);
-        for si in spans {
-            yjs::write_var_uint(out, d.deletes[si].clock);
-            yjs::write_var_uint(out, d.deletes[si].len);
-        }
-    }
-}
-
-// Decode any standard Yjs v1 UpdateV1 (including Rust Yrs & Browser Yjs updates) directly into YDoc!
-fn ydoc_apply_update_v1(d: YDoc&, data: const u8[:]) -> bool {
-    if data.len < 2 { return false; }
-    var pos = 0;
-    let num_clients, ok_nc = yjs::read_var_uint(data, pos);
-    if !ok_nc || num_clients < 0 || num_clients > 4096 { return false; }
-
-    for _ in num_clients {
-        let num_structs, ok_ns = yjs::read_var_uint(data, pos);
-        let cid, ok_cid = yjs::read_var_uint(data, pos);
-        var clock, ok_clk = yjs::read_var_uint(data, pos);
-        if !ok_ns || !ok_cid || !ok_clk || num_structs < 0 || num_structs > 100000 { return false; }
-
-        for _ in num_structs {
-            if pos >= data.len { return false; }
-            let info: i64 = data[pos];
-            pos++;
-            let tag = info & 31;
-            if tag == 0 || tag == 10 {
-                let slen, ok_s = yjs::read_var_uint(data, pos);
-                if !ok_s { return false; }
-                clock += slen;
-                continue;
-            }
-            let has_o = (info & 0x80) != 0;
-            let has_r = (info & 0x40) != 0;
-            let has_sub = (info & 0x20) != 0;
-            var it = YItem { client: cid, clock: clock, has_origin: has_o, has_right: has_r, has_sub: has_sub, tag: tag, .. };
-            if has_o {
-                let oc, ok1 = yjs::read_var_uint(data, pos);
-                let oclk, ok2 = yjs::read_var_uint(data, pos);
-                if !ok1 || !ok2 { return false; }
-                it.origin_client = oc; it.origin_clock = oclk;
-                // Inherit parent_name from origin item if present in doc
-                for ex in d.items {
-                    if ex.client == oc && oclk >= ex.clock && oclk < ex.clock + ex.len_u16 {
-                        it.parent_name = ex.parent_name;
-                        break;
-                    }
-                }
-            }
-            if has_r {
-                let rc, ok1 = yjs::read_var_uint(data, pos);
-                let rclk, ok2 = yjs::read_var_uint(data, pos);
-                if !ok1 || !ok2 { return false; }
-                it.right_client = rc; it.right_clock = rclk;
-                if it.parent_name.len == 0 {
-                    for ex in d.items {
-                        if ex.client == rc && rclk >= ex.clock && rclk < ex.clock + ex.len_u16 {
-                            it.parent_name = ex.parent_name;
-                            break;
-                        }
-                    }
-                }
-            }
-            if !has_o && !has_r {
-                if pos >= data.len { return false; }
-                let pinfo = data[pos];
-                pos++;
-                if pinfo == 1 {
-                    let off, len, okp = yjs::read_var_bytes_range(data, pos);
-                    if !okp { return false; }
-                    it.parent_name.append(data[off..off + min(len, 64)]);
-                } else {
-                    let _, ok1 = yjs::read_var_uint(data, pos);
-                    let _, ok2 = yjs::read_var_uint(data, pos);
-                    if !ok1 || !ok2 { return false; }
-                }
-            }
-            if has_sub {
-                let off, len, oks = yjs::read_var_bytes_range(data, pos);
-                if !oks { return false; }
-                it.parent_sub.append(data[off..off + min(len, 64)]);
-            }
-
-            if tag == yjs::TAG_DELETED {
-                let dlen, okd = yjs::read_var_uint(data, pos);
-                if !okd { return false; }
-                it.len_u16 = max(1, dlen);
-                it.deleted = true;
-                clock += it.len_u16;
-                integrate_item(d, it);
-            } else if tag == yjs::TAG_STRING {
-                let off, len, oks = yjs::read_var_bytes_range(data, pos);
-                if !oks { return false; }
-                let s = data[off..off + len];
-                let voff = d.val_pool.len;
-                d.val_pool.append(s);
-                it.val_off = voff; it.val_len = len;
-                it.len_u16 = max(1, grapheme::utf16_len(s));
-                clock += it.len_u16;
-                integrate_item(d, it);
-            } else if tag == yjs::TAG_ANY {
-                let cnt, okc = yjs::read_var_uint(data, pos);
-                if !okc || cnt < 0 || cnt > 1024 { return false; }
-                for ai in cnt {
-                    if pos >= data.len { return false; }
-                    let atag: i64 = data[pos];
-                    pos++;
-                    var sub_it = it;
-                    sub_it.clock = clock + ai;
-                    sub_it.len_u16 = 1;
-                    sub_it.any_kind = atag;
-                    if atag == 119 {
-                        let off, len, oks = yjs::read_var_bytes_range(data, pos);
-                        if !oks { return false; }
-                        let voff = d.val_pool.len;
-                        d.val_pool.append(data[off..off + len]);
-                        sub_it.val_off = voff; sub_it.val_len = len;
-                    } else if atag == 125 {
-                        let iv, oki = yjs::read_var_uint(data, pos);
-                        if !oki { return false; }
-                        sub_it.int_val = iv;
-                    } else if atag == 124 {
-                        if pos + 4 > data.len { return false; }
-                        pos += 4;
-                    } else if atag == 123 || atag == 122 {
-                        if pos + 8 > data.len { return false; }
-                        pos += 8;
-                    } else if atag == 120 || atag == 121 || atag == 126 || atag == 127 {
-                        sub_it.int_val = if atag == 120 { 1 } else { 0 };
-                    } else {
-                        return false;
-                    }
-                    integrate_item(d, sub_it);
-                }
-                clock += max(1, cnt);
-            } else if tag == yjs::TAG_TYPE {
-                let _, okt = yjs::read_var_uint(data, pos);
-                if !okt { return false; }
-                clock += 1;
-            } else if tag == yjs::TAG_BINARY {
-                let _, _, okb = yjs::read_var_bytes_range(data, pos);
-                if !okb { return false; }
-                clock += 1;
-            } else {
-                return false;
-            }
-        }
-    }
-
-    // Apply DeleteSet spans (tombstoning items, including split-item string deletions!)
-    if pos < data.len {
-        let dc, okd = yjs::read_var_uint(data, pos);
-        if !okd || dc < 0 || dc > 4096 { return false; }
-        for _ in dc {
-            let dcid, ok1 = yjs::read_var_uint(data, pos);
-            let nr, ok2 = yjs::read_var_uint(data, pos);
-            if !ok1 || !ok2 { return false; }
-            for _ in nr {
-                let dclk, okc = yjs::read_var_uint(data, pos);
-                let dlen, okl = yjs::read_var_uint(data, pos);
-                if !okc || !okl { return false; }
-                apply_delete_span(d, dcid, dclk, dlen);
-            }
-        }
-    }
-    return pos == data.len;
 }

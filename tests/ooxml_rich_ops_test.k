@@ -98,3 +98,46 @@ fn test_ooxml_xlsx_sort_move_sheet_named_range_autofilter_merge_and_formula_issu
     let ic = ooxml_issues::scan_issues_json(book, "", 50, iss);
     assert(ic >= 1 && find(iss[..], "missing-sheet-reference") >= 0);
 }
+
+fn test_docx_arrangement_preserves_nested_and_unrelated_markup() {
+    var blank: u8[>..] = [];
+    assert(markup::create_blank_docx(blank));
+    var book = opc::Book { .. };
+    assert(opc::open(blank[..],book));
+    let start = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>";
+    let first = "<w:p><w:r><w:t>A</w:t></w:r></w:p>";
+    let table = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>inside</w:t></w:r></w:p></w:tc></w:tr></w:tbl>";
+    let gap = "<!--keep--><w:p/>";
+    let end = "<w:sectPr/></w:body></w:document>";
+    let part = "word/document.xml";
+    assert(opc::set_part(book,part,str(start,first,table,gap,end)[..]));
+    var path: u8[>..] = [];
+    let after = ooxml_rich::BlockPosition { anchor: "/body/tbl[1]", after: true, .. };
+    assert(ooxml_rich::arrange_block(book,"/body/p[1]","/body",after,false,path).len == 0);
+    assert(path[..] == "/body/p[1]");
+    assert(opc::read(book,part) == str(start,table,first,gap,end)[..]);
+    assert(ooxml_rich::move_or_copy_docx_paragraph(book,2,0,true));
+    assert(opc::read(book,part) == str(start,table,"<w:p/>",first,gap,end)[..]);
+    assert(!ooxml_rich::move_or_copy_docx_paragraph(book,1,3,false));
+    assert(opc::read(book,part) == str(start,table,"<w:p/>",first,gap,end)[..]);
+}
+
+fn test_docx_arrange_runs_preserves_properties_and_rejects_other_parent() {
+    var blank: u8[>..] = [];
+    assert(markup::create_blank_docx(blank));
+    var book = opc::Book { .. };
+    assert(opc::open(blank[..],book));
+    let start = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr/>";
+    let bold = "<w:r><w:rPr><w:b/></w:rPr><w:t>A</w:t></w:r>";
+    let plain = "<w:r><w:t>B</w:t></w:r>";
+    let end = "</w:p><w:p/></w:body></w:document>";
+    let part = "word/document.xml";
+    assert(opc::set_part(book,part,str(start,bold,plain,end)[..]));
+    var path: u8[>..] = [];
+    let after = ooxml_rich::BlockPosition { anchor: "/body/p[1]/r[2]", after: true, .. };
+    assert(ooxml_rich::arrange_block(book,"/body/p[1]/r[1]","",after,false,path).len == 0);
+    assert(path[..] == "/body/p[1]/r[2]");
+    let other = ooxml_rich::BlockPosition { anchor: "/body/p[2]/r[1]", .. };
+    assert(ooxml_rich::arrange_block(book,"/body/p[1]/r[2]","",other,true,path) == "use.office.position_parent_mismatch");
+    assert(opc::read(book,part) == str(start,plain,bold,end)[..]);
+}

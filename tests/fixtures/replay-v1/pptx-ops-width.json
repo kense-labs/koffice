@@ -1,0 +1,32 @@
+{
+  "format": "aster.office.native-replay",
+  "schemaVersion": 1,
+  "documentKind": "presentation",
+  "scope": "/",
+  "base": "blank",
+  "baseSha256": "7607293a2b7273877c30beebfc53bbd88042e144e64121043c8385ba8336fa99",
+  "resultSha256": "b0ce375de40f5e8664b7e23c66fa5e1962c7cbff9c165581ab7719326702be5b",
+  "mutations": [
+    {
+      "operation": "add-slide",
+      "parent": "/",
+      "title": ""
+    },
+    {
+      "operation": "add-table",
+      "parent": "/slide[1]",
+      "rows": 1,
+      "columns": 2
+    },
+    {
+      "operation": "set-text",
+      "path": "/slide[1]/table[1]/tr[1]/tc[2]",
+      "text": "季度"
+    },
+    {
+      "operation": "set-table-column-width",
+      "path": "/slide[1]/table[1]/col[2]",
+      "widthEmu": 1999000
+    }
+  ]
+}

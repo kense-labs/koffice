@@ -1,4 +1,5 @@
 """Gate 1: Architecture boundaries, dependency DAG, FFI allowlist, zero forbidden runtimes."""
+import os
 import re
 import sys
 from pathlib import Path
@@ -7,6 +8,8 @@ from toolchain import ROOT, SPEC, dump_json
 
 # Layer ordering: lower layer packages MUST NOT import higher layer packages.
 LAYERS = {
+    "koffice_cli": 8,
+    "kcli": 7,  # CLI adapter only
     "koffice_policy": 0,
     "koffice_grapheme": 0,
     "koffice_raster": 0,
@@ -26,6 +29,9 @@ LAYERS = {
     "kgpui": 3,
     "koffice_ui": 3,
     "koffice_surface": 4,
+    "koffice_abi": 6,
+    "koffice_sdk": 5,
+    "koffice_session": 3,
 }
 
 # Packages forbidden from host IO/UI imports
@@ -33,7 +39,7 @@ PURE_PACKAGES = {"koffice_policy", "koffice_grapheme", "koffice_raster", "koffic
 FORBIDDEN_IN_PURE = {"fs", "net", "http", "os", "gfx", "ui", "kgpui"}
 
 # Only explicitly listed packages may declare extern FFI symbols
-FFI_ALLOWED_PACKAGES = {"kgpui", "koffice_pdf"}
+FFI_ALLOWED_PACKAGES = {"kgpui"}
 
 # Forbidden runtime/foreign-stack filenames inside koffice
 FORBIDDEN_FILES = {"package.json", "Cargo.toml", "tsconfig.json", "vite.config.ts", "rslib.config.ts"}
@@ -44,11 +50,12 @@ def main() -> None:
     checked_files = 0
 
     # 1. Zero forbidden JS/Node/Rust runtime manifests in koffice
-    for f in ROOT.rglob("*"):
-        if any(part in {".git", "target", ".k-cache", "verification"} for part in f.parts):
-            continue
-        if f.name in FORBIDDEN_FILES:
-            errors.append(f"Forbidden foreign runtime manifest: {f.relative_to(ROOT)}")
+    for root, dirs, files in os.walk(ROOT):
+        if Path(root) == ROOT:
+            dirs[:] = [name for name in dirs if name not in {".git", "target", ".k-cache", ".k-state", "verification"}]
+        for name in files:
+            if name in FORBIDDEN_FILES:
+                errors.append(f"Forbidden foreign runtime manifest: {(Path(root) / name).relative_to(ROOT)}")
 
     # 2. Check package layer imports and FFI allowlist
     pkg_dir = ROOT / "packages"

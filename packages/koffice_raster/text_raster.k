@@ -1,9 +1,9 @@
-// Pure-K TrueType (SFNT/TTF) Font Metrics Reader & Crisp Bitmap/Vector
-// ASCII + CJK Glyph & UI Icon Rasterizer (zero host IO; Layer 0 pure).
+// TrueType and CFF OpenType font selection, measurements and rasterization.
 namespace raster;
 import std;
 import koffice_policy;
 import .canvas;
+import .cff;
 import .outline_raster;
 
 fn be16(b: const u8[:], off: i64) -> i64 {
@@ -50,6 +50,7 @@ fn parse_ttf_face(data: const u8[:]) -> TtfFace {
         else if tag == "hmtx" { f.hmtx_off = toff; }
         else if tag == "cmap" { f.cmap_off = toff; }
         else if tag == "loca" { f.loca_off = toff; }
+        else if tag == "CFF " { f.cff_off = toff; f.cff_len = tlen; }
         else if tag == "glyf" { f.glyf_off = toff; }
     }
 
@@ -78,7 +79,13 @@ fn parse_ttf_face(data: const u8[:]) -> TtfFace {
             else if fmt == 12 && f.cmap12_off < 0 { f.cmap12_off = sub_off; }
         }
     }
-    f.valid = f.head_off >= 0 && f.cmap_off >= 0 && f.num_glyphs > 0;
+    if f.cff_off >= 0 {
+        var font = CffFont { .. };
+        if !cff_font(data[f.cff_off..f.cff_off+f.cff_len], f.num_glyphs, font) { return f; }
+    }
+    f.valid = f.head_off >= 0 && f.cmap_off >= 0 && f.num_glyphs > 0 && f.num_hmetrics > 0 &&
+              f.num_hmetrics <= f.num_glyphs && f.hmtx_off >= 0 && (f.cmap4_off >= 0 || f.cmap12_off >= 0)
+              && (f.cff_off >= 0 || (f.glyf_off >= 0 && f.loca_off >= 0));
     return f;
 }
 
@@ -106,10 +113,16 @@ fn ttf_glyph_id(f: TtfFace, data: const u8[:], cp: i64) -> i64 {
         let start_base = end_base + seg_x2 + 2;
         let delta_base = start_base + seg_x2;
         let range_base = delta_base + seg_x2;
-        for i in seg_cnt {
+        if range_base + seg_x2 > data.len { return 0; }
+        var lo = 0;
+        var hi = seg_cnt - 1;
+        while lo <= hi {
+            let i = (lo + hi) / 2;
             let ec = be16(data, end_base + i * 2);
             let sc = be16(data, start_base + i * 2);
-            if cp >= sc && cp <= ec {
+            if cp < sc { hi = i - 1; }
+            else if cp > ec { lo = i + 1; }
+            else {
                 let delta = be16_signed(data, delta_base + i * 2);
                 let roff = be16(data, range_base + i * 2);
                 if roff == 0 {
@@ -142,7 +155,7 @@ fn measure_text_ttf(f: TtfFace, data: const u8[:], text: const u8[:], px_size: i
     var total_w = 0;
     each_utf8(text) { cp =>
         var handled = false;
-        if f.valid && cp < 0x2000 {
+        if f.valid {
             let gid = ttf_glyph_id(f, data, cp);
             if gid > 0 {
                 total_w += ttf_advance_px(f, data, gid, sz);
@@ -253,8 +266,8 @@ fn ascii_glyph_bits(cp: i64) -> i64 {
     return 0;
 }
 
-// Render one crisp scaled glyph (ASCII 5x7 or structured CJK strokes) at (x, y) within clip bounds.
-fn draw_glyph_clipped(c: Canvas&, x: i64, y: i64, cp: i64, px_size: i64, color: Rgba, cx0: i64, cy0: i64, cx1: i64, cy1: i64) {
+// ASCII emergency fallback for canvases without an attached font.
+fn draw_glyph_clipped(c: Canvas&, x: i64, y: i64, cp: i64, px_size: i64, color: Rgba, cx0: i64, cy0: i64, cx1: i64, cy1: i64, bold: bool = false, italic: bool = false) {
     if cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r' { return; }
     let sz = clamp(px_size, 6, 144);
     let scale = max(1, sz / 9);
@@ -266,10 +279,10 @@ fn draw_glyph_clipped(c: Canvas&, x: i64, y: i64, cp: i64, px_size: i64, color: 
             let rbits = (bits >> ((6 - row) * 5)) & 31;
             for col in 5 {
                 if ((rbits >> (4 - col)) & 1) != 0 {
-                    let gx = x + col * scale;
+                    let gx = x + col * scale + (if italic { (6 - row) * scale / 5 } else { 0 });
                     let gy = top_y + row * scale;
                     for dy in scale {
-                        for dx in scale {
+                        for dx in (scale + (if bold { max(1, sz / 20) } else { 0 })) {
                             let px = gx + dx;
                             let py = gy + dy;
                             if px >= cx0 && px < cx1 && py >= cy0 && py < cy1 {
@@ -283,47 +296,95 @@ fn draw_glyph_clipped(c: Canvas&, x: i64, y: i64, cp: i64, px_size: i64, color: 
         return;
     }
 
-    // Crisp CJK / fullwidth structured calligraphic stroke rasterizer (em-box sz x sz)
-    if cp >= 0x2E80 {
-        let box = max(8, (sz * 8) / 10);
-        let bx = x + max(1, (sz - box) / 2);
-        let by = y + max(1, (sz - box) / 2);
-        let t = max(1, box / 8);
-        // Deterministic multi-stroke CJK radical pattern keyed by codepoint
-        let h1 = (cp * 2654435761) & 0xFFFF;
-        let top_bar = (h1 & 1) != 0;
-        let mid_bar = (h1 & 2) != 0;
-        let bot_bar = (h1 & 4) != 0;
-        let left_vert = (h1 & 8) != 0;
-        let mid_vert = (h1 & 16) != 0;
-        let right_vert = (h1 & 32) != 0;
-        let box_frame = (h1 & 64) != 0;
-        // Always draw clean balanced CJK strokes inside [bx..bx+box, by..by+box]
-        let rx0 = max(cx0, bx); let ry0 = max(cy0, by);
-        let rx1 = min(cx1, bx + box); let ry1 = min(cy1, by + box);
-        if rx0 >= rx1 || ry0 >= ry1 { return; }
-        if top_bar || !mid_bar { fill_rect(c, max(cx0, bx + 1), max(cy0, by + 1), max(0, min(cx1, bx + box - 1) - max(cx0, bx + 1)), t, color); }
-        if mid_bar || box_frame { fill_rect(c, max(cx0, bx + 1), max(cy0, by + box / 2), max(0, min(cx1, bx + box - 1) - max(cx0, bx + 1)), t, color); }
-        if bot_bar || box_frame { fill_rect(c, max(cx0, bx + 1), max(cy0, by + box - t - 1), max(0, min(cx1, bx + box - 1) - max(cx0, bx + 1)), t, color); }
-        if left_vert || box_frame { fill_rect(c, max(cx0, bx + 1), max(cy0, by + 1), t, max(0, min(cy1, by + box - 1) - max(cy0, by + 1)), color); }
-        if mid_vert || !left_vert { fill_rect(c, max(cx0, bx + box / 2), max(cy0, by + 1), t, max(0, min(cy1, by + box - 1) - max(cy0, by + 1)), color); }
-        if right_vert || box_frame { fill_rect(c, max(cx0, bx + box - t - 1), max(cy0, by + 2), t, max(0, min(cy1, by + box - 1) - max(cy0, by + 2)), color); }
-        return;
-    }
 }
 
-// Attach a TrueType font buffer to a Canvas so all draw_text calls render 4x4 AA vector outlines!
-fn attach_ttf_font(c: Canvas&, ttf_bytes: const u8[:]) -> bool {
-    let face = parse_ttf_face(ttf_bytes);
+// Font order is significant: the first face containing the scalar wins.
+fn add_fallback_font(c: Canvas&, bytes: const u8[:]) -> bool {
+    let face = parse_ttf_face(bytes);
     if !face.valid { return false; }
-    c.font_bytes.clear();
-    c.font_bytes.append(ttf_bytes);
-    c.font_face = face;
+    let start = c.font_bytes.len;
+    c.font_bytes.append(bytes);
+    c.fonts.push(FontRange { face: face, start: start, end: start + bytes.len });
     return true;
 }
 
-// Draw UTF-8 text clipped to [cx0, cx1) x [cy0, cy1), returning total width drawn.
-// Uses true 4x4 supersampled TrueType vector outlines whenever a TTF font is attached to `c`!
+fn attach_ttf_font(c: Canvas&, ttf_bytes: const u8[:]) -> bool {
+    c.fonts.clear();
+    c.font_bytes.clear();
+    return add_fallback_font(c, ttf_bytes);
+}
+
+fn select_glyph(c: const Canvas&, cp: i64, size: i64) -> i64, i64, i64 {
+    for i in c.fonts.len {
+        let run = c.fonts[i];
+        let data = c.font_bytes[run.start..run.end];
+        let gid = ttf_glyph_id(run.face, data, cp);
+        if gid > 0 && gid < run.face.num_glyphs {
+            return i, gid, ttf_advance_px(run.face, data, gid, size);
+        }
+    }
+    // A missing scalar uses the font's own .notdef, never invented strokes.
+    if c.fonts.len > 0 {
+        let run = c.fonts[0];
+        return 0, 0, ttf_advance_px(run.face, c.font_bytes[run.start..run.end], 0, size);
+    }
+    let adv = if cp >= 0x2E80 { size } else if cp == ' ' { max(4, (size * 4) / 10) } else { max(6, (size * 6) / 10) };
+    return -1, 0, adv;
+}
+
+fn measure_canvas_text(c: const Canvas&, text: const u8[:], px_size: i64) -> i64 {
+    if !policy::font_size_px_ok(px_size) { return 0; }
+    var width = 0;
+    each_utf8(text) { cp =>
+        let _, _, adv = select_glyph(c, cp, px_size);
+        width += adv;
+    }
+    return width;
+}
+
+fn draw_font_glyph(c: Canvas&, index: i64, gid: i64, x: i64, y: i64,
+                   size: i64, color: Rgba, x0: i64, y0: i64, x1: i64, y1: i64,
+                   bold: bool = false, italic: bool = false) -> bool {
+    if index < 0 || index >= c.fonts.len { return false; }
+    let run = c.fonts[index];
+    let face = run.face;
+    let primary = c.fonts[0].face;
+    let scale = (size as f64) / face.units_per_em;
+    let baseline = y + (primary.ascent * size as f64) / primary.units_per_em;
+    var edges: OutlineEdge[>..] = [];
+    {
+        let data = c.font_bytes[run.start..run.end];
+        if face.cff_off >= 0 {
+            let b = data[face.cff_off..face.cff_off+face.cff_len];
+            var font = CffFont { .. };
+            if !cff_font(b, face.num_glyphs, font) { return false; }
+            if !decode_cff_edges(b, font, gid, x, baseline, scale, edges) { return false; }
+        } else if !decode_ttf_edges(face, data, gid, x, baseline, scale, edges) { return false; }
+    }
+    // Synthesize missing style variants from the original vector contours.
+    // Shear about the baseline and merge a second horizontally displaced
+    // outline in one nonzero-winding pass, preserving the face's advances.
+    if italic || bold {
+        let count = edges.len;
+        let weight = (size as f64) * 0.045;
+        for i in count {
+            var e = edges[i];
+            if italic {
+                e.x0 += (baseline - e.y0) * 0.2;
+                e.x1 += (baseline - e.y1) * 0.2;
+                edges[i] = e;
+            }
+            if bold {
+                e.x0 += weight;
+                e.x1 += weight;
+                edges.push(e);
+            }
+        }
+    }
+    return paint_outline(c, edges[..], color, x0, y0, x1, y1);
+}
+
+// Draw UTF-8 text clipped to [cx0, cx1) x [cy0, cy1).
 fn draw_text_clipped(
     c: Canvas&,
     x: i64,
@@ -334,45 +395,29 @@ fn draw_text_clipped(
     cx0: i64,
     cy0: i64,
     cx1: i64,
-    cy1: i64
+    cy1: i64,
+    bold: bool = false,
+    italic: bool = false
 ) -> i64 {
     if !policy::font_size_px_ok(px_size) { return 0; }
     let ax0 = max(0, cx0);
     let ay0 = max(0, cy0);
-    let ax1 = min(c.width, cx1);
-    let ay1 = min(c.height, cy1);
+    let d = c.dpr;
+    let ax1 = min(c.width / d, cx1);
+    let ay1 = min(c.height / d, cy1);
     if ax0 >= ax1 || ay0 >= ay1 { return 0; }
-    let has_ttf = c.font_face.valid && c.font_face.glyf_off >= 0 && c.font_bytes.len > 0;
     var cur_x = x;
     each_utf8(text) { cp =>
         if cur_x < ax1 {
-            var rendered_ttf = false;
-            var adv: i64 = 0;
-            if has_ttf {
-                var gid: i64 = 0;
-                {
-                    gid = ttf_glyph_id(c.font_face, c.font_bytes[..], cp);
-                    if gid > 0 {
-                        adv = ttf_advance_px(c.font_face, c.font_bytes[..], gid, px_size);
-                    }
-                }
-                if gid > 0 {
-                    if cur_x + adv > ax0 {
-                        rendered_ttf = draw_ttf_glyph_aa_on_canvas(c, gid, cur_x, y, px_size, color, ax0, ay0, ax1, ay1);
-                    } else {
-                        rendered_ttf = true;
-                    }
+            let idx, gid, advance = select_glyph(c, cp, px_size);
+            if cur_x + advance > ax0 {
+                if idx >= 0 {
+                    let _ = draw_font_glyph(c, idx, gid, cur_x*d, y*d, px_size*d, color, ax0*d, ay0*d, ax1*d, ay1*d, bold, italic);
+                } else {
+                    draw_glyph_clipped(c, cur_x*d, y*d, cp, px_size*d, color, ax0*d, ay0*d, ax1*d, ay1*d, bold, italic);
                 }
             }
-            if !rendered_ttf {
-                adv = if cp >= 0x2E80 { px_size }
-                    else if cp == ' ' { max(4, (px_size * 4) / 10) }
-                    else { max(6, (px_size * 6) / 10) };
-                if cur_x + adv > ax0 {
-                    draw_glyph_clipped(c, cur_x, y, cp, px_size, color, ax0, ay0, ax1, ay1);
-                }
-            }
-            cur_x += max(1, adv);
+            cur_x += advance;
         }
     }
     return cur_x - x;

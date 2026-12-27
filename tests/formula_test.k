@@ -1,6 +1,23 @@
 import std;
 import koffice_formula;
 
+fn test_formula_len_counts_utf16_code_units() {
+    var wb = formula::Workbook { .. };
+    let s = formula::add_sheet(wb,"Text");
+    assert(formula::set_cell_value(wb,s,0,0,formula::val_text("合同")));
+    assert(formula::set_cell_formula(wb,s,0,1,"=LEN(A1)"));
+    assert(formula::set_cell_formula(wb,s,1,1,"=LEN(\"合同\")"));
+    assert(formula::set_cell_formula(wb,s,2,1,"=LEN(\"A中😀\")"));
+    assert(formula::set_cell_formula(wb,s,3,1,"=LEN(\"\")"));
+    assert(formula::set_cell_formula(wb,s,4,1,"=LEN(\" a \")"));
+    assert(formula::recalculate_all(wb) == 5);
+    let expected: i64[5] = [2,2,4,0,3];
+    for n, row in expected {
+        let result = formula::eval_coord(wb,s,row,1,0);
+        assert(result.kind == formula::VAL_NUMBER && result.num == n);
+    }
+}
+
 fn test_formula_arithmetic_functions_and_structured_refs() {
     var wb = formula::Workbook { .. };
     let s0 = formula::add_sheet(wb, "Sales");

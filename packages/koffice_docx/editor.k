@@ -6,35 +6,24 @@ import json;
 import encoding.xml;
 import koffice_policy;
 import koffice_opc;
+import koffice_formula;
 import koffice_xml;
 import .semantic;
+import .raw_edit;
+import .format_runs;
+import .replace_runs;
+import .replace_slides;
+import .replace_sheets;
+import .replace_word;
+import .word_text;
+import .text_edits;
+import .template_merge;
 
 // Insert a new <w:p> into word/document.xml before <w:sectPr> or </w:body>.
 fn add_paragraph(book: opc::Book&, text: const u8[:], out_path: u8[>..]&, out_node: u8[>..]&) -> bool {
     out_path.clear();
     out_node.clear();
-    let doc = opc::read(book, "word/document.xml");
-    if doc.len == 0 { return false; }
-    var p_spans: xml_dom::Span[>..] = [];
-    if !xml_dom::find_spans_at_depth(doc, "p", 3, p_spans) { return false; }
-
-    var insert_at = find(doc, "<w:sectPr");
-    if insert_at < 0 { insert_at = find(doc, "</w:body>"); }
-    if insert_at < 0 { return false; }
-
-    var new_p = str("<w:p><w:r><w:t xml:space=\"preserve\">");
-    xml::escape_text(text, new_p);
-    new_p.append("</w:t></w:r></w:p>");
-
-    var updated: u8[>..] = [];
-    updated.append(doc[..insert_at]);
-    updated.append(new_p[..]);
-    updated.append(doc[insert_at..]);
-    if !opc::set_part(book, "word/document.xml", updated[..]) { return false; }
-
-    let idx = p_spans.len + 1;
-    format(out_path, "/body/p[", idx, "]");
-    return ooxml::get_node_json(book, out_path[..], 1, out_node);
+    return insert_paragraph(book,"/body",text,out_path,out_node).len == 0;
 }
 
 // Add a new blank slide to a PPTX presentation, updating relationships and content types.
@@ -102,15 +91,72 @@ fn add_slide(book: opc::Book&, out_path: u8[>..]&, out_node: u8[>..]&) -> bool {
     return ooxml::get_node_json(book, out_path[..], 1, out_node);
 }
 
-// Parse A1 cell address into 1-based row number (returns -1 if invalid).
-fn parse_cell_row(addr: const u8[:]) -> i64 {
-    if addr.len < 2 || addr.len > 12 { return -1; }
-    var i = 0;
-    while i < addr.len && ((addr[i] >= 'A' && addr[i] <= 'Z') || (addr[i] >= 'a' && addr[i] <= 'z')) { i++; }
-    if i == 0 || i == addr.len { return -1; }
-    let r, ok = parse_int(addr[i..]);
-    if !ok || r < 1 || r > 1048576 { return -1; }
-    return r;
+// Ordinary set operations must preserve one ordered row per coordinate.
+// Formula writes and delimited imports rely on this worksheet invariant.
+fn upsert_cell(src: const u8[:], row: i64, col: i64, cell: const u8[:], out: u8[>..]&) -> bool {
+    var sheets: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(src,"sheetData",2,sheets) || sheets.len != 1 { return false; }
+    var parent = sheets[0];
+    // This writer emits unprefixed worksheet elements.
+    if !starts_with(src[parent.start..],"<sheetData") { return false; }
+    var at = parent.inner_end;
+    var rows: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(src,"row",3,rows) { return false; }
+    var found = false;
+    for span in rows {
+        let n,ok = parse_int(coordinate(src[span.start..span.inner_start])[..]);
+        if !ok || n < 1 { return false; }
+        if n < row+1 { continue; }
+        if n > row+1 { at = span.start; break; }
+        if !starts_with(src[span.start..],"<row") { return false; }
+        parent = span;
+        found = true;
+        at = span.inner_end;
+        let body = src[span.start..span.end];
+        var cells: xml_dom::Span[>..] = [];
+        if !xml_dom::find_spans_at_depth(body,"c",2,cells) { return false; }
+        for c in cells {
+            let r,k,valid = formula::parse_a1(coordinate(body[c.start..c.inner_start])[..]);
+            if !valid || r != row { return false; }
+            if k < col { continue; }
+            at = span.start+c.start;
+            if k == col {
+                out.append(src[..at]);
+                let previous = body[c.start..c.end];
+                var parser = xml::parser_new(previous);
+                let tok = xml::next_token(parser);
+                let style = xml_dom::get_attr(previous[tok.data_start..tok.data_start+tok.data_len],"s");
+                var incoming = xml::parser_new(cell);
+                let next = xml::next_token(incoming);
+                if style.len > 0 && xml_dom::get_attr(cell[next.data_start..next.data_start+next.data_len],"s").len == 0 {
+                    let n,ok = parse_int(style[..]);
+                    if !ok || n < 0 { return false; }
+                    format(out,"<c s=\"",n,"\"",cell[2..]);
+                } else { out.append(cell); }
+                out.append(src[span.start+c.end..]);
+                return true;
+            }
+            break;
+        }
+        break;
+    }
+    let empty = parent.inner_start == parent.end;
+    if empty {
+        out.append(src[..parent.end-2]);
+        out.push('>');
+    } else { out.append(src[..at]); }
+    if !found { format(out,"<row r=\"",row+1,"\">"); }
+    out.append(cell);
+    if !found { out.append("</row>"); }
+    if empty { out.append(if found { "</row>" } else { "</sheetData>" }); }
+    out.append(src[at..]);
+    return true;
+}
+
+fn coordinate(tag: const u8[:]) -> u8[>..] {
+    var parser = xml::parser_new(tag);
+    let tok = xml::next_token(parser);
+    return xml_dom::get_attr(tag[tok.data_start..tok.data_start+tok.data_len],"r");
 }
 
 // Set text or numeric value on a Word paragraph (/body/p[N]) or Spreadsheet cell (/Sheet/A1).
@@ -118,18 +164,7 @@ fn set_value(book: opc::Book&, path: const u8[:], value: const u8[:], is_number:
     out_node.clear();
     let kind = opc::detect_kind(book);
     if kind == opc::KIND_WORD {
-        let idx = ooxml::parse_one_based_index(path, "/body/p[");
-        if idx < 1 { return false; }
-        let doc = opc::read(book, "word/document.xml");
-        var p_spans: xml_dom::Span[>..] = [];
-        if !xml_dom::find_spans_at_depth(doc, "p", 3, p_spans) || idx > p_spans.len { return false; }
-        var new_p = str("<w:p><w:r><w:t xml:space=\"preserve\">");
-        xml::escape_text(value, new_p);
-        new_p.append("</w:t></w:r></w:p>");
-        var updated: u8[>..] = [];
-        xml_dom::replace_span(doc, p_spans[idx - 1], new_p[..], updated);
-        if !opc::set_part(book, "word/document.xml", updated[..]) { return false; }
-        return ooxml::get_node_json(book, path, 1, out_node);
+        return set_word_text(book,path,value,out_node).len == 0;
     }
 
     if kind == opc::KIND_SPREADSHEET {
@@ -139,8 +174,8 @@ fn set_value(book: opc::Book&, path: const u8[:], value: const u8[:], is_number:
         if slash <= 0 || slash + 1 >= rest.len { return false; }
         let sname = rest[..slash];
         let cell_ref = rest[slash + 1..];
-        let row_num = parse_cell_row(cell_ref);
-        if row_num < 1 { return false; }
+        let row,col,valid = formula::parse_a1(cell_ref);
+        if !valid || find(cell_ref,"$") >= 0 { return false; }
 
         var sl = ooxml::SheetList { .. };
         if !ooxml::list_sheets(book, sl) { return false; }
@@ -155,148 +190,87 @@ fn set_value(book: opc::Book&, path: const u8[:], value: const u8[:], is_number:
         let sxml = opc::read(book, spart[..]);
         if sxml.len == 0 { return false; }
 
+        let canonical = formula::upper_ascii(cell_ref);
         var cell_xml: u8[>..] = [];
         if is_number {
-            format(cell_xml, "<c r=\"", cell_ref, "\" t=\"n\"><v>", value, "</v></c>");
+            format(cell_xml, "<c r=\"", canonical[..], "\" t=\"n\"><v>", value, "</v></c>");
         } else {
-            format(cell_xml, "<c r=\"", cell_ref, "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">");
+            format(cell_xml, "<c r=\"", canonical[..], "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">");
             xml::escape_text(value, cell_xml);
             cell_xml.append("</t></is></c>");
         }
 
-        // Replace existing cell if present
-        var c_spans: xml_dom::Span[>..] = [];
-        xml_dom::find_spans_at_depth(sxml, "c", 4, c_spans);
-        for csp in c_spans {
-            if find(sxml[csp.start..csp.end], str("r=\"", cell_ref, "\"")) >= 0 {
-                var updated: u8[>..] = [];
-                xml_dom::replace_span(sxml, csp, cell_xml[..], updated);
-                if !opc::set_part(book, spart[..], updated[..]) { return false; }
-                return ooxml::get_node_json(book, path, 1, out_node);
-            }
-        }
-
-        // Insert new row + cell into <sheetData>
         var updated: u8[>..] = [];
-        let empty_sd = find(sxml, "<sheetData/>");
-        let close_sd = find(sxml, "</sheetData>");
-        if empty_sd >= 0 {
-            updated.append(sxml[..empty_sd]);
-            format(updated, "<sheetData><row r=\"", row_num, "\">", cell_xml[..], "</row></sheetData>");
-            updated.append(sxml[empty_sd + 12..]);
-        } else if close_sd >= 0 {
-            updated.append(sxml[..close_sd]);
-            format(updated, "<row r=\"", row_num, "\">", cell_xml[..], "</row>");
-            updated.append(sxml[close_sd..]);
-        } else {
-            return false;
-        }
+        if !upsert_cell(sxml,row,col,cell_xml[..],updated) { return false; }
         if !opc::set_part(book, spart[..], updated[..]) { return false; }
-        return ooxml::get_node_json(book, path, 1, out_node);
+        return ooxml::get_node_json(book, str("/",sname,"/",canonical[..])[..], 1, out_node);
     }
     return false;
 }
 
-// Replace literal text inside <*:t> text runs while preserving all XML markup.
-fn replace_text(book: opc::Book&, scope_path: const u8[:], needle: const u8[:], replacement: const u8[:], occurrence: i64, out_matches: i64&, out_part: u8[>..]&) -> bool {
-    out_matches = 0;
-    out_part.clear();
+// A find preview and an edit differ only in the requested output. The same
+// traversal selects text, counts occurrences and maps matches to OOXML parts.
+fn transform_text(book: opc::Book&, path: const u8[:], matcher: office_text::Matcher&, changes: office_text::Changes&,
+                  parts: u8[>..]&, all_parts: bool) -> const u8[:] {
+    parts.clear();
+    if !starts_with(path,"/") || path.len > 4096 || find(path,"\\") >= 0 { return "use.office.path_invalid"; }
+    for ch in path { if ch < 32 || ch == 127 { return "use.office.path_invalid"; } }
+    for segment in split(path,'/') {
+        if segment == "." || segment == ".." { return "use.office.path_invalid"; }
+    }
     let kind = opc::detect_kind(book);
-    var part_key: const u8[:] = "";
-    if kind == opc::KIND_WORD { part_key = "word/document.xml"; }
-    else if kind == opc::KIND_SPREADSHEET { part_key = "xl/worksheets/sheet1.xml"; }
-    else if kind == opc::KIND_PRESENTATION { part_key = "ppt/slides/slide1.xml"; }
-    else { return false; }
-    let src = opc::read(book, part_key);
-    if src.len == 0 { return false; }
-    var updated: u8[>..] = [];
-    if !xml_dom::scan_or_replace_t_text(src, needle, replacement, occurrence, true, updated, out_matches) {
-        return false;
-    }
-    if out_matches > 0 {
-        if !opc::set_part(book, part_key, updated[..]) { return false; }
-        format(out_part, "/", part_key);
-    }
+    if kind == opc::KIND_WORD { return transform_word(book,path,matcher,changes,parts,all_parts); }
+    if kind == opc::KIND_PRESENTATION { return transform_slides(book,path,matcher,changes,parts,all_parts); }
+    if kind == opc::KIND_SPREADSHEET { return transform_sheets(book,path,matcher,changes,parts,all_parts); }
+    return "use.office.mutation_type_unsupported";
+}
+
+fn replace_text(book: opc::Book&, scope: const u8[:], needle: const u8[:], replacement: const u8[:],
+                occurrence: i64, matches: i64&, part: u8[>..]&) -> bool {
+    matches = 0;
+    part.clear();
+    var c = office_text::Changes { occurrence:occurrence, .. };
+    var m,err = office_text::prepare(c,needle,replacement,false);
+    if err.len > 0 || transform_text(book,scope,m,c,part,false).len > 0 { return false; }
+    matches = if occurrence > 0 { 1 } else { c.found };
     return true;
 }
 
-// Remove a paragraph or table node from word/document.xml.
-fn remove_node(book: opc::Book&, path: const u8[:]) -> bool {
-    let kind = opc::detect_kind(book);
-    if kind != opc::KIND_WORD { return false; }
-    let doc = opc::read(book, "word/document.xml");
-    var idx = ooxml::parse_one_based_index(path, "/body/p[");
-    if idx >= 1 {
-        var spans: xml_dom::Span[>..] = [];
-        if !xml_dom::find_spans_at_depth(doc, "p", 3, spans) || idx > spans.len { return false; }
-        var updated: u8[>..] = [];
-        xml_dom::replace_span(doc, spans[idx - 1], "", updated);
-        return opc::set_part(book, "word/document.xml", updated[..]);
-    }
-    idx = ooxml::parse_one_based_index(path, "/body/tbl[");
-    if idx >= 1 {
-        var spans: xml_dom::Span[>..] = [];
-        if !xml_dom::find_spans_at_depth(doc, "tbl", 3, spans) || idx > spans.len { return false; }
-        var updated: u8[>..] = [];
-        xml_dom::replace_span(doc, spans[idx - 1], "", updated);
-        return opc::set_part(book, "word/document.xml", updated[..]);
-    }
-    return false;
+fn search_document(book: opc::Book&, scope: const u8[:], needle: const u8[:], limit: i64, pattern: bool,
+                   result: u8[>..]&, total: i64&) -> const u8[:] {
+    if limit < 1 || limit > 200 { return "use.office.text_find_limit_invalid"; }
+    var c = office_text::Changes { limit:limit, .. };
+    var m,error = office_text::prepare(c,needle,"",pattern);
+    if error.len > 0 { return error; }
+    var parts: u8[>..] = [];
+    let failure = transform_text(book,scope,m,c,parts,true);
+    if failure.len > 0 { return failure; }
+    total = c.found;
+    office_text::search_result(c,scope,pattern,result);
+    return "";
 }
 
-// Swap two paragraphs in word/document.xml.
+
+fn remove_node(book: opc::Book&, path: const u8[:]) -> bool {
+    var first: u8[>..] = [];
+    var second: u8[>..] = [];
+    var changed = false;
+    let pos = ooxml_rich::BlockPosition { .. };
+    return word_arrange::edit(book,"remove",path,"",pos,"",first,second,changed).len == 0;
+}
+
 fn swap_nodes(book: opc::Book&, path1: const u8[:], path2: const u8[:]) -> bool {
-    let kind = opc::detect_kind(book);
-    if kind != opc::KIND_WORD { return false; }
-    let i1 = ooxml::parse_one_based_index(path1, "/body/p[");
-    let i2 = ooxml::parse_one_based_index(path2, "/body/p[");
-    if i1 < 1 || i2 < 1 || i1 == i2 { return false; }
-    let doc = opc::read(book, "word/document.xml");
-    var spans: xml_dom::Span[>..] = [];
-    if !xml_dom::find_spans_at_depth(doc, "p", 3, spans) || i1 > spans.len || i2 > spans.len { return false; }
-    var updated: u8[>..] = [];
-    if !xml_dom::swap_spans(doc, spans[i1 - 1], spans[i2 - 1], updated) { return false; }
-    return opc::set_part(book, "word/document.xml", updated[..]);
+    var first: u8[>..] = [];
+    var second: u8[>..] = [];
+    var changed = false;
+    let pos = ooxml_rich::BlockPosition { .. };
+    return word_arrange::edit(book,"swap",path1,"",pos,path2,first,second,changed).len == 0;
 }
 
 // Replace raw XML of an existing part after validating well-formedness and security rules.
 fn raw_set_part(book: opc::Book&, part: const u8[:], new_xml: const u8[:]) -> bool {
-    let clean = opc::normalize_part_key(part);
-    if opc::index(book, clean) < 0 { return false; }
-    if !xml_dom::validate(new_xml) { return false; }
-    return opc::set_part(book, clean, new_xml);
-}
-
-// Merge flat or nested JSON object values into {{placeholder}} tokens across text parts.
-fn merge_template_json(book: opc::Book&, data_json: const u8[:], out_replacements: i64&) -> bool {
-    out_replacements = 0;
-    var nodes: json::Node[>..] = [];
-    var buf: u8[>..] = [];
-    let root, err = json::parse(data_json, nodes, buf);
-    if err.len > 0 { return false; }
-    guard root else { return false; }
-    match root.val { Obj => {}, _ => { return false; }, }
-
-    var part_dummy: u8[>..] = [];
-    json::each(root) { field =>
-        let token = str("{{", field.key, "}}");
-        var val_str: u8[>..] = [];
-        var valid_val = true;
-        match field.val {
-            Str v => { val_str.append(v.s); },
-            Int v => { format(val_str, v.v); },
-            Num v => { json::format_number(val_str, v.v); },
-            Bool v => { val_str.append(if v.v { "true" } else { "false" }); },
-            _ => { valid_val = false; },
-        }
-        if valid_val {
-            var m: i64 = 0;
-            if replace_text(book, "/", token[..], val_str[..], 0, m, part_dummy) {
-                out_replacements += m;
-            }
-        }
-    }
-    return true;
+    var path: u8[>..] = [];
+    return replace_xml_part(book,part,new_xml,path).len == 0;
 }
 
 // All-or-nothing atomic batch execution over a staged clone of `book`.
@@ -338,13 +312,15 @@ fn apply_batch_json(book: opc::Book&, batch_json: const u8[:], out_applied: i64&
         let kind, has_kind = json::as_string(json::member(op, "type"));
         var cmd: const u8[:] = kind;
         if !has_kind || cmd.len == 0 {
+            let operation, has_operation = json::as_string(json::member(op, "operation"));
             let c2, _ = json::as_string(json::member(op, "command"));
-            cmd = c2;
+            cmd = if has_operation { operation } else { c2 };
         }
         var ok = false;
         if cmd == "add-paragraph" || cmd == "addParagraph" {
             let txt, _ = json::as_string(json::member(op, "text"));
-            ok = add_paragraph(staged, txt, tmp_path, tmp_node);
+            let parent, specified = json::as_string(json::member(op, "parent"));
+            ok = (!specified || parent == "/body") && add_paragraph(staged, txt, tmp_path, tmp_node);
         } else if cmd == "add-slide" || cmd == "addSlide" {
             ok = add_slide(staged, tmp_path, tmp_node);
         } else if cmd == "set-text" || cmd == "setText" {

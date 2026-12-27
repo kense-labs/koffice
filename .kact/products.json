@@ -6,7 +6,8 @@
     "sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
   },
   "baseline": {
-    "aster_root": "/Users/roylin/code/aster",
+    "aster_root": "../../aster",
+    "revision": "a24ecc6ea3c68ee8abdc6d6ec0157ecd428ecd6e",
     "packages_office_version": "0.312.0",
     "crates_office_version": "0.45.0"
   },

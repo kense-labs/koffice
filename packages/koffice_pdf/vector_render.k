@@ -21,6 +21,7 @@ struct PdfDrawCmd {
     font_pt: f64 = 12.0,
     stroke_pt: f64 = 1.0,
     color_rgb: u32 = 0x111111,
+    search_off: i64 = 0,
     text_off: i64 = 0,
     text_len: i64 = 0,
 }
@@ -117,10 +118,16 @@ fn parse_content_stream(
     var nums: f64[..16] = [];
     var str_buf: u8[>..] = [];
     var has_str = false;
+    var actual_key = false;
+    var actual: u8[>..] = [];
+    var marked_depth = 0;
+    var replacement_depth = 0;
+    var emitted = false;
 
-    // Text matrix position & font size
-    var tx: f64 = 72.0;
-    var ty: f64 = 760.0;
+    // BT resets the text and line matrices to identity. Td applies a
+    // relative translation from that origin, independent of page margins.
+    var tx: f64 = 0.0;
+    var ty: f64 = 0.0;
     var font_pt: f64 = 12.0;
 
     // Active vector path state (supports rects + polylines)
@@ -216,8 +223,10 @@ fn parse_content_stream(
         }
         // Name /F1
         if ch == '/' {
+            let name = i;
             i++;
             while i < stream.len && !is_pdf_ws(stream[i]) && !is_pdf_delim(stream[i]) { i++; }
+            actual_key = stream[name..i] == "/ActualText";
             continue;
         }
         if ch == '>' || ch == ']' || ch == ')' { i++; continue; }
@@ -233,7 +242,21 @@ fn parse_content_stream(
         }
 
         // Dispatch PDF operators
-        if tok == "q" {
+        if tok == "BDC" || tok == "BMC" {
+            marked_depth++;
+            if replacement_depth == 0 && tok == "BDC" && actual_key && has_str {
+                actual.clear();
+                if utf16be_text(str_buf[..],actual) {
+                    replacement_depth = marked_depth;
+                    emitted = false;
+                }
+            }
+            actual_key = false;
+            has_str = false;
+        } else if tok == "EMC" {
+            if marked_depth == replacement_depth { replacement_depth = 0; }
+            marked_depth = max(0,marked_depth-1);
+        } else if tok == "q" {
             if gstack.len < 16 { gstack.push(gs); }
         } else if tok == "Q" {
             if gstack.len > 0 {
@@ -326,7 +349,7 @@ fn parse_content_stream(
             has_rect = false;
             line_x0.clear(); line_y0.clear(); line_x1.clear(); line_y1.clear();
         } else if tok == "BT" {
-            tx = 72.0; ty = 760.0;
+            tx = 0.0; ty = 0.0;
         } else if tok == "Tf" && nums.len >= 1 {
             font_pt = max(6.0, min(72.0, abs(nums[nums.len - 1])));
         } else if (tok == "Td" || tok == "TD") && nums.len >= 2 {
@@ -339,6 +362,11 @@ fn parse_content_stream(
             ty -= font_pt * 1.25;
         } else if (tok == "Tj" || tok == "TJ" || tok == "'") && has_str {
             if tok == "'" { ty -= font_pt * 1.25; }
+            // One logical span may require several physical font runs.
+            if replacement_depth > 0 {
+                str_buf.clear();
+                if !emitted { str_buf.append(actual[..]); emitted = true; }
+            }
             if str_buf.len > 0 {
                 if text_pool.len > text_start { text_pool.push(' '); }
                 text_pool.append(str_buf[..]);
@@ -350,7 +378,7 @@ fn parse_content_stream(
                         page_index: page_index, kind: DRAW_TEXT,
                         x: gx, y: gy, font_pt: font_pt,
                         color_rgb: gs.fill_rgb,
-                        text_off: toff, text_len: str_buf.len, ..
+                        search_off: text_pool.len - str_buf.len, text_off: toff, text_len: str_buf.len, ..
                     });
                 }
             }

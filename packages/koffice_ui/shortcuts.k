@@ -57,7 +57,7 @@ fn dispatch_shortcut(
             return if has_shift { CMD_REDO } else { CMD_UNDO };
         }
         if key == "y" || key == "Y" { return CMD_REDO; }
-        if key == "s" || key == "S" { return CMD_SAVE; }
+        if (key == "s" || key == "S") && mods == MOD_CMD { return CMD_SAVE; }
         if key == "f" || key == "F" { return CMD_FIND; }
         if key == "h" || key == "H" { return CMD_REPLACE; }
         if key == "b" || key == "B" { return CMD_BOLD; }

@@ -706,3 +706,20 @@ fn crdt_merged_clock_ok(clk_a: i64, clk_b: i64, merged: i64) -> bool
 
 
 
+
+// A canvas row has exactly one PNG filter byte followed by RGBA8 pixels.
+fn rgba_row_stride(width: i64) -> i64
+    requires bounded_width: width > 0 && width <= 4096
+    ensures packed: result - 1 == width * 4
+    ensures bounded: result >= 5 && result <= 16385
+{
+    return 1 + 4 * width;
+}
+
+fn present_allowed(has_handle: bool, open: bool, valid_frame: bool) -> bool
+    ensures closed: open || !result
+    ensures live: !result || (has_handle && valid_frame)
+    ensures ready: !(has_handle && open && valid_frame) || result
+{
+    return has_handle && open && valid_frame;
+}

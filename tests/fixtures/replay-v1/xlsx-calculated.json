@@ -1,0 +1,22 @@
+{
+  "format": "aster.office.native-replay",
+  "schemaVersion": 1,
+  "documentKind": "spreadsheet",
+  "scope": "/",
+  "base": "blank",
+  "baseSha256": "23e33a580c110df27966ad54132ccf18b7c289b0ada8c8c443a71794c43fab21",
+  "resultSha256": "f3e90b708bda3c5706d667aa690d6ddbe1ed2820d444a975a7e87224c54ee714",
+  "mutations": [
+    {
+      "operation": "set-cell-value",
+      "path": "/Sheet1/B2",
+      "value": {
+        "type": "formula",
+        "expression": "1+2"
+      }
+    },
+    {
+      "operation": "recalculate-spreadsheet-formulas"
+    }
+  ]
+}

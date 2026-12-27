@@ -92,11 +92,7 @@ fn decode_simple_glyf_edges(
     origin_x: f64,
     baseline_y: f64,
     scale: f64,
-    edges: OutlineEdge[>..]&,
-    min_x: f64&,
-    min_y: f64&,
-    max_x: f64&,
-    max_y: f64&
+    edges: OutlineEdge[>..]&
 ) -> bool {
     if glen < 10 || goff + glen > data.len { return false; }
     let n_contours = ob_be16s(data, goff);
@@ -191,16 +187,12 @@ fn decode_simple_glyf_edges(
             var has_ctrl = false;
             var ctrl_x = 0.0;
             var ctrl_y = 0.0;
-            if sx < min_x { min_x = sx; } if sx > max_x { max_x = sx; }
-            if sy < min_y { min_y = sy; } if sy > max_y { max_y = sy; }
 
             var k = first_i;
             while k < count {
                 let pi = start_idx + k;
                 let px = origin_x + xs[pi] * scale;
                 let py = baseline_y - ys[pi] * scale;
-                if px < min_x { min_x = px; } if px > max_x { max_x = px; }
-                if py < min_y { min_y = py; } if py > max_y { max_y = py; }
                 let on_c = (flags[pi] & 0x01) != 0;
                 if on_c {
                     if has_ctrl {
@@ -235,89 +227,75 @@ fn decode_simple_glyf_edges(
     return edges.len > 0;
 }
 
-// Rasterize a TrueType glyph from Canvas's attached font with 4x4 supersampled AA!
-fn draw_ttf_glyph_aa_on_canvas(
-    c: Canvas&,
-    gid: i64,
-    x_in: i64,
-    y_in: i64,
-    size_px: i64,
-    color: Rgba,
-    clip_x0: i64,
-    clip_y0: i64,
-    clip_x1: i64,
-    clip_y1: i64
-) -> bool {
-    let f = c.font_face;
-    if !f.valid || c.font_bytes.len == 0 { return false; }
-
-    var edges: OutlineEdge[>..] = [];
-    var min_x: f64 = 1e9;
-    var min_y: f64 = 1e9;
-    var max_x: f64 = -1e9;
-    var max_y: f64 = -1e9;
-    var empty_glyph = false;
+// Decode without borrowing the pixel buffer. The scan converter also accepts
+// cubic CFF outlines after flattening.
+fn decode_ttf_edges(f: TtfFace, data: const u8[:], gid: i64, origin_x: f64,
+                    baseline_y: f64, scale: f64, edges: OutlineEdge[>..]&) -> bool {
     var ok_decode = false;
 
-    // Scope font_bytes borrow strictly to edge decoding before writing to c.pixels
-    {
-        let data = c.font_bytes[..];
-        let goff, glen = ttf_glyph_range(f, data, gid);
-        if goff >= 0 {
-            if glen == 0 {
-                empty_glyph = true;
-                ok_decode = true;
-            } else if glen >= 10 && goff + glen <= data.len {
-                let scale: f64 = (size_px as f64) / max(1, f.units_per_em);
-                let baseline_y: f64 = y_in + f.ascent * scale;
-                let origin_x = x_in as f64;
-                let n_contours = ob_be16s(data, goff);
-                if n_contours > 0 {
-                    ok_decode = decode_simple_glyf_edges(data, goff, glen, origin_x, baseline_y, scale, edges, min_x, min_y, max_x, max_y);
-                } else if n_contours < 0 {
-                    var p = goff + 10;
-                    var comps = 0;
-                    while p + 4 <= goff + glen && comps < 4 {
-                        let cflags = ob_be16(data, p);
-                        let cgid = ob_be16(data, p + 2);
-                        p += 4;
-                        var dx: i64 = 0;
-                        var dy: i64 = 0;
-                        if (cflags & 0x0001) != 0 {
-                            if p + 4 > goff + glen { break; }
-                            dx = ob_be16s(data, p); dy = ob_be16s(data, p + 2); p += 4;
-                        } else {
-                            if p + 2 > goff + glen { break; }
-                            let b0: i64 = data[p]; let b1: i64 = data[p + 1]; p += 2;
-                            dx = if b0 >= 128 { b0 - 256 } else { b0 };
-                            dy = if b1 >= 128 { b1 - 256 } else { b1 };
-                        }
-                        if (cflags & 0x0008) != 0 { p += 2; }
-                        else if (cflags & 0x0040) != 0 { p += 4; }
-                        else if (cflags & 0x0080) != 0 { p += 8; }
-                        let sub_off, sub_len = ttf_glyph_range(f, data, cgid);
-                        if sub_off >= 0 && sub_len >= 10 {
-                            let _ = decode_simple_glyf_edges(
-                                data, sub_off, sub_len,
-                                origin_x + dx * scale,
-                                baseline_y - dy * scale,
-                                scale, edges, min_x, min_y, max_x, max_y
-                            );
-                        }
-                        comps++;
-                        if (cflags & 0x0020) == 0 { break; }
+    let goff, glen = ttf_glyph_range(f, data, gid);
+    if goff >= 0 {
+        if glen == 0 {
+            ok_decode = true;
+        } else if glen >= 10 && goff + glen <= data.len {
+            let n_contours = ob_be16s(data, goff);
+            if n_contours > 0 {
+                ok_decode = decode_simple_glyf_edges(data, goff, glen, origin_x, baseline_y, scale, edges);
+            } else if n_contours < 0 {
+                var p = goff + 10;
+                var comps = 0;
+                while p + 4 <= goff + glen && comps < 4 {
+                    let cflags = ob_be16(data, p);
+                    let cgid = ob_be16(data, p + 2);
+                    p += 4;
+                    var dx: i64 = 0;
+                    var dy: i64 = 0;
+                    if (cflags & 0x0001) != 0 {
+                        if p + 4 > goff + glen { break; }
+                        dx = ob_be16s(data, p); dy = ob_be16s(data, p + 2); p += 4;
+                    } else {
+                        if p + 2 > goff + glen { break; }
+                        let b0: i64 = data[p]; let b1: i64 = data[p + 1]; p += 2;
+                        dx = if b0 >= 128 { b0 - 256 } else { b0 };
+                        dy = if b1 >= 128 { b1 - 256 } else { b1 };
                     }
-                    ok_decode = edges.len > 0;
-                } else {
-                    empty_glyph = true;
-                    ok_decode = true;
+                    if (cflags & 0x0008) != 0 { p += 2; }
+                    else if (cflags & 0x0040) != 0 { p += 4; }
+                    else if (cflags & 0x0080) != 0 { p += 8; }
+                    let sub_off, sub_len = ttf_glyph_range(f, data, cgid);
+                    if sub_off >= 0 && sub_len >= 10 {
+                        let _ = decode_simple_glyf_edges(
+                            data, sub_off, sub_len,
+                            origin_x + dx * scale,
+                            baseline_y - dy * scale,
+                            scale, edges
+                        );
+                    }
+                    comps++;
+                    if (cflags & 0x0020) == 0 { break; }
                 }
+                ok_decode = edges.len > 0;
+            } else {
+                ok_decode = true;
             }
         }
     }
+    return ok_decode;
+}
 
-    if !ok_decode { return false; }
-    if empty_glyph { return true; }
+fn paint_outline(c: Canvas&, edges: const OutlineEdge[:], color: Rgba,
+                 clip_x0: i64, clip_y0: i64, clip_x1: i64, clip_y1: i64) -> bool {
+    if edges.len == 0 { return true; }
+    var min_x = edges[0].x0;
+    var min_y = edges[0].y0;
+    var max_x = min_x;
+    var max_y = min_y;
+    for e in edges {
+        min_x = min(min_x, min(e.x0, e.x1));
+        max_x = max(max_x, max(e.x0, e.x1));
+        min_y = min(min_y, e.y0);
+        max_y = max(max_y, e.y1);
+    }
 
     let bx0 = max(max(0, clip_x0), (min_x as i64) - 1);
     let by0 = max(max(0, clip_y0), (min_y as i64) - 1);
@@ -385,7 +363,7 @@ fn draw_ttf_glyph_aa_on_canvas(
         while px_rel < bw {
             let cov = row_cov[px_rel];
             if cov > 0 {
-                let alpha = (cov * 255 + 8) / 16;
+                let alpha = (cov * color.a + 8) / 16;
                 if policy::alpha_blend_byte_ok(alpha) {
                     set_pixel(c, bx0 + px_rel, py, rgba(color.r, color.g, color.b, alpha));
                 }

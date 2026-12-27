@@ -20,3 +20,15 @@ fn test_grapheme_clusters_and_utf16_offsets() {
     assert(grapheme::utf16_to_byte_offset(emoji, 3) == 5);
     assert(grapheme::utf16_to_byte_offset(emoji, 4) == 6);
 }
+
+fn test_offsets_and_measure_agree_on_clusters() {
+    var stops: i64[>..] = [];
+    let text = "中é👩🏽‍💻🇨🇳\r\n";
+    grapheme::offsets(text, stops);
+    let n, _, _ = grapheme::measure(text);
+    assert(n == 5 && stops.len == 6);
+    assert(stops[0] == 0 && stops[1] == 3 && stops[2] == 6);
+    assert(stops[3] == 21 && stops[4] == 29 && stops[5] == text.len);
+    grapheme::offsets("", stops);
+    assert(stops.len == 1 && stops[0] == 0);
+}

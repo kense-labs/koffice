@@ -1,0 +1,17 @@
+{
+  "format": "aster.office.native-replay",
+  "schemaVersion": 1,
+  "documentKind": "word",
+  "scope": "/",
+  "base": "blank",
+  "baseSha256": "f500ebc449630128a0b06364148c048c639b137ef32635be2f81335a51462cc2",
+  "resultSha256": "db971208a378facf29d6203f6b180b5755fb8b0b61773c3bec7dae32b837a747",
+  "mutations": [
+    {
+      "operation": "add-table",
+      "parent": "/body",
+      "rows": 2,
+      "columns": 2
+    }
+  ]
+}

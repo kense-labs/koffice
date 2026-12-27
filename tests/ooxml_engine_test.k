@@ -1,6 +1,7 @@
 import std;
 import koffice_opc;
 import koffice_docx;
+import koffice_xml;
 
 fn test_ooxml_docx_add_query_replace_swap_remove_and_merge() {
     var raw: u8[>..] = [];
@@ -76,4 +77,24 @@ fn test_ooxml_xlsx_and_pptx_mutations() {
     var spath: u8[>..] = [];
     assert(ooxml_edit::add_slide(pbook, spath, node));
     assert(spath[..] == "/slide[1]");
+}
+
+fn test_xlsx_set_preserves_order_for_formula_writes() {
+    var raw: u8[>..] = [];
+    assert(markup::create_blank_xlsx(raw));
+    var book = opc::Book { .. };
+    assert(opc::open(raw[..],book));
+    var node: u8[>..] = [];
+    assert(ooxml_edit::set_value(book,"/Sheet1/B2","4",true,node));
+    assert(ooxml_edit::set_value(book,"/Sheet1/B1","3",true,node));
+    assert(ooxml_edit::set_value(book,"/Sheet1/A1","label",false,node));
+    assert(ooxml_edit::set_value(book,"/Sheet1/B1","5",true,node));
+    let sheet = opc::read(book,"xl/worksheets/sheet1.xml");
+    var rows: xml_dom::Span[>..] = [];
+    assert(xml_dom::find_spans_at_depth(sheet,"row",3,rows));
+    assert(rows.len == 2);
+    let first = sheet[rows[0].start..rows[0].end];
+    assert(find(first,"r=\"A1\"") > 0 && find(first,"r=\"B1\"") > find(first,"r=\"A1\""));
+    assert(find(first,"<v>5</v>") > 0 && find(first,"<v>3</v>") < 0);
+    assert(find(sheet[rows[1].start..rows[1].end],"r=\"B2\"") > 0);
 }

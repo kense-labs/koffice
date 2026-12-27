@@ -33,6 +33,7 @@ struct MdBlock {
     task_index: i64 = -1, // 0-based task list index
     line_start: i64 = 0,  // 0-based line number
     line_end: i64 = 0,
+    source_offset: i64 = -1, // Byte of the checkbox mark or start of the table.
     text_off: i64 = 0,
     text_len: i64 = 0,
     meta_off: i64 = 0,    // fenced code language or table cols count
@@ -266,19 +267,15 @@ fn parse(src: const u8[:], doc: MdDocument&) -> bool {
         // 4. GFM Pipe Table (header + delimiter row)
         if find(t, "|") >= 0 && li + 1 < lstarts.len && is_table_delim_line(trim(src[lstarts[li + 1]..lends[li + 1]])) {
             let start_li = li;
-            var tbl: u8[>..] = [];
-            tbl.append(line);
             li++;
             while li < lstarts.len {
                 let rl = src[lstarts[li]..lends[li]];
                 if trim(rl).len == 0 || find(rl, "|") < 0 { break; }
-                tbl.push('\n');
-                tbl.append(rl);
                 li++;
             }
-            let toff, tlen = push_pool(doc, tbl[..]);
+            let toff, tlen = push_pool(doc, src[lstarts[start_li]..lends[li-1]]);
             doc.blocks.push(MdBlock {
-                kind: BLOCK_TABLE, line_start: start_li, line_end: li - 1,
+                kind: BLOCK_TABLE, line_start: start_li, line_end: li - 1, source_offset: lstarts[start_li],
                 text_off: toff, text_len: tlen, ..
             });
             doc.stats.table_count++;
@@ -305,7 +302,8 @@ fn parse(src: const u8[:], doc: MdDocument&) -> bool {
             let toff, tlen = push_pool(doc, item);
             doc.blocks.push(MdBlock {
                 kind: BLOCK_TASK, checked: chk, task_index: task_idx,
-                line_start: li, line_end: li, text_off: toff, text_len: tlen, ..
+                line_start: li, line_end: li, source_offset: lstarts[li]+find(line,t)+3,
+                text_off: toff, text_len: tlen, ..
             });
             task_idx++;
             doc.stats.task_total++;
@@ -393,36 +391,228 @@ fn serialize(doc: const MdDocument&, out: u8[>..]&) {
 // Bidirectional task-list checkbox toggle directly on raw Markdown source (preserves surrounding formatting).
 fn toggle_task_checkbox(src: const u8[:], target_idx: i64, out: u8[>..]&) -> bool {
     out.clear();
-    var idx = 0;
-    var pos = 0;
-    var toggled = false;
-    while pos <= src.len {
-        var e = pos;
-        while e < src.len && src[e] != '\n' { e++; }
-        let line = src[pos..e];
-        // Skip leading whitespace
-        var ws = 0;
-        while ws < line.len && (line[ws] == ' ' || line[ws] == '\t') { ws++; }
-        let rest = line[ws..];
-        if rest.len >= 5 && (rest[0] == '-' || rest[0] == '*' || rest[0] == '+') &&
-           rest[1] == ' ' && rest[2] == '[' &&
-           (rest[3] == ' ' || rest[3] == 'x' || rest[3] == 'X') && rest[4] == ']' {
-            if idx == target_idx {
-                out.append(line[..ws + 3]);
-                if rest[3] == ' ' { out.push('x'); } else { out.push(' '); }
-                out.append(line[ws + 4..]);
-                toggled = true;
-            } else {
-                out.append(line);
-            }
-            idx++;
-        } else {
-            out.append(line);
+    var doc = MdDocument { .. };
+    if !parse(src,doc) { return false; }
+    for blk in doc.blocks {
+        if blk.kind == BLOCK_TASK && blk.task_index == target_idx {
+            let mark = blk.source_offset;
+            out.append(src[..mark]);
+            out.push(if blk.checked { ' ' } else { 'x' });
+            out.append(src[mark+1..]);
+            return true;
         }
-        if e < src.len { out.push('\n'); pos = e + 1; }
-        else { break; }
     }
-    return toggled;
+    out.append(src);
+    return false;
+}
+
+// Cell spans refer to the original table bytes including indentation and CRLF.
+// The delimiter line is syntax only. An empty padded cell has one insertion stop.
+struct TableCell {
+    row: i64 = -1,
+    col: i64 = -1,
+    columns: i64 = 0,
+    first: i64 = 0,
+    last: i64 = 0,
+    next_line: i64 = 0,
+    next_col: i64 = 0,
+    line_end: i64 = -1,
+}
+
+fn table_pipe(data: const u8[:], from: i64, end: i64) -> i64 {
+    var i = from;
+    while i < end && data[i] != '|' {
+        if data[i] == '\\' && i+1 < end { i++; }
+        i++;
+    }
+    return i;
+}
+
+fn next_cell(data: const u8[:], cell: TableCell&) -> bool {
+    if cell.next_col > cell.line_end || cell.col+1 >= cell.columns {
+        var start = cell.next_line;
+        if start >= data.len { return false; }
+        var end = start;
+        while end < data.len && data[end] != '\n' { end++; }
+        cell.next_line = end+1;
+        let eol = if end > start && data[end-1] == '\r' { end-1 } else { end };
+        while start < end && (data[start] == ' ' || data[start] == '\t') { start++; }
+        while end > start && (data[end-1] == ' ' || data[end-1] == '\t' || data[end-1] == '\r') { end--; }
+        if start < end && data[start] == '|' { start++; }
+        var outer_pipe = false;
+        if start < end && data[end-1] == '|' {
+            var p = end-1;
+            while p > start && data[p-1] == '\\' { p--; }
+            if (end-1-p)%2 == 0 { outer_pipe = true; end--; }
+        }
+        if !outer_pipe { end = eol; }
+        cell.row++;
+        cell.col = -1;
+        cell.next_col = start;
+        cell.line_end = end;
+        if cell.row == 0 {
+            var p = start;
+            while p <= end {
+                cell.columns++;
+                p = table_pipe(data,p,end)+1;
+            }
+            while cell.next_line < data.len && data[cell.next_line] != '\n' { cell.next_line++; }
+            cell.next_line++;
+        }
+    }
+    cell.col++;
+    let start = cell.next_col;
+    let end = table_pipe(data,start,cell.line_end);
+    cell.next_col = end+1;
+    var first = start;
+    var last = end;
+    while first < end && (data[first] == ' ' || data[first] == '\t') { first++; }
+    while last > first && (data[last-1] == ' ' || data[last-1] == '\t') { last--; }
+    if first == end && end > start { first = start+1; last = first; }
+    cell.first = first;
+    cell.last = last;
+    return true;
+}
+
+fn cell_at(doc: const MdDocument&, pos: i64) -> i64,i64 {
+    for blk in doc.blocks {
+        if blk.kind != BLOCK_TABLE || pos < blk.source_offset || pos > blk.source_offset+blk.text_len { continue; }
+        var cell = TableCell { .. };
+        while next_cell(doc.text_pool[blk.text_off..blk.text_off+blk.text_len],cell) {
+            if pos < blk.source_offset+cell.first { break; }
+            // A typed space leaves the caret beyond the trimmed text but
+            // before the pipe. Keep escaping subsequent visual input.
+            if pos < blk.source_offset+cell.next_col {
+                return blk.source_offset+cell.first,max(pos,blk.source_offset+cell.last);
+            }
+        }
+        break;
+    }
+    return -1,-1;
+}
+
+// Selection positions are UTF-16. A row insertion has a byte offset so
+// desktop history only stores the new bytes, including the line ending.
+struct CellMove {
+    anchor: i64 = -1,
+    head: i64 = -1,
+    insert_at: i64 = -1,
+}
+
+// The parser can display ragged tables. Keyboard traversal must not skip
+// cells or insert in a row whose source shape differs from its header.
+fn cell_move(doc: const MdDocument&, src: const u8[:], anchor: i64, head: i64, backwards: bool,
+             row: u8[>..]&) -> CellMove {
+    row.clear();
+    let none = CellMove { .. };
+    let lo = grapheme::utf16_to_byte_offset(src,min(anchor,head));
+    let hi = grapheme::utf16_to_byte_offset(src,max(anchor,head));
+    if lo < 0 || hi < lo { return none; }
+    for blk in doc.blocks {
+        let base = blk.source_offset;
+        let end = base+blk.text_len;
+        if blk.kind != BLOCK_TABLE || lo < base || hi > end { continue; }
+        let data = src[base..end];
+        let newline = find(data,"\n");
+        if newline < 1 { return none; }
+        let delimiter = data[newline+1..];
+        var widths = TableCell { .. };
+        let br = find(delimiter,"\n");
+        let width = if br < 0 { delimiter.len } else { br };
+        let line = delimiter[..width];
+        while next_cell(line,widths) {
+            let part = line[widths.first..widths.last];
+            var start = 0;
+            var stop = part.len;
+            if starts_with(part,":") { start++; }
+            if ends_with(part,":") { stop--; }
+            if stop <= start { return none; }
+            for ch in part[start..stop] { if ch != '-' { return none; } }
+        }
+        var cell = TableCell { .. };
+        var previous = TableCell { .. };
+        var target = TableCell { .. };
+        var active = false;
+        while next_cell(data,cell) {
+            if cell.columns != widths.columns || (cell.col+1 == cell.columns) != (cell.next_col > cell.line_end) {
+                return none;
+            }
+            if active && !backwards && target.row < 0 { target = cell; }
+            if lo >= base+cell.first && hi < base+cell.next_col {
+                active = true;
+                if backwards { target = previous; }
+            }
+            previous = cell;
+        }
+        if !active { return none; }
+        if target.row >= 0 {
+            let a = grapheme::utf16_len(src[..base+target.first]);
+            return CellMove { anchor: a, head: a+grapheme::utf16_len(data[target.first..target.last]), .. };
+        }
+        if backwards { return none; }
+        var indent = 0;
+        while indent < newline && (data[indent] == ' ' || data[indent] == '\t') { indent++; }
+        let eol = if data[newline-1] == '\r' { "\r\n" } else { "\n" };
+        if src.len+eol.len+indent+1+3*cell.columns > 20971520 { return none; }
+        format(row,eol,data[..indent],"|");
+        let caret = grapheme::utf16_len(src[..end])+row.len+1;
+        for _ in cell.columns { row.append("  |"); }
+        return CellMove { anchor: caret, head: caret, insert_at: end };
+    }
+    return none;
+}
+
+// A pipe escape, an escaped backslash or a serialized line break represents
+// one visual edit. Pointer placement and keyboard movement share these stops.
+fn cell_offsets(data: const u8[:], offsets: i64[>..]&) {
+    grapheme::offsets(data,offsets);
+    var keep = 0;
+    var through = 0;
+    for i in offsets.len {
+        let pos = offsets[i];
+        if pos < through { continue; }
+        offsets[keep] = pos;
+        keep++;
+        if pos+1 < data.len && data[pos] == '\\' && (data[pos+1] == '|' || data[pos+1] == '\\') {
+            through = pos+2;
+        } else if starts_with(data[pos..],"<br>") { through = pos+4; }
+    }
+    offsets.resize(keep,0);
+}
+
+// Protect table syntax only when the entire edit lies in a single visual cell.
+fn cell_input(doc: const MdDocument&, src: const u8[:], a: i64, b: i64, text: const u8[:], out: u8[>..]&) -> bool {
+    let first,last = cell_at(doc,grapheme::utf16_to_byte_offset(src,min(a,b)));
+    if first < 0 { return false; }
+    let end = grapheme::utf16_to_byte_offset(src,max(a,b));
+    if end < first || end > last { return false; }
+    out.clear();
+    for i in text.len {
+        let ch = text[i];
+        if ch == '\r' && i+1 < text.len && text[i+1] == '\n' { continue; }
+        if ch == '\n' || ch == '\r' { out.append("<br>"); continue; }
+        if ch == '|' || ch == '\\' { out.push('\\'); }
+        out.push(ch);
+    }
+    return true;
+}
+
+fn insert_table(before: const u8[:], after: const u8[:], visual: bool, out: u8[>..]&) -> i64,i64,bool {
+    out.append(before);
+    if before.len > 0 && !ends_with(before,"\n\n") {
+        if !ends_with(before,"\n") { out.push('\n'); }
+        out.push('\n');
+    }
+    let first = grapheme::utf16_len(out[..])+2;
+    if visual { out.append("|  |  |  |"); }
+    else { out.append("| Column 1 | Column 2 | Column 3 |"); }
+    out.append("\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |");
+    if after.len > 0 && !starts_with(after,"\n\n") {
+        if !starts_with(after,"\n") { out.push('\n'); }
+        out.push('\n');
+    }
+    out.append(after);
+    return first,if visual { first } else { first+8 },true;
 }
 
 // UTF-16 source-mode formatting commands (exact parity with aster-office source commands).
@@ -526,17 +716,114 @@ fn apply_source_command(
         return new_u16, new_u16, true;
     }
 
-    if cmd == "table" {
-        out.append(before);
-        if before.len > 0 && before[before.len - 1] != '\n' { out.push('\n'); }
-        out.append("| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n");
-        out.append(after);
-        let new_u16 = grapheme::utf16_len(out[..]) - grapheme::utf16_len(after);
-        return new_u16, new_u16, true;
-    }
+    if cmd == "table" { return insert_table(before,after,false,out); }
 
     out.append(src);
     return s_u16, e_u16, false;
+}
+
+// Work on the block containing the selection. The source representation
+// retains surrounding newlines. Visual blocks have a trailing empty paragraph.
+fn block_command(src: const u8[:], sb: i64, eb: i64, cmd: const u8[:], visual: bool, out: u8[>..]&) -> i64, i64, bool {
+    var first = sb;
+    while first > 0 && src[first-1] != '\n' { first--; }
+    var last = eb;
+    while last < src.len && src[last] != '\n' { last++; }
+    let body = src[first..last];
+    let align = starts_with(cmd,"align-");
+    if align && cmd != "align-left" && cmd != "align-center" && cmd != "align-right" && cmd != "align-justify" {
+        return 0,0,false;
+    }
+    out.append(src[..first]);
+    let start = grapheme::utf16_len(out[..]);
+    var i = 0;
+    while i <= body.len {
+        var j = i;
+        while j < body.len && body[j] != '\n' { j++; }
+        let line = body[i..j];
+        var a = 0;
+        var b = line.len;
+        if align {
+            let open = "<p style=\"text-align: ";
+            if starts_with(line,open) && ends_with(line,"</p>") {
+                let stop = find(line,"\">");
+                if stop > open.len && stop+2 <= b-4 {
+                    let previous = line[open.len..stop];
+                    if previous == "left" || previous == "center" || previous == "right" || previous == "justify" {
+                        a = stop+2;
+                        b -= 4;
+                    }
+                }
+            }
+            if cmd != "align-left" { out.append(open); out.append(cmd[6..]); out.append("\">"); }
+        } else {
+            var n = 0;
+            while n < b && line[n] == '#' && n < 6 { n++; }
+            if n != 0 && n < b && line[n] == ' ' { a = n+1; }
+            if cmd != "paragraph" {
+                for _ in (cmd[1] as i64 - 48) { out.push('#'); }
+                out.push(' ');
+            }
+        }
+        out.append(line[a..b]);
+        if align && cmd != "align-left" { out.append("</p>"); }
+        if j == body.len { break; }
+        out.push('\n');
+        i = j+1;
+    }
+    let end = grapheme::utf16_len(out[..]);
+    if visual && !align && last == src.len { out.append("\n\n"); }
+    out.append(src[last..]);
+    return start,end,true;
+}
+
+fn apply_editor_command(src: const u8[:], start: i64, end: i64, mode: i64, cmd: const u8[:],
+                        arg: const u8[:], label: const u8[:], out: u8[>..]&) -> i64, i64, bool {
+    out.clear();
+    let lo = min(start,end);
+    let hi = max(start,end);
+    let sb = grapheme::utf16_to_byte_offset(src,lo);
+    let eb = grapheme::utf16_to_byte_offset(src,hi);
+    if sb < 0 || eb < 0 || mode < MODE_VISUAL || mode > MODE_SPLIT { return start,end,false; }
+    let visual = mode == MODE_VISUAL;
+    if visual && cmd == "table" { return insert_table(src[..sb],src[eb..],true,out); }
+    if cmd == "paragraph" || starts_with(cmd,"align-") ||
+       (cmd.len == 2 && cmd[0] == 'h' && cmd[1] >= '1' && cmd[1] <= '6') {
+        return block_command(src,sb,eb,cmd,visual,out);
+    }
+    if cmd == "replace" {
+        out.append(src[..sb]);
+        out.append(arg);
+        out.append(src[eb..]);
+        let next = lo + grapheme::utf16_len(arg);
+        return next,next,true;
+    }
+    if cmd == "link" || cmd == "image" || cmd == "link-edit" || cmd == "link-remove" {
+        let selection = src[sb..eb];
+        let change = cmd == "link-edit" || cmd == "link-remove";
+        let cut = find(selection,"](");
+        if change && (!starts_with(selection,"[") || cut < 1 || !ends_with(selection,")") ||
+                      contains(selection,'\n') || find(selection[cut+2..],"](") >= 0) { return start,end,false; }
+        let old = if change { selection[1..cut] } else { selection };
+        let remove = cmd == "link-remove";
+        let text = if !remove && label.len > 0 { label } else { old };
+        if !remove && (!validate_url(arg) || contains(arg,'\n') || contains(arg,'\r') ||
+                       contains(arg,')') || contains(text,']') || contains(text,'\n')) { return start,end,false; }
+        out.append(src[..sb]);
+        if !remove { if cmd == "image" { out.push('!'); } out.push('['); }
+        let left = grapheme::utf16_len(out[..]);
+        out.append(text);
+        let right = left + grapheme::utf16_len(text);
+        if !remove { out.append("]("); out.append(arg); out.push(')'); }
+        out.append(src[eb..]);
+        return left,right,true;
+    }
+    let a,b,ok = apply_source_command(src,lo,hi,cmd,arg,out);
+    if ok && visual && eb == src.len &&
+       (cmd == "quote" || cmd == "bullet" || cmd == "ordered" || cmd == "task" || cmd == "code_block") {
+        out.append("\n\n");
+    }
+    return a,b,ok;
 }
 
 // Compute split-pane widths respecting min_source=240, min_preview=280, splitter=8.

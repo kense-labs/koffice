@@ -1,0 +1,196 @@
+{
+  "capabilities": {
+    "abi": 1,
+    "version": "0.1.0-preview.6",
+    "channel": "preview",
+    "commands": {
+      "docx": [
+        "type_text",
+        "replace_text"
+      ],
+      "xlsx": [
+        "set_cell",
+        "set_number",
+        "set_formula"
+      ],
+      "pptx": [
+        "add_slide"
+      ],
+      "md": [
+        "type_text",
+        "format_markdown"
+      ],
+      "pdf": [
+        "rotate_pdf"
+      ]
+    },
+    "maxSessions": 16,
+    "maxHistory": 32,
+    "maxBatch": 32,
+    "ai": "host-approval",
+    "assignedReview": true,
+    "render": "rgba8",
+    "collaboration": true,
+    "maxRooms": 1,
+    "pointerSelection": ["xlsx"],
+    "controlledDrafts": {"tls": true, "defaultEnabled": false, "defaultSeconds": 28800, "maxSeconds": 86400},
+    "roomDrafts": ["docx", "xlsx"],
+    "roomReview": [
+      "docx",
+      "xlsx"
+    ],
+    "maxReviewBatch": 32,
+    "maxTasks": 4,
+    "asyncTasks": [
+      "inspect",
+      "query",
+      "batch"
+    ],
+    "storage": "host-compare-and-swap"
+  },
+  "statuses": {
+    "OK": 0,
+    "INVALID_HANDLE": -1,
+    "INVALID_ARGUMENT": -2,
+    "INVALID_FILE": -3,
+    "READ_ONLY": -4,
+    "STALE": -5,
+    "DIRTY": -6,
+    "LIMIT": -7,
+    "REJECTED": -8,
+    "NO_HISTORY": -9,
+    "NO_EXPORT": -10,
+    "BUSY": -11,
+    "NEED_APPROVAL": -12,
+    "EXPIRED": -13,
+    "RENDER_FAILED": -14,
+    "COMMIT_UNKNOWN": -15,
+    "CANCELLED": -16,
+    "STORAGE_CONFLICT": -17
+  },
+  "groups": [
+    {
+      "title": "运行时和事件",
+      "contract": "One runtime per library load. Release resources before shutdown.",
+      "usage": "在初始化线程串行调用，轮询事件时处理 EventsDropped 并刷新快照。",
+      "functions": [
+        "ko_v1_runtime_create(void)",
+        "ko_v1_runtime_destroy(int64_t rt)",
+        "ko_v1_runtime_capabilities(int64_t rt, ko_bytes out)",
+        "ko_v1_runtime_fonts(int64_t rt, ko_bytes path)",
+        "ko_v1_error_message(int64_t status, ko_bytes out)",
+        "ko_v1_event_poll(int64_t rt, ko_bytes out)"
+      ]
+    },
+    {
+      "title": "文档和会话",
+      "contract": "Revisions increase across edits, undo and redo. Acknowledge only after durable storage.",
+      "usage": "操作须携带当前版本。导出保留脏标志，保存成功后确认。",
+      "functions": [
+        "ko_v1_session_open(int64_t rt, ko_bytes kind, ko_bytes data, int64_t readonly)",
+        "ko_v1_session_create(int64_t rt, ko_bytes kind)",
+        "ko_v1_session_close(int64_t id, int64_t discard)",
+        "ko_v1_session_readonly(int64_t id, int64_t readonly)",
+        "ko_v1_session_revision(int64_t id)",
+        "ko_v1_session_snapshot(int64_t id, ko_bytes out)",
+        "ko_v1_session_inspect(int64_t id, ko_bytes out)",
+        "ko_v1_session_query(int64_t id, ko_bytes term, ko_bytes out)",
+        "ko_v1_session_execute(int64_t id, int64_t expected, ko_bytes command)",
+        "ko_v1_session_apply_batch(int64_t id, int64_t expected, ko_bytes batch)",
+        "ko_v1_session_undo(int64_t id, int64_t expected)",
+        "ko_v1_session_redo(int64_t id, int64_t expected)",
+        "ko_v1_session_export(int64_t id, int64_t expected, ko_bytes out)",
+        "ko_v1_session_acknowledge_save(int64_t id, int64_t expected)",
+        "ko_v1_session_bind_review(int64_t id, ko_bytes tenant, ko_bytes document, ko_bytes reviewer)"
+      ]
+    },
+    {
+      "title": "建议与审批",
+      "contract": "Authenticate the reviewer and bind the exact preview before approving a named review.",
+      "usage": "指定审批后由可信宿主核验身份和摘要，只有被批准的版本允许应用。",
+      "functions": [
+        "ko_v1_ai_review_decide(int64_t id, int64_t proposal, ko_bytes reviewer, ko_bytes digest, int64_t approve)",
+        "ko_v1_ai_propose(int64_t id, int64_t expected, ko_bytes actor, ko_bytes batch, int64_t ttl_ms)",
+        "ko_v1_ai_preview(int64_t id, int64_t proposal, ko_bytes out)",
+        "ko_v1_ai_preview_bytes(int64_t id, int64_t proposal, ko_bytes out)",
+        "ko_v1_ai_decide(int64_t id, int64_t proposal, int64_t approve)",
+        "ko_v1_ai_apply(int64_t id, int64_t proposal)"
+      ]
+    },
+    {
+      "title": "协作",
+      "contract": "Synchronous. Use one room per runtime. Reconcile KO_COMMIT_UNKNOWN before retrying.",
+      "usage": "单运行时支持一个同步房间。使用同一操作编号对账，审批提交须核对指定版本。",
+      "functions": [
+        "ko_v1_room_connect(int64_t rt, ko_bytes kind, ko_bytes seed, int64_t port, ko_bytes actor, ko_bytes host, ko_bytes ca_file)",
+        "ko_v1_room_pull(int64_t handle)",
+        "ko_v1_room_submit(int64_t handle, int64_t expected, ko_bytes operation_id, ko_bytes command)",
+        "ko_v1_room_export(int64_t handle, int64_t expected, ko_bytes out)",
+        "ko_v1_room_open_review(int64_t handle, int64_t expected, ko_bytes tenant, ko_bytes reviewer)",
+        "ko_v1_room_apply(int64_t handle, int64_t session, int64_t proposal)",
+        "ko_v1_room_close(int64_t handle)"
+      ]
+    },
+    {
+      "title": "受控房间与报表选区",
+      "contract": "Controlled rooms require TLS and an explicit credential. Pointer coordinates are frame pixels.",
+      "usage": "受控房间使用连接独立凭据。草稿授权截止时间采用 Unix 毫秒，未获授权和已过期返回负状态码。报表指针以当前帧左上角为原点，extend 为 0 或 1，读取选区得到 JSON。",
+      "functions": [
+        "ko_v1_room_connect_controlled(int64_t rt, ko_bytes kind, ko_bytes seed, int64_t port, ko_bytes actor, ko_bytes host, ko_bytes ca_file, ko_bytes credential)",
+        "ko_v1_room_draft_deadline(int64_t handle)",
+        "ko_v1_editor_pointer(int64_t id, int64_t session, int64_t expected, int64_t x, int64_t y, int64_t extend)",
+        "ko_v1_editor_selection(int64_t id, ko_bytes out)"
+      ]
+    },
+    {
+      "title": "人工离线草稿",
+      "contract": "Persist records in the trusted host. Never submit AI operations as drafts. Stop on conflict.",
+      "usage": "断线时在已连接的文档会话准备人工操作。重连后按顺序补交，冲突时保留记录，并对照草稿副本与在线版本。",
+      "functions": [
+        "ko_v1_room_prepare(int64_t handle, int64_t expected, ko_bytes operation_id, ko_bytes command, ko_bytes out)",
+        "ko_v1_room_resume(int64_t handle, ko_bytes record)",
+        "ko_v1_room_draft_copy(int64_t handle, ko_bytes record, ko_bytes out)"
+      ]
+    },
+    {
+      "title": "嵌入编辑器",
+      "contract": "Attach before dispatch. Detach before destroying the view.",
+      "usage": "先挂载再输入，切换标签页后丢弃旧输入。",
+      "functions": [
+        "ko_v1_editor_create(int64_t session, int64_t viewer)",
+        "ko_v1_editor_attach(int64_t id, int64_t width, int64_t height)",
+        "ko_v1_editor_configure(int64_t id, int64_t dark, int64_t english, int64_t compact)",
+        "ko_v1_editor_set_session(int64_t id, int64_t session)",
+        "ko_v1_editor_dispatch(int64_t id, int64_t session, int64_t expected, ko_bytes command)",
+        "ko_v1_editor_resize(int64_t id, int64_t width, int64_t height)",
+        "ko_v1_editor_render(int64_t id, ko_bytes out)",
+        "ko_v1_editor_detach(int64_t id)",
+        "ko_v1_editor_destroy(int64_t id)"
+      ]
+    },
+    {
+      "title": "后台任务",
+      "contract": "inspect/query/batch. Poll returns KO_BUSY until terminal and commits staged batches once. Cancel before poll, drain and release.",
+      "usage": "启动后获得请求编号。轮询至终态，成功后读取结果并释放。后台任务仅用于可信宿主，AI 提案走独立审批流程。",
+      "functions": [
+        "ko_v1_task_start(int64_t id, int64_t expected, ko_bytes action, ko_bytes argument)",
+        "ko_v1_task_poll(int64_t request)",
+        "ko_v1_task_cancel(int64_t request)",
+        "ko_v1_task_result(int64_t request, ko_bytes out)",
+        "ko_v1_task_release(int64_t request)"
+      ]
+    },
+    {
+      "title": "宿主条件保存",
+      "contract": "Use provider CAS with the bound version. Finish a ticket once with OK and the returned version, or CONFLICT, CANCELLED or REJECTED and empty version.",
+      "usage": "绑定存储版本，开始保存并导出。宿主执行条件写入后按实际结果回传票据。冲突须保留草稿，未确定写入结果时先向存储提供者对账。",
+      "functions": [
+        "ko_v1_storage_bind(int64_t id, ko_bytes version)",
+        "ko_v1_storage_version(int64_t id, ko_bytes out)",
+        "ko_v1_storage_begin(int64_t id, int64_t expected, ko_bytes version)",
+        "ko_v1_storage_export(int64_t id, int64_t ticket, ko_bytes out)",
+        "ko_v1_storage_finish(int64_t id, int64_t ticket, int64_t status, ko_bytes version)"
+      ]
+    }
+  ]
+}

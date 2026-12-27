@@ -97,13 +97,49 @@ struct PivotRow {
     count: i64 = 0,
 }
 
+// Half-open sheet coordinates. A hidden run has zero pitch and is
+// skipped as one interval even when it spans thousands of hidden columns.
+struct SheetDimension {
+    sheet: i64,
+    first: i64,
+    after: i64,
+    pitch: i64,
+}
+
+// Direct SpreadsheetML alignment is independent of values. A formatted
+// blank has no formula-engine entry but retains its style on later input.
+struct GridAlignment {
+    horizontal: i64 = 0, // unspecified, left, center, right
+    vertical: i64 = 0,   // unspecified, top, center, bottom
+}
+
+struct AlignedCell {
+    key: i64,
+    alignment: GridAlignment,
+}
+
+struct GridPane {
+    rows: i64 = 0,
+    cols: i64 = 0,
+    first_row: i64 = 0,
+    first_col: i64 = 0,
+}
+
 root struct SpreadsheetModel {
+    grid_panes: GridPane[>..] = [],
+    default_alignment: GridAlignment = GridAlignment { .. },
+    aligned_cells: AlignedCell[>..] = [],
     date_system: i64 = DATE_1900,
     dirty: bool = false,
+    has_defined_names: bool = false,
     active_sheet: i64 = 0,
     sheet_count: i64 = 1,
     active_row: i64 = 0,
     active_col: i64 = 0,
+    row_dimensions: SheetDimension[>..] = [],
+    column_dimensions: SheetDimension[>..] = [],
+    used_columns: i64[>..] = [],
+    measured_cells: i64 = 0,
     merges: MergeRange[>..] = [],
     validations: DataValidation[>..] = [],
     cond_formats: CondFormatRule[>..] = [],
@@ -111,9 +147,36 @@ root struct SpreadsheetModel {
     print_setup: PrintSetup = PrintSetup { .. },
 }
 
+fn grid_alignment(m: const SpreadsheetModel&, sheet: i64, row: i64, col: i64) -> GridAlignment {
+    let key = formula::cell_hash_key(sheet,row,col);
+    var lo = 0;
+    var hi = m.aligned_cells.len;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let cell = m.aligned_cells[mid];
+        if cell.key == key { return cell.alignment; }
+        if cell.key < key { lo = mid+1; } else { hi = mid; }
+    }
+    return m.default_alignment;
+}
+
+fn selection_aligned(m: const SpreadsheetModel&, top: i64, left: i64, bottom: i64, right: i64, command: i64) -> bool {
+    for row in top..bottom+1 {
+        for col in left..right+1 {
+            let cell = grid_alignment(m,m.active_sheet,row,col);
+            if command <= 3 && cell.horizontal != command { return false; }
+            if command > 3 && cell.vertical != command-3 { return false; }
+        }
+    }
+    return true;
+}
+
 fn model_init(m: SpreadsheetModel&, calc: formula::Workbook&) {
+    m.default_alignment = GridAlignment { .. };
+    m.aligned_cells.clear();
     m.date_system = DATE_1900;
     m.dirty = false;
+    m.has_defined_names = false;
     m.active_sheet = 0;
     m.sheet_count = 1;
     m.active_row = 0;
@@ -125,6 +188,11 @@ fn model_init(m: SpreadsheetModel&, calc: formula::Workbook&) {
     calc.tables.clear();
     calc.table_cols.clear();
     calc.recalc_count = 0;
+    m.grid_panes.clear();
+    m.row_dimensions.clear();
+    m.column_dimensions.clear();
+    m.used_columns.clear();
+    m.measured_cells = 0;
     m.merges.clear();
     m.validations.clear();
     m.cond_formats.clear();

@@ -1,0 +1,18 @@
+{
+  "format": "aster.office.native-replay",
+  "schemaVersion": 1,
+  "documentKind": "spreadsheet",
+  "scope": "/",
+  "base": "blank",
+  "baseSha256": "23e33a580c110df27966ad54132ccf18b7c289b0ada8c8c443a71794c43fab21",
+  "resultSha256": "32dd6b8764333f09e4cf2ac9e98a4a45edcc7c51a1901e316ea6f8d10c29f4ca",
+  "mutations": [
+    {
+      "operation": "add-named-range",
+      "namedRange": {
+        "name": "Main",
+        "ref": "Sheet1!A1:B2"
+      }
+    }
+  ]
+}

@@ -1,0 +1,482 @@
+"""Pinned Aster journeys beyond markdown-matrix. Functional probes are partial evidence."""
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+import generate_fixtures as fixtures
+from gate_collaboration import verify_notes
+from sdk_build import LIBRARY, SDK
+from sdk_walk import Library
+from toolchain import ASTER_ROOT, ROOT, dump_json, sha256_file
+
+BASELINE = ROOT / "verification/baseline/office.json"
+APP = ROOT / "target/bin/koffice"
+OUT = ROOT / "target/verification/aster-journeys"
+SAVE = dict(action="save")
+UNDO = dict(action="shortcut", key="z")
+REDO = dict(action="shortcut", key="z", mods=3)
+SHEET = "xl/worksheets/sheet1.xml"
+TITLES = ["封面", "核心判断", "下一步"]
+
+
+def require(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def inputs():
+    paths = [BASELINE, APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
+    paths.extend(ROOT / "scripts" / (name + ".py") for name in
+                 ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain"))
+    return {str(path.relative_to(ROOT)): sha256_file(path) for path in paths}
+
+
+def reference():
+    lock = json.loads(BASELINE.read_bytes())
+    rows = []
+    for suite, names in lock["suites"].items():
+        if suite == "markdown-matrix":
+            continue
+        path = ("apps/studio/tests/e2e/office/host-journeys.acl" if suite == "studio-host"
+                else f"packages/office/tests/e2e/{suite}.acl")
+        studio = suite == "studio-host"
+        root = ASTER_ROOT / "apps/studio" if studio else ASTER_ROOT
+        revision = lock["trees"]["apps/studio"] if studio else lock["revision"]
+        blob = subprocess.check_output(["git", "--no-optional-locks", "-C", root, "show",
+                                        revision + ":" + path.removeprefix("apps/studio/")], timeout=30)
+        blocks = re.findall(r'^    scenario "([^"]+)" \{\n(.*?)^    \}', blob.decode(), re.M | re.S)
+        require([k for k, _ in blocks] == names, f"{path} inventory drift")
+        for name, raw in blocks:
+            steps = []
+            body = re.sub(r"^        (?:surface|timeout_ms) = .*\n", "", raw, flags=re.M)
+            pattern = r'^        (\w+) "([^"]+)" \{(?: [^\n]* \}|\n.*?^        \})$'
+            for match in re.finditer(pattern, body, re.M | re.S):
+                steps.append(dict(action=match[1], id=match[2], acl=match[0]))
+            require("\n".join(s["acl"] for s in steps).strip() == body.strip(), f"Lost step in {name}")
+            require(len(steps) == len({s["id"] for s in steps}), f"Duplicate step in {name}")
+            assertions = [s["id"] for s in steps if s["action"] == "expect"]
+            require(assertions, f"No assertions in {name}")
+            rows.append(dict(id=f"scenario.{suite}.{name}", suite=suite, name=name, source=path,
+                             source_revision=revision, source_sha256=sha256(blob).hexdigest(), body_sha256=sha256(raw.encode()).hexdigest(),
+                             steps=steps, assertions=assertions))
+    require(len(rows) == 44 and sum(len(r["steps"]) for r in rows) == 664
+            and sum(len(r["assertions"]) for r in rows) == 213, "ACL count drift")
+    return rows, lock["revision"]
+
+
+def value(row, step):
+    acl = next(s["acl"] for s in row["steps"] if s["id"] == step)
+    match = re.search(r' (?:value|rendered_text) = (".*") \}$', acl)
+    require(match, f"Missing scalar for {step}")
+    return json.loads(match[1])
+
+
+def desktop(paths, actions):
+    root = paths[0].parent
+    script = root / "inputs.json"
+    script.write_text(json.dumps(actions, ensure_ascii=False), encoding="utf-8")
+    args = [APP]
+    for path in paths:
+        args.extend(["--open", path])
+    run = subprocess.run([*args, "--script", script, "--width", "1280", "--height", "900"],
+                         cwd=root, capture_output=True, timeout=30)
+    require(run.returncode == 0, f"desktop rejected {actions}: {run.stderr[:200]}")
+    state = json.loads(run.stdout)
+    require(state["ok"] and state["eventsProcessed"] == len(actions)
+            and state["tabCount"] == len(paths) and state["path"] == str(paths[state["activeTab"]]),
+            "unexpected desktop state")
+    return state
+
+
+def reopen(path):
+    before = path.read_bytes()
+    s = desktop([path], [])
+    require(s["saveCount"] == s["undoDepth"] == s["redoDepth"] == 0 and not s["dirty"]
+            and path.read_bytes() == before, "reopen changed file or retained history")
+    return s
+
+
+def xml(path, part):
+    with ZipFile(path) as book:
+        return ET.fromstring(book.read(part))
+
+
+def parts(path):
+    with ZipFile(path) as book:
+        return {name: book.read(name).decode() for name in book.namelist()}
+
+
+def document(row, directory):
+    path = directory / "plan.docx"
+    initial = "新项目方案"
+    actions = [dict(action="select_text", paragraph=1, start=0, end=len(initial)),
+               dict(action="ime_commit", text=value(row, "replace-document"))]
+    result = {}
+    for key, extra in (("edited", []), ("original-restored", [UNDO]), ("edit-restored", [UNDO, REDO])):
+        fixtures.make_docx(path, [initial])
+        state = desktop([path], actions + extra + [SAVE])
+        require(not state["dirty"] and state["saveCount"] == 1, "DOCX save")
+        result[key] = "".join(xml(path, "word/document.xml").itertext())
+    reopen(path)
+    result["docx-text-preserved"] = "".join(xml(path, "word/document.xml").itertext())
+    return result
+
+
+def workbook(path):
+    fixtures.make_xlsx(path, [["季度执行计划"], [], [], ["", "", 1, 1, 0]], sheet_name="执行看板")
+    data = parts(path)
+    data[SHEET] = data[SHEET].replace('</row></sheetData>',
+        '<c r="F4"><f>SUM(C4:E4)/3</f></c></row></sheetData>'
+        '<mergeCells count="1"><mergeCell ref="A1:G1"/></mergeCells>')
+    fixtures.write_zip(path, data)
+
+
+def sheet_summary(path):
+    sheet = xml(path, SHEET)
+    names = [s.get("name") for s in xml(path, "xl/workbook.xml").findall(".//{*}sheet")]
+    first = sheet.find(".//{*}c[@r='A1']")
+    formula = sheet.find(".//{*}c[@r='F4']")
+    cached = formula.findtext("{*}v")
+    return dict(sheetNames=names, firstCell="".join(first.itertext()), sheets=len(names),
+                formula="=" + formula.findtext("{*}f"), formulaValue=float(cached) if cached else None,
+                mergedHeading=dict(r=0, c=0, rs=1, cs=7) if sheet.find(".//{*}mergeCell[@ref='A1:G1']") is not None else None)
+
+
+def spreadsheet(row, directory):
+    a, b = directory / "A.xlsx", directory / "B.xlsx"
+    workbook(a)
+    if row["suite"] == "spreadsheet-derived-journeys":
+        state = desktop([a], [SAVE])
+        reopen(a)
+        sheet = sheet_summary(a)
+        return {"no-initial-history": state["undoDepth"] == 0, "formula-preserved": sheet["formula"],
+                "result-preserved": None if sheet["formulaValue"] is None else str(sheet["formulaValue"])}
+    if row["suite"] == "editors-journeys":
+        result = {}
+        for step, assertion in (("edit-cell", "xlsx-text-preserved"), ("edit-again", "second-edit-preserved")):
+            state = desktop([a], [dict(action="set_cell", row=0, col=0, text=value(row, step)), SAVE])
+            require(state["saveCount"] == 1 and not state["dirty"], "sheet save failed")
+            reopen(a)
+            sheet = sheet_summary(a)
+            result[assertion] = sheet["firstCell"]
+        result["sheet-name-preserved"] = sheet["sheetNames"] == ["执行看板"]
+        return result
+    result = {"initial-file": sheet_summary(a), "no-initial-history": reopen(a)["undoDepth"] == 0}
+    edit = dict(action="set_cell", row=0, col=0, text=value(row, "edit"))
+    for key, extra in (("a-file", []), ("undo-file", [UNDO, SAVE]), ("redo-file", [UNDO, SAVE, REDO, SAVE])):
+        workbook(a)
+        shutil.copyfile(a, b)
+        actions = [edit, dict(action="switch_tab", index=0), SAVE, dict(action="switch_tab", index=1), SAVE]
+        state = desktop([b, a], actions + extra)
+        require(state["saveCount"] == 1 + len(extra)//2 and not state["dirty"], "wrong A save count")
+        result[key] = sheet_summary(a)
+        result["b-unchanged"] = sheet_summary(b)
+    result["reopened-no-history"] = reopen(a)["undoDepth"] == 0
+    result["reopened-cell"] = sheet_summary(a)["firstCell"]
+    return result
+
+
+def presentation(row, directory):
+    host = row["suite"] == "studio-host"
+    note = value(row, "edit-note" if host else "edit-notes")
+    a, b = directory / "A.pptx", directory / "B.pptx"
+    fixtures.make_pptx(a, TITLES)
+    data = parts(a)
+    for i, name in enumerate(TITLES, 1):
+        key = f"ppt/slides/slide{i}.xml"
+        data[key] = data[key].replace("<p:cSld>", f'<p:cSld name="{name}">')
+    fixtures.write_zip(a, data)
+    shutil.copyfile(a, b)
+    before = b.read_bytes()
+    state = desktop([b, a] if host else [a], [dict(action="set_notes", index=0, text=note), SAVE])
+    require(state["saveCount"] == 1 and not state["dirty"] and b.read_bytes() == before, "notes save")
+    fresh = reopen(a)
+    require(fresh["deckSlides"] == 3 and fresh["noteBytes"] == len(note.encode()), "notes reopen")
+    verify_notes(a, note)
+    names = [xml(a, f"ppt/slides/slide{i}.xml").find("{*}cSld").get("name") for i in range(1, 4)]
+    if host:
+        return {"actual-pptx": [dict(name=name, **({"notes": note} if i == 0 else {}))
+                                for i, name in enumerate(names)], "notes-preserved": note,
+                "names-preserved": names == TITLES, "no-reopened-history": fresh["undoDepth"] == 0}
+    return {"notes-preserved": note, **{k+"-name-preserved": names[i] == TITLES[i]
+                                         for i, k in enumerate(("cover", "second", "third"))}}
+
+
+def tracked_document(path):
+    fixtures.make_docx(path, ["Original"])
+    data = parts(path)
+    data["word/document.xml"] = data["word/document.xml"].replace("</w:p>",
+        '<w:ins w:id="1" w:author="Reviewer"><w:r><w:t>Reviewed</w:t></w:r></w:ins></w:p>')
+    data["word/settings.xml"] = (f'<w:settings xmlns:w="{fixtures.W_NS}">'
+                                 '<w:trackRevisions w:val="false"/></w:settings>')
+    data["word/_rels/document.xml.rels"] = (
+        f'<Relationships xmlns="{fixtures.REL_NS}"><Relationship Id="rId1" '
+        f'Type="{fixtures.DOC_REL}/settings" Target="settings.xml"/></Relationships>')
+    data["[Content_Types].xml"] = data["[Content_Types].xml"].replace("</Types>",
+        '<Override PartName="/word/settings.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>')
+    fixtures.write_zip(path, data)
+
+
+def word_summary(path):
+    ns = "{" + fixtures.W_NS + "}"
+    body = xml(path, "word/document.xml")
+    ins = list(body.iter(ns+"ins"))
+    tracking = xml(path, "word/settings.xml").find(ns+"trackRevisions").get(ns+"val")
+    return dict(tracking=tracking != "false", trackingXml=tracking, insertions=len(ins),
+                revisionText="".join(t.text or "" for node in ins for t in node.iter(ns+"t")),
+                revisionAuthors=[node.get(ns+"author") for node in ins],
+                text="".join(t.text or "" for t in body.iter(ns+"t")))
+
+
+def word_host(row, directory, lib):
+    a, b = directory / "A.docx", directory / "B.docx"
+    tracked_document(a)
+    shutil.copyfile(a, b)
+    versions, attempts = {}, []
+
+    def load(path):
+        doc = lib.call("session_open", lib.runtime, b"docx", path.read_bytes(), 0)
+        require(doc > 0, f"DOCX open status {doc}")
+        versions[doc] = b"v0"
+        require(lib.call("storage_bind", doc, b"v0") == 0, "storage bind")
+        return doc
+
+    def edit(doc, step):
+        command = json.dumps(dict(action="type_text", text=value(row, step)), ensure_ascii=False).encode()
+        require(lib.call("session_execute", doc, 0, command) == 1, "tracked DOCX edit rejected")
+
+    def dirty(doc):
+        return json.loads(lib.read("session_snapshot", doc))["dirty"]
+
+    def save(doc, file, status=0):
+        rev = lib.call("session_revision", doc)
+        ticket = lib.call("storage_begin", doc, rev, versions[doc])
+        require(ticket > 0, f"begin save {ticket}")
+        content = lib.read("storage_export", doc, ticket)
+        attempts.append(status)
+        version = b"" if status else f"v{len(attempts)}".encode()
+        if not status:
+            file.write_bytes(content)
+            versions[doc] = version
+        require(lib.call("storage_finish", doc, ticket, status, version) == status, "save response")
+        require(lib.read("storage_version", doc) == versions[doc], "wrong external version")
+        if not status:
+            require(not dirty(doc), "successful write left document dirty")
+
+    first = load(a)
+    if row["name"].startswith("word-tracking"):
+        edit(first, "plain-edit")
+        save(first, a)
+        one = word_summary(a)
+        require(lib.call("session_close", first, 0) == 0, "reopen close")
+        first = load(a)
+        edit(first, "second-edit")
+        save(first, a)
+        return {"file-one": one, "file-two": word_summary(a)}
+    original = a.read_bytes()
+    second = load(b)
+    edit(first, "draft-a")
+    save(second, b)
+    result = {"one-attempt": str(len(attempts))}
+    require(dirty(first) and not dirty(second), "session isolation")
+    save(first, a, -8)
+    require(a.read_bytes() == original and lib.call("session_close", first, 0) == -6,
+            "rejected write changed disk or allowed clean close")
+    result.update({"still-one-write": str(attempts.count(0)), "draft-remains-dirty": dirty(first),
+                   "disk-unchanged": word_summary(a)})
+    save(first, a)
+    return {**result, "draft-saved": word_summary(a), "three-attempts": str(len(attempts))}
+
+
+def word(row, directory):
+    # A dedicated process prevents the singleton K runtime from affecting other probes.
+    run = subprocess.run([sys.executable, "-B", Path(__file__).resolve(), "--word-host"],
+                         cwd=directory, input=json.dumps(row), text=True, capture_output=True, timeout=40)
+    require(run.returncode == 0, run.stderr[-600:] or f"word host exit {run.returncode}")
+    return json.loads(run.stdout)
+
+
+def markdown(row, directory):
+    path = directory / "history.md"
+    name = row["name"]
+    visual, source, split = (dict(action="input", type="click", x=x, y=18) for x in (1136, 1190, 1242))
+    bold = dict(action="input", type="click", x=215, y=18)
+
+    def key(k, mods=1):
+        return dict(action="input", type="key", key=k, mods=mods)
+
+    actions, result = [], {}
+
+    def snapshot(assertion, mode, *steps):
+        actions.extend(steps)
+        path.write_text("" if name.startswith("unicode") else "Alpha", encoding="utf-8")
+        state = desktop([path], actions + [key("s", 2)])
+        require(state["mdMode"] == mode and not state["dirty"] and state["saveCount"] == 1,
+                f"Markdown save or mode {assertion}")
+        result[assertion] = path.read_text("utf-8")
+
+    if name.startswith("unicode"):
+        snapshot("typed", 0, visual, key("a"), dict(action="input", type="text", text=value(row, "unicode")))
+        snapshot("undone", 0, key("z"))
+        snapshot("redone", 0, key("z", 5))
+        snapshot("source-undone", 1, source, key("z", 2))
+        snapshot("source-redone", 1, key("y", 2))
+        snapshot("source-intact", 2, split)
+        result["saved"] = path.read_text("utf-8")
+    else:
+        forward = name.startswith("visual")
+        select = [key("a")] if forward else [key("ArrowLeft", 0)]*5 + [key("ArrowRight", 4)]*5
+        snapshot("formatted", int(not forward), visual if forward else source, *select, bold)
+        snapshot("undone", int(forward), source if forward else visual, key("z"))
+        snapshot("redone", int(forward), key("z", 5))
+        if forward:
+            snapshot("selection-and-bold-retained", 0, visual, dict(action="input", type="text", text="Z"))
+            snapshot("typing-undone", 0, key("z"))
+            snapshot("typing-redone", 0, key("z", 5))
+    reopen(path)
+    return result
+
+
+def run_word_host():
+    row = json.load(sys.stdin)
+    lib = Library()
+    try:
+        print(json.dumps(word_host(row, Path.cwd(), lib), ensure_ascii=False))
+    finally:
+        lib.lib.k_exit()
+
+
+# Keys are original ACL assertion IDs. File-level projections of visible labels
+# and dirty flags never count as native presentation or focus evidence.
+PROBES = {
+    "document-edit-history-docx": (document, "edited original-restored edit-restored docx-text-preserved"),
+    "spreadsheet-remains-editable-after-xlsx": (
+        spreadsheet, "xlsx-text-preserved second-edit-preserved sheet-name-preserved"),
+    "presentation-names-notes-pptx": (
+        presentation, "cover-name-preserved second-name-preserved third-name-preserved notes-preserved"),
+    "recalculated-results-reach-the-existing-change-callback": (
+        spreadsheet, "no-initial-history result-preserved formula-preserved"),
+    "word-tracking-off-and-real-file-reopen": (word, "file-one file-two"),
+    "word-hidden-tab-and-refused-save-recovery": (
+        word, "one-attempt still-one-write draft-remains-dirty disk-unchanged draft-saved three-attempts"),
+    "spreadsheet-tab-isolation-history-and-real-file-reopen": (
+        spreadsheet, "initial-file no-initial-history b-unchanged a-file undo-file redo-file reopened-cell reopened-no-history"),
+    "presentation-native-notes-save-and-reopen": (
+        presentation, "actual-pptx notes-preserved names-preserved no-reopened-history"),
+    "visual-to-source-history": (
+        markdown, "formatted undone redone selection-and-bold-retained typing-undone typing-redone"),
+    "source-to-visual-history": (markdown, "formatted undone redone"),
+    "unicode-history-and-save": (markdown, "typed undone redone source-undone source-redone source-intact saved"),
+}
+
+
+def expected(row, key):
+    if key in {"no-initial-history", "reopened-no-history", "no-reopened-history", "draft-remains-dirty",
+               "sheet-name-preserved", "names-preserved", "cover-name-preserved", "second-name-preserved",
+               "third-name-preserved"}:
+        return True
+    if key == "original-restored":
+        return "新项目方案"
+    text = value(row, key)
+    if key in {"file-one", "file-two", "disk-unchanged", "draft-saved", "actual-pptx",
+               "initial-file", "a-file", "b-unchanged", "undo-file", "redo-file"}:
+        return json.loads(text)
+    return text
+
+
+def evaluate(row, observed):
+    item = PROBES.get(row["name"])
+    channel = "uncovered" if not item else ("sdk_c_abi" if item[0] == word else "desktop_script")
+    keys = item[1].split() if item else []
+    require(set(observed) == set(keys) <= set(row["assertions"]), f"Invalid probe IDs {row['id']}")
+    targets = {k: expected(row, k) for k in keys}
+    mismatches = [k for k in keys if json.dumps(observed[k], sort_keys=True) != json.dumps(targets[k], sort_keys=True)]
+    skipped = [k for k in row["assertions"] if k not in keys]
+    gaps = ["native_events_focus_and_visibility"]
+    if item:
+        gaps.append("original_host_and_full_step_sequence")
+    else:
+        gaps.append("no_functional_probe")
+    if skipped:
+        gaps.append("unmapped_assertions")
+    if mismatches:
+        gaps.append("projection_mismatch")
+    status = "uncovered" if not item else "mismatch" if mismatches else "partial"
+    return dict(**row, probe=dict(channel=channel, status=status, expected=targets, observed=observed,
+                                  mismatches=mismatches, unmapped=skipped),
+                scenario_passed=False, gaps=gaps)
+
+
+def summary(rows):
+    probes = [r["probe"] for r in rows]
+    return dict(scenarios=len(rows), steps=sum(len(r["steps"]) for r in rows),
+                assertions=sum(len(r["assertions"]) for r in rows),
+                projected=sum(len(p["observed"]) for p in probes),
+                mismatches=sum(len(p["mismatches"]) for p in probes),
+                untested=sum(len(p["unmapped"]) for p in probes),
+                channels=dict(Counter(p["channel"] for p in probes)),
+                statuses=dict(Counter(p["status"] for p in probes)),
+                native=0, complete=sum(r["scenario_passed"] for r in rows))
+
+
+def exercise():
+    hashes = inputs()
+    raw, revision = reference()
+    rows = []
+    for row in raw:
+        observed = {}
+        item = PROBES.get(row["name"])
+        if item:
+            with tempfile.TemporaryDirectory(prefix="koffice-journey-") as temp:
+                observed = item[0](row, Path(temp))
+        rows.append(evaluate(row, observed))
+    report = dict(gate=OUT.name, ok=False, diagnostic_only=True, revision=revision,
+                  inputs=hashes, summary=summary(rows), rows=rows)
+    check_report(report)
+    return report
+
+
+def check_report(data):
+    raw, revision = reference()
+    require(data["gate"] == OUT.name and data["ok"] is False and data["diagnostic_only"] is True
+            and data["revision"] == revision and data["inputs"] == inputs(), "Stale journey inputs")
+    rows = data["rows"]
+    require(len(rows) == len(raw) and {r["name"] for r in raw} >= set(PROBES), "Journey inventory mismatch")
+    for row, ref in zip(rows, raw):
+        require(row == evaluate(ref, row["probe"]["observed"]), f"Invalid evidence for {ref['id']}")
+    result = summary(rows)
+    require(data["summary"] == result, "Journey summary mismatch")
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--report-only", action="store_true")
+    args = parser.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    target = OUT / "report.json"
+    target.unlink(missing_ok=True)
+    data = exercise()
+    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+        path = Path(tmp) / "report.json"
+        dump_json(path, data)
+        path.replace(target)
+    print(json.dumps(data["summary"], ensure_ascii=False))
+    return 0 if args.report_only else 1
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--word-host"]:
+        run_word_host()
+    else:
+        sys.exit(main())

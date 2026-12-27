@@ -1,61 +1,369 @@
-# KOffice build & seven-gate verification recipes
-
+# KOffice product and verification tasks. Reference capture is always explicit.
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 default:
     @just --list
 
-# Lock K workspace dependencies offline
+# Regenerate the public C API, K capabilities and SDK reference
+sdk-generate:
+    python3 scripts/sdk_contract.py --write
+
+gate-contract:
+    python3 scripts/sdk_contract.py
+
+# Refresh the offline dependency lock after K package changes
 lock:
     python3 scripts/toolchain.py lock
 
-# Build koffice-cli and koffice native binaries
+# Compile the desktop app, CLI, migration tool and collaboration server and record hashes
 build:
     python3 scripts/toolchain.py build
 
-# Regenerate bounded synthetic fixtures (5 formats x 12+ samples)
+# Build a relocatable SDK with K packages, C ABI, fonts, examples and restricted MCP
+sdk-build:
+    python3 scripts/sdk_build.py
+
+# Run the AppKit host with local, reviewable editing suggestions
+demo-sdk:
+    clang -fobjc-arc -framework Cocoa -Itarget/sdk/koffice/include target/sdk/koffice/examples/macos.m -Ltarget/sdk/koffice/lib -lkoffice -Wl,-rpath,@loader_path/koffice/lib -o target/sdk/host-mac
+    target/sdk/host-mac target/sdk/koffice/assets/fonts
+
+# Run consumers outside the checkout. Requires both just build and just sdk-build.
+gate-sdk:
+    python3 -B scripts/test_sdk_pdf_viewer.py --sdk target/sdk/koffice
+    python3 scripts/gate_sdk.py
+    python3 scripts/test_sdk_evidence.py
+
+# Archive the SDK for integration work without claiming desktop acceptance
+sdk-integration:
+    python3 scripts/test_sdk_package.py
+    python3 scripts/sdk_package.py --integration
+
+# Package the locally verified developer preview without publishing it
+sdk-package:
+    python3 scripts/test_sdk_package.py
+    python3 scripts/sdk_package.py
+
+# Open two local KOffice windows with unique demo credentials and file copies
+demo-collaboration:
+    python3 scripts/demo_collaboration.py
+
+# Join a TLS room from two local windows and fetch their independent copies
+demo-collaboration-tls:
+    python3 scripts/demo_collaboration.py --tls
+
+# Regenerate bounded synthetic fixtures
 fixtures:
     python3 scripts/generate_fixtures.py
 
-# Regenerate enterprise GA corpus fixtures
 enterprise-fixtures:
     python3 scripts/generate_enterprise_corpus.py
 
-# Gate 1: Architecture boundaries, dependency DAG, FFI allowlist, zero forbidden runtimes
+# Validate the frozen read-only Aster Office inventory
+baseline-check:
+    python3 scripts/baseline.py
+
 gate-boundaries:
     python3 scripts/gate_boundaries.py
 
-# Gate 2: Formal verification (k verify Z3 cross-check + independent Z3 replay + TLC TLA+)
+gate-pure-k:
+    python3 scripts/gate_pure_k.py
+
 gate-formal:
     python3 scripts/gate_formal.py
 
-# Freeze policy.lock after intentional policy contract updates
+# Refresh policy.lock after intentional policy contract updates
 formal-freeze:
     python3 scripts/gate_formal.py --freeze
 
-# Gate 3: Frozen-source complete K unit test suite
 gate-unit:
     python3 scripts/gate_unit.py
 
-# Gate 4: Symmetric ABBA CLI & MCP comparison against read-only aster-office baseline
 gate-ab-cli-mcp:
     python3 scripts/gate_ab_cli_mcp.py
 
-# Gate 5: End-to-end fixture round-trip, corrupt rejection, and headless GUI probes
 gate-e2e:
+    python3 -B scripts/test_desktop_arguments.py --app target/bin/koffice
+    python3 -B scripts/test_desktop_state.py --app target/bin/koffice
+    python3 -B scripts/test_desktop_tabs.py --app target/bin/koffice
+    python3 -B scripts/test_desktop_output_aliases.py --app target/bin/koffice
+    python3 -B scripts/test_text_files.py
+    python3 -B scripts/test_word_desktop.py --app target/bin/koffice
+    python3 -B scripts/test_word_desktop_spacing.py --app target/bin/koffice
+    python3 -B scripts/test_desktop_xml.py --app target/bin/koffice
+    python3 -B scripts/test_word_desktop_namespaces.py --app target/bin/koffice
+    python3 -B scripts/test_word_desktop_paragraphs.py --app target/bin/koffice
+    python3 -B scripts/test_word_desktop_styles.py --app target/bin/koffice
+    python3 -B scripts/test_word_desktop_breaks.py --app target/bin/koffice
+    python3 -B scripts/test_word_desktop_headings.py --app target/bin/koffice
+    python3 -B scripts/test_word_heading_action.py --app target/bin/koffice
+    python3 -B scripts/test_word_desktop_proofing.py --app target/bin/koffice
+    python3 -B scripts/test_word_proofing_action.py --app target/bin/koffice
+    python3 -B scripts/test_sheet_alignment.py --app target/bin/koffice
+    python3 -B scripts/test_sheet_navigation.py --app target/bin/koffice
+    python3 -B scripts/test_sheet_cell_input.py --app target/bin/koffice
+    python3 -B scripts/test_sheet_derived.py --app target/bin/koffice
+    python3 -B scripts/test_notes_desktop.py --app target/bin/koffice
+    python3 -B scripts/test_slide_order.py --app target/bin/koffice
+    python3 -B scripts/test_pdf_desktop.py --app target/bin/koffice
+    python3 -B scripts/test_pdf_insert.py --app target/bin/koffice
+    python3 -B scripts/test_pdf_extract.py --app target/bin/koffice
+    python3 -B scripts/test_pdf_merge.py --app target/bin/koffice
+    python3 -B scripts/test_pdf_pages.py --app target/bin/koffice
+    python3 -B scripts/test_aster_markdown_interactions.py --app target/bin/koffice
+    python3 -B scripts/test_markdown_table_navigation.py --app target/bin/koffice
     python3 scripts/gate_e2e.py
 
-# Gate 6: KGPUI offscreen visual-parity verification (1280x800, 900x700 & 640x900, Light & Dark)
+# Download and verify the pinned test tool without changing the system PATH
+bombadil-install:
+    python3 scripts/gate_bombadil.py --install
+
+# Real desktop, TLS collaboration, CLI and MCP walks with independent replay
+gate-bombadil:
+    python3 scripts/gate_bombadil.py
+    python3 scripts/test_bombadil.py
+
+# Diagnostic only, never accepted for the complete desktop release gate
+bombadil-headless:
+    python3 scripts/gate_bombadil.py --headless
+    python3 scripts/test_bombadil.py --headless
+
+# Test long-lived document sessions against an independent state model
+gate-bombadil-sdk steps="10000":
+    python3 scripts/gate_bombadil_sdk.py --steps {{quote(steps)}}
+
+# Each cycle interleaves five open editors and checks undo/redo, review and reopen
+gate-bombadil-formats cycles="400":
+    python3 scripts/gate_bombadil_formats.py --cycles {{quote(cycles)}}
+    python3 scripts/test_bombadil_formats.py
+
+bombadil-replay trace:
+    python3 scripts/gate_bombadil.py --reproduce {{quote(trace)}}
+
+gate-collaboration:
+    python3 -B -m unittest discover -s tests -p 'test_collab_*.py'
+    python3 scripts/gate_collaboration.py
+
+gate-native-e2e:
+    python3 scripts/gate_native_e2e.py
+
+# Restore the archived frames for this exact OS and architecture, if available
+visual-restore:
+    python3 scripts/visual_archive.py
+
+# Collect the 280 real Aster frames in an isolated test directory
+visual-capture:
+    python3 scripts/gate_visual_parity.py --capture-reference
+
+# Diagnose the five default editors against the approved full matrix
+visual-smoke:
+    python3 scripts/gate_visual_parity.py --smoke
+
 gate-visual-parity:
+    python3 scripts/test_visual_parity.py
     python3 scripts/gate_visual_parity.py
 
-# Gate 7: Enterprise GA performance & scalability SLA benchmark gate
 gate-perf:
     python3 scripts/gate_perf.py
 
-# Package reproducible Ed25519-signed Enterprise GA release bundle
-package-release:
+# Functional release checks. Pixel comparisons are optional diagnostics.
+gates: gate-contract build sdk-build baseline-check gate-boundaries gate-pure-k gate-formal gate-unit gate-sdk gate-ab-cli-mcp gate-e2e gate-native-e2e gate-collaboration gate-bombadil gate-bombadil-sdk gate-bombadil-formats gate-bombadil-markdown gate-aster-migration gate-aster-pilot gate-room-drafts gate-bombadil-drafts gate-compat gate-perf
+
+# Produce a signed release only after verification
+package-release: gates
     python3 scripts/package_release.py
 
-# Run all 7 milestone gates in order
-gates: gate-boundaries gate-formal gate-unit gate-ab-cli-mcp gate-e2e gate-visual-parity gate-perf
+# Inventory signed enterprise evidence without granting release approval
+ga-readiness:
+    python3 scripts/gate_ga.py --report-only
+
+# Keep enterprise acceptance independent of the developer preview channel
+gate-ga:
+    python3 -B scripts/test_onsite_corpus.py
+    python3 scripts/test_ga.py
+    python3 scripts/gate_ga.py
+
+
+# Requires the local postgres:16-alpine test image
+gate-enterprise-postgres:
+    python3 -B scripts/test_enterprise_postgres.py
+
+# Exercise a real SDK consumer with the K client and temporary PostgreSQL instance
+gate-postgres-adapter:
+    python3 -B scripts/test_postgres_adapter.py
+
+# Real loopback MinIO and PostgreSQL services using local container images
+gate-s3-adapter:
+    python3 -B scripts/test_s3_adapter.py --with-postgres
+
+enterprise-cli:
+    python3 -B tests/test_cli_discovery.py
+    python3 -B scripts/test_desktop_discovery.py --app target/bin/koffice --cli target/bin/koffice-cli
+    python3 -B scripts/test_bash_completion.py --app target/bin/koffice --cli target/bin/koffice-cli
+    python3 -B tests/test_cli_argument_parity.py
+    KOFFICE_CLI=target/bin/koffice python3 -B tests/test_cli_argument_parity.py
+    python3 -B tests/test_text_scope.py
+    python3 -B tests/test_cli_watch.py
+    python3 -B tests/test_cli_preview_png.py
+    python3 -B tests/test_cli_input_limits.py
+    python3 -B tests/test_cli_find_sources.py
+    python3 -B tests/test_mcp_contract.py
+    python3 -B tests/test_mcp_optional.py
+    python3 -B tests/test_sort_header.py
+    python3 -B scripts/enterprise_cli.py
+    python3 -B scripts/test_aster_cli_native.py
+    python3 -B scripts/test_aster_discovery.py
+    python3 -B scripts/test_aster_skill_assets.py
+    python3 -B scripts/test_aster_package_inputs.py
+    python3 -B scripts/test_aster_mcp_sessions.py
+    python3 -B scripts/test_aster_semantic_views.py
+    python3 -B scripts/test_aster_preview_contract.py
+    python3 -B scripts/test_aster_find_replace.py
+    python3 -B scripts/generate_replay_templates.py --check
+    python3 -B scripts/test_aster_get.py
+    python3 -B scripts/test_aster_word_query.py
+    python3 -B scripts/test_aster_word_run_namespaces.py
+    python3 -B scripts/test_xml_output.py --app target/bin/koffice
+    python3 -B scripts/test_aster_word_parts.py
+    python3 -B scripts/test_aster_sheet_query.py
+    python3 -B scripts/test_aster_slide_queries.py
+    python3 -B scripts/test_aster_mutations.py
+    python3 -B scripts/test_aster_text_formats.py
+    python3 -B scripts/test_aster_word_arrange.py
+    python3 -B scripts/test_aster_paragraph_reset.py
+    python3 -B scripts/test_aster_structure.py
+    python3 -B scripts/test_aster_sheet_copy.py
+    python3 -B scripts/test_aster_sheet_rename.py
+    python3 -B scripts/test_aster_xlsx_arrange.py
+    python3 -B scripts/test_aster_tables.py
+    python3 -B scripts/test_aster_filter_sort.py
+    python3 -B scripts/test_aster_slide_arrange.py
+    python3 -B scripts/test_aster_slide_tables.py
+    python3 -B scripts/test_aster_cell_styles.py
+    python3 -B scripts/test_aster_validation.py
+    python3 -B scripts/test_aster_conditional.py
+    python3 -B scripts/test_aster_formulas.py
+    python3 -B scripts/test_aster_delimited.py
+    python3 -B scripts/test_aster_destinations.py
+    python3 -B scripts/test_aster_replay.py
+    python3 -B scripts/test_aster_portable_replay.py
+    python3 -B scripts/test_aster_rule_replay.py
+    python3 -B scripts/test_aster_array_replay.py
+    python3 -B scripts/test_aster_pdf.py
+    python3 -B scripts/test_aster_annotations.py
+    python3 -B scripts/test_aster_shapes.py
+    python3 -B scripts/test_aster_replica.py
+    python3 -B scripts/test_aster_clients.py
+    python3 -B scripts/test_aster_collab_edits.py
+    python3 -B scripts/test_aster_collab_sheet.py
+    python3 -B scripts/test_aster_collab_pdf.py
+    python3 -B scripts/test_aster_collab_presentation.py
+    python3 -B scripts/test_aster_collab_document.py
+    python3 -B scripts/test_aster_collab_settings.py
+    python3 -B scripts/test_aster_collab_structure.py
+    python3 -B scripts/test_aster_collab_contract.py
+    python3 -B scripts/test_aster_collab_state.py
+    python3 -B scripts/test_aster_collab_sync.py
+    python3 -B scripts/test_aster_collab_options.py
+    python3 -B scripts/test_aster_collab_checkpoint.py
+    python3 -B scripts/test_aster_collab_watch.py
+    python3 -B scripts/test_aster_collab_concurrent.py
+    if [[ "{{os_family()}}" == "unix" ]]; then python3 -B scripts/test_aster_session.py; fi
+    if [[ "{{os_family()}}" == "unix" ]]; then python3 -B scripts/test_aster_session_origin.py; fi
+    python3 -B tests/test_aster_cli_values.py
+    python3 -B scripts/enterprise_mcp.py
+
+# Compare the reference matrix with the engine and scripted desktop. Diagnostic only.
+enterprise-markdown:
+    python3 -B scripts/test_enterprise_markdown.py
+    python3 -B scripts/enterprise_markdown.py --report-only
+
+gate-server:
+    python3 scripts/test_sdk_server.py
+
+# Relocate an unsigned developer preview after the full desktop verification.
+desktop-package:
+    python3 -B scripts/test_sdk_package.py
+    python3 -B scripts/desktop_package.py
+
+# Local offline evaluation of the single-writer server and separate storage adapters
+server-package:
+    python3 -B scripts/test_sdk_package.py
+    python3 -B scripts/server_package.py
+
+# Stage four separately built and signed inputs for enterprise acceptance
+enterprise-package inputs:
+    python3 scripts/enterprise_candidate.py --inputs {{quote(inputs)}}
+
+enterprise-check:
+    python3 scripts/enterprise_promote.py --check-only
+
+# Only promote the exact accepted bytes into a local release directory
+enterprise-release: gate-ga
+    python3 scripts/enterprise_promote.py
+
+# Aster replacement. Sample checks and reviewed enterprise receipts are distinct.
+gate-bombadil-markdown:
+    python3 -B scripts/gate_bombadil_markdown.py
+    python3 -B scripts/test_bombadil_markdown.py
+
+gate-compat:
+    KOFFICE_CLI=target/bin/koffice-cli python3 -B tests/test_compat_install.py
+    python3 -B scripts/enterprise_mcp.py
+
+# Generate Aster files outside both checkouts, migrate, approve, restart and reopen.
+gate-aster-pilot:
+    python3 -B scripts/test_aster_pilot.py
+
+gate-bombadil-drafts:
+    python3 -B scripts/gate_bombadil_drafts.py
+
+gate-room-drafts:
+    python3 -B scripts/gate_room_drafts.py
+
+aster-journeys:
+    python3 -B scripts/test_aster_journeys.py
+    python3 -B scripts/aster_journeys.py --report-only
+
+gate-aster-migration:
+    python3 -B scripts/test_aster_migration.py
+
+gate-aster-contract:
+    python3 -B scripts/test_aster_catalog.py
+    python3 -B scripts/test_aster_supplement.py
+    python3 -B scripts/test_aster_journeys.py
+    python3 -B scripts/test_aster_functional.py
+    python3 -B tests/test_aster_cli_contract.py
+    python3 -B scripts/test_aster.py
+
+# Require original observations on the current host, independent of enterprise signing.
+gate-aster-functional: gate-aster-contract
+    python3 -B scripts/aster_functional.py
+
+# Inventory local checks and evidence gaps. Does not approve a release.
+aster-readiness: gate-aster-contract
+    python3 -B scripts/gate_aster.py --report-only
+
+gate-aster-editors:
+    python3 -B scripts/gate_aster.py --group editors
+
+gate-aster-files:
+    python3 -B scripts/gate_aster.py --group files
+
+gate-aster-cli:
+    python3 -B scripts/gate_aster.py --group cli
+
+gate-aster-mcp:
+    python3 -B scripts/gate_aster.py --group mcp
+
+gate-aster-collab:
+    python3 -B scripts/gate_aster.py --group collab
+
+gate-aster-sdk:
+    python3 -B scripts/gate_aster.py --group sdk
+
+gate-aster-enterprise:
+    python3 -B scripts/gate_aster.py --group enterprise
+
+gate-aster: gate-aster-contract
+    python3 -B scripts/gate_aster.py

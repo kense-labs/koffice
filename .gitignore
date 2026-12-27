@@ -8,3 +8,9 @@ target/
 .DS_Store
 __pycache__/
 *.pyc
+!sdk/examples/*.c
+!scripts/native/sdk_consumer.c
+
+!verification/abi/*.c
+!verification/abi/preview4/host.c
+!verification/abi/preview5/host.c

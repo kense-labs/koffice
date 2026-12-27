@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KOffice 像素对照</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f5f6f8;color:#202b3c;font:14px/1.5 system-ui,sans-serif}
+header,nav,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#142339;color:#fff;padding:14px 22px}
+header strong{font-size:17px}
+header a{margin-left:auto;color:#d9e7ff}
+nav{padding:14px 22px;background:#fff;border-bottom:1px solid #d9dee6}
+select,button{color:inherit;background:white;border:1px solid #ccd4df;font:inherit;border-radius:5px;padding:6px 10px}
+button{cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{color:#fff;background:#225fc1;border-color:#225fc1}
+main{display:grid;grid-template-columns:minmax(0,1fr) 310px}
+article{padding:20px 22px;min-width:0}
+aside{background:white;border-left:1px solid #d9dee6;max-height:calc(100vh - 126px);overflow:auto}
+h2,p{margin:0}
+h2{font-size:15px}
+.info{position:sticky;top:0;background:white;border-bottom:1px solid #ddd;padding:14px}
+small,.hint{color:#586779}
+#stage{overflow:auto;max-height:calc(100vh - 248px);margin-top:16px;border:1px solid #c7cfd8;background:#e7ebf0}
+#plane{position:relative;width:fit-content}
+#stage.fit #plane{max-width:100%}
+img{display:block;max-width:100%;height:auto}
+#box{position:absolute;outline:2px solid #ed512c;outline-offset:-1px;pointer-events:none}
+#list button{border:0;border-bottom:1px solid #eceff3;border-radius:0;display:block;width:100%;text-align:left;padding:9px 14px;overflow-wrap:anywhere}
+#list button:hover,#list button.active{background:#eaf2ff}
+#list span{display:block;color:#63748a;font-size:12px}
+#metrics{margin-top:12px;font-variant-numeric:tabular-nums}
+#error{word-break:break-word;color:#b72e22;padding:0 22px}
+#error:not(:empty){padding-block:12px}
+@media(max-width:800px){main{grid-template-columns:1fr}aside{max-height:340px}#stage{max-height:55vh}}
+</style>
+<header><strong>KOffice 像素对照</strong><span id="summary"></span><a href="report.json">原始报告</a></header>
+<div id="error" role="alert"></div>
+<nav id="filters" aria-label="选择场景"></nav>
+<main>
+<article>
+  <div class="tools" id="modes">
+    <button data-mode="golden">Aster 原图</button>
+    <button data-mode="actual">KOffice 实测</button>
+    <button data-mode="diff">差异图</button>
+    <label><input type="checkbox" id="fit" checked>适应宽度</label>
+  </div>
+  <p id="metrics"></p>
+  <div id="stage" class="fit"><div id="plane"><img id="frame" alt="截图"><div id="box" hidden></div></div></div>
+  <p class="hint" id="hint"></p>
+</article>
+<aside>
+  <div class="info"><h2>原版控件边界内的差异</h2><small>点击定位，再次点击取消。父子控件可能重叠，全帧统计只计算每个像素一次。</small></div>
+  <div id="list"></div>
+</aside>
+</main>
+<script id="data" type="application/json">REPORT_JSON</script>
+<script>
+const el = id => document.getElementById(id);
+const report = JSON.parse(el('data').textContent);
+const checks = report.checks;
+el('summary').textContent = (report.gate === 'visual-smoke' ? '抽查' : '本平台基础矩阵') +
+  ' · ' + (report.passed ?? 0) + ' / ' + report.expected + ' 完全一致';
+el('error').textContent = report.error || '';
+document.querySelector('main').hidden = checks.length === 0;
+if (checks.length) {
+  const controls = {};
+  const fields = {surface:'编辑器', viewport:'视口', theme:'主题', locale:'语言', dpr:'DPR'};
+  for (const c of checks) c.viewport = c.width + ' × ' + c.height;
+  let current, mode='golden', active;
+  for (const [key, title] of Object.entries(fields)) {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', title);
+    for (const value of new Set(checks.map(c => String(c[key]))))
+      select.add(new Option(key==='dpr' ? value+'x' : value, value));
+    select.onchange = update;
+    controls[key] = select;
+    el('filters').append(select);
+  }
+  const buttons = document.querySelectorAll('[data-mode]');
+  for (const b of buttons) b.onclick = () => { mode=b.dataset.mode; showFrame(); };
+  el('fit').onchange = () => el('stage').classList.toggle('fit', el('fit').checked);
+  function showFrame() {
+    const src = {golden:report.reference+'/'+current.name+'.png',actual:current.actual,diff:current.diff};
+    if (!src[mode]) mode = 'golden';
+    for (const b of buttons) {
+      b.disabled = !src[b.dataset.mode];
+      b.setAttribute('aria-pressed', b.dataset.mode === mode);
+    }
+    el('frame').src = src[mode];
+    el('hint').textContent = mode === 'diff' ? '白色代表任一通道有差异，黑色代表完全一致。' :
+      '取消适应宽度可查看原始尺寸。比对始终使用原始 RGBA 像素。';
+  }
+  function update() {
+    current = checks.find(c => Object.keys(fields).every(k => String(c[k])===controls[k].value));
+    active = null;
+    el('box').hidden = true;
+    el('metrics').textContent = current.error ||
+      '不同像素 ' + current.different_pixels.toLocaleString() + ' · 最大通道差 ' + current.max_channel_delta +
+      (current.first_difference ? ' · 首个差异 ('+current.first_difference.x+', '+current.first_difference.y+')' : '');
+    showFrame();
+    el('list').replaceChildren();
+    for (const region of current.regions || []) {
+      const item = document.createElement('button');
+      item.textContent = (region.label || region.kind)+' · '+region.different_pixels.toLocaleString()+' px';
+      const [x,y,r,b] = region.box;
+      const label = document.createElement('span');
+      label.textContent = '('+x+', '+y+')    '+(r-x)+' × '+(b-y);
+      item.append(label);
+      item.onclick = () => {
+        active?.classList.remove('active');
+        active = active === item ? null : item;
+        el('box').hidden = !active;
+        if (!active) return;
+        active.classList.add('active');
+        const [w,h] = current.actual_size;
+        Object.assign(el('box').style, {
+          left:100*x/w+'%', top:100*y/h+'%', width:100*(r-x)/w+'%', height:100*(b-y)/h+'%',
+        });
+        el('box').scrollIntoView({block:'nearest', inline:'nearest'});
+      };
+      el('list').append(item);
+    }
+  }
+  update();
+}
+</script>
+</html>

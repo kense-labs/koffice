@@ -1,0 +1,40 @@
+import std;
+import koffice_sdk;
+
+fn test_sdk_sheet_pointer_selects_a_view_local_range_without_edits() {
+    var rt = office::OfficeRuntime { .. };
+    assert(office::initialize(rt) > 0);
+    let sheet = office::create_document(rt,"xlsx");
+    let first = office::create_editor(rt,sheet);
+    let second = office::create_viewer(rt,sheet);
+    assert(second > first && first > 0);
+    var out: u8[>..] = [];
+    assert(office::editor_selection(rt,first,out) == office::INVALID_HANDLE);
+    assert(office::mount(rt,first,960,560) == 0 && office::mount(rt,second,700,450) == 0);
+    let before = office::snapshot(rt,sheet);
+    let count = rt.events.len;
+    assert(office::editor_pointer(rt,first,sheet,0,350,220,0) == 0);
+    assert(office::editor_selection(rt,first,out) == 0 && find(out[..],"\"address\":\"D3\"") > 0);
+    assert(office::editor_pointer(rt,first,sheet,0,139,190,1) == 0);
+    assert(rt.events.len == count+2 && rt.events[count+1].name[..] == "SelectionChanged");
+    assert(rt.events[count+1].editor == first && rt.events[count+1].range_row == 1 && rt.events[count+1].range_col == 1);
+    assert(office::editor_pointer(rt,first,sheet,0,139,190,1) == 0 && rt.events.len == count+2);
+    assert(office::editor_selection(rt,second,out) == 0 && find(out[..],"\"address\":\"A1\"") > 0);
+    assert(office::configure(rt,second,false,false,true) == 0);
+    assert(office::editor_pointer(rt,second,sheet,0,350,145,0) == 0);
+    assert(office::editor_selection(rt,second,out) == 0 && find(out[..],"\"address\":\"D3\"") > 0);
+    assert(office::editor_pointer(rt,first,sheet,0,350,145,0) == office::INVALID_ARGUMENT);
+    assert(office::editor_pointer(rt,first,sheet,0,350,530,0) == office::INVALID_ARGUMENT);
+    assert(office::editor_pointer(rt,first,sheet,0,350,220,-1) == office::INVALID_ARGUMENT);
+    assert(office::snapshot(rt,sheet)[..] == before[..]);
+    assert(office::editor_pointer(rt,first,sheet,1,42,165,0) == office::STALE);
+    let other = office::create_document(rt,"md");
+    assert(office::set_session(rt,first,other) == 0);
+    assert(office::editor_pointer(rt,first,sheet,0,42,165,0) == office::STALE);
+    assert(office::editor_pointer(rt,first,other,0,42,165,0) == office::REJECTED);
+    assert(office::editor_selection(rt,first,out) == office::REJECTED);
+    assert(office::set_session(rt,first,sheet) == 0 && office::editor_selection(rt,first,out) == 0);
+    assert(find(out[..],"\"address\":\"A1\"") > 0);
+    assert(office::unmount(rt,first) == 0);
+    assert(office::editor_pointer(rt,first,sheet,0,42,165,0) == office::INVALID_HANDLE);
+}

@@ -62,11 +62,13 @@ fn test_pdf_page_organizer_evidence_overlay_export_and_surface() {
     assert(pdoc.pages.len == 2);
 
     // Rotate (+90), reorder (swap 0 & 1), delete page 1, then refuse deleting last remaining page!
+    assert(pdf::add_annotation(pdoc,0,pdf::TOOL_HIGHLIGHT,0.1,0.1,0.15,0.05,0xFFEA00,"page1") > 0);
     assert(pdf::rotate_page(pdoc, 0, 90));
     assert(pdoc.pages[0].rotation_deg == 90);
     assert(!pdf::rotate_page(pdoc, 0, 45)); // non-right-angle rejected
     assert(pdf::swap_pages(pdoc, 0, 1));
     assert(pdoc.pages[1].rotation_deg == 90);
+    assert(pdoc.annotations[0].page_index == 1);
     assert(pdf::delete_page(pdoc, 0));
     assert(pdoc.pages.len == 1);
     assert(!pdf::delete_page(pdoc, 0)); // last page protected!
@@ -87,6 +89,12 @@ fn test_pdf_page_organizer_evidence_overlay_export_and_surface() {
     var reopened = pdf::PdfDocument { .. };
     assert(pdf::open_bytes(out_pdf[..], reopened));
     assert(reopened.valid && reopened.pages.len == 1);
+    assert(starts_with(out_pdf[..],raw_pdf[..]));
+    assert(reopened.pages[0].rotation_deg == 90);
+    assert(reopened.annotations.len == 1 && reopened.annotations[0].page_index == 0);
+    assert(reopened.annotations[0].text[..] == "page1");
+    assert(find(reopened.text_pool[..],"Page One Body") >= 0);
+    assert(find(reopened.text_pool[..],"Page Two Body") < 0);
 
     // Controlled PdfSurface render (desktop 1280x800 + mobile 600x800 drawer hidden)
     var canvas = raster::Canvas { .. };
@@ -97,4 +105,26 @@ fn test_pdf_page_organizer_evidence_overlay_export_and_surface() {
     var png: u8[>..] = [];
     assert(raster::encode_png(canvas, png));
     assert(png.len > 100);
+}
+
+fn test_pdf_fit_page_rotation_and_device_pixels() {
+    var doc = pdf::PdfDocument { valid: true, fit_mode: pdf::FIT_PAGE, .. };
+    doc.pages.push(pdf::PdfPage { width_pt: 612, height_pt: 792, .. });
+    doc.draw_cmds.push(pdf::PdfDrawCmd { kind: pdf::DRAW_FILL_RECT, x: 0.0, y: 742.0, w: 50.0, h: 50.0, color_rgb: 0xFF0000, .. });
+    let spec = koffice_surface::PdfSurfaceSpec { .. };
+    var c = raster::Canvas { .. };
+    assert(koffice_surface::render_pdf_surface(c,spec,doc));
+    assert(raster::get_pixel(c,445,49).r == 230);
+    assert(raster::get_pixel(c,446,49).g == 0);
+    assert(raster::get_pixel(c,1017,788).r == 255);
+    assert(raster::get_pixel(c,1018,788).r == 230);
+    assert(raster::get_pixel(c,1017,789).r == 230);
+    for i in 3 {
+        assert(pdf::rotate_page(doc,0,90));
+        if i == 2 { c.dpr = 2; }
+        assert(koffice_surface::render_pdf_surface(c,spec,doc));
+        let x = if i == 0 { 1200 } else if i == 1 { 1000 } else { 270 };
+        let y = if i == 0 { 65 } else { 770 };
+        assert(raster::get_pixel(c,x*c.dpr,y*c.dpr).g == 0);
+    }
 }

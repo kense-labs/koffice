@@ -1,0 +1,85 @@
+{
+  "owners": {
+    "KGPUI 与三端": ["scenario.controls-journeys.*", "scenario.controls-reduced-motion.*", "wps.desktop", "wps.platform", "sdk.native", "sdk.embedded"],
+    "文档引擎": ["scenario.editors-journeys.*", "scenario.markdown-journeys.*", "scenario.markdown-matrix.*", "scenario.pdf-journeys.*", "scenario.pdf-keyboard-regressions.*", "scenario.pdf-text-edit-regressions.*", "scenario.spreadsheet-derived-journeys.*", "wps.writer-*", "wps.calc-*", "wps.slides-*", "wps.pdf-*", "wps.markdown", "wps.interchange", "wps.preservation"],
+    "SDK 与宿主": ["scenario.studio-host.*", "sdk.compatibility", "sdk.runtime", "sdk.storage", "cli.*", "mcp.*", "wps.automation"],
+    "AI 与 OA": ["sdk.ai", "sdk.mcp", "enterprise.customer-contract", "enterprise.customer-report"],
+    "协作与部署": ["wps.collaboration", "enterprise.private-deployment", "enterprise.persistence", "enterprise.convergence", "enterprise.capacity", "enterprise.resilience"],
+    "质量、形式化与发行": ["sdk.formal", "sdk.pure-k", "sdk.distribution", "enterprise.support"]
+  },
+  "partial_tests": {
+    "scripts/test_controlled_drafts.py": ["wps.collaboration", "enterprise.convergence", "enterprise.customer-contract", "enterprise.customer-report"],
+    "scripts/test_sdk_selection.py": ["sdk.embedded", "wps.calc-grid"],
+    "tests/test_aster_cli_values.py": ["cli.copy-sheet", "cli.set"],
+    "scripts/desktop_package.py": ["sdk.distribution", "wps.preservation"],
+    "scripts/test_room_roster.py": ["wps.collaboration", "enterprise.convergence"],
+    "scripts/gate_bombadil_drafts.py": ["wps.collaboration", "enterprise.convergence"],
+    "scripts/aster_journeys.py": [
+      "scenario.editors-journeys.document-edit-history-docx",
+      "scenario.editors-journeys.spreadsheet-remains-editable-after-xlsx",
+      "scenario.editors-journeys.presentation-names-notes-pptx",
+      "scenario.markdown-journeys.visual-to-source-history",
+      "scenario.markdown-journeys.source-to-visual-history",
+      "scenario.markdown-journeys.unicode-history-and-save",
+      "scenario.spreadsheet-derived-journeys.recalculated-results-reach-the-existing-change-callback",
+      "scenario.studio-host.word-tracking-off-and-real-file-reopen",
+      "scenario.studio-host.word-hidden-tab-and-refused-save-recovery",
+      "scenario.studio-host.spreadsheet-tab-isolation-history-and-real-file-reopen",
+      "scenario.studio-host.presentation-native-notes-save-and-reopen"
+    ],
+    "scripts/test_room_drafts.py": ["wps.collaboration", "enterprise.convergence", "enterprise.customer-contract", "enterprise.customer-report"],
+    "scripts/test_aster_cli_native.py": ["cli.add", "cli.copy", "cli.copy-sheet", "cli.delete-columns", "cli.delete-rows", "cli.insert-columns", "cli.insert-rows", "cli.move", "cli.move-sheet", "cli.raw", "cli.raw-set", "cli.recalculate", "cli.remove", "cli.rename-sheet", "cli.set", "cli.swap", "cli.view", "wps.collaboration"],
+    "scripts/test_aster_pilot.py": ["wps.collaboration", "wps.interchange", "sdk.ai", "enterprise.customer-contract", "enterprise.customer-report"],
+    "scripts/aster_files.py": ["wps.interchange", "wps.preservation"],
+    "scripts/test_aster_migration.py": ["wps.interchange"],
+    "tests/test_sort_header.py": ["cli.sort", "cli.import"],
+    "scripts/gate_bombadil_markdown.py": ["scenario.markdown-matrix.*", "wps.markdown"],
+    "scripts/enterprise_markdown.py": ["scenario.markdown-matrix.*"],
+    "scripts/test_sdk_runtime.py": ["sdk.runtime", "sdk.storage"],
+    "scripts/test_postgres_adapter.py": ["enterprise.persistence"],
+    "scripts/test_s3_adapter.py": ["enterprise.persistence"],
+    "scripts/server_package.py": ["enterprise.private-deployment"],
+    "scripts/enterprise_cli.py": ["cli.create", "cli.validate", "cli.add", "cli.query", "cli.get", "cli.find", "cli.set", "cli.merge", "cli.batch"],
+    "scripts/gate_ab_cli_mcp.py": ["cli.create", "cli.add", "cli.get", "cli.query", "cli.find", "cli.set", "cli.view", "cli.raw", "cli.merge", "cli.swap", "cli.remove", "cli.validate", "mcp.*", "wps.automation"],
+    "scripts/gate_native_e2e.py": ["sdk.native", "wps.platform", "wps.desktop"],
+    "scripts/gate_sdk.py": ["sdk.compatibility", "sdk.runtime", "sdk.embedded", "sdk.storage"],
+    "scripts/test_sdk_mcp.py": ["sdk.mcp"],
+    "scripts/test_sdk_review.py": ["sdk.ai", "enterprise.customer-contract", "enterprise.customer-report"],
+    "scripts/test_sdk_embedded.py": ["sdk.embedded", "sdk.ai", "sdk.storage"],
+    "scripts/test_sdk_server.py": ["enterprise.private-deployment", "enterprise.persistence"],
+    "scripts/test_enterprise_postgres.py": ["enterprise.persistence"],
+    "scripts/gate_collaboration.py": ["wps.collaboration", "enterprise.persistence", "enterprise.convergence"],
+    "scripts/gate_perf.py": ["wps.calc-scale"],
+    "scripts/gate_pure_k.py": ["sdk.pure-k"],
+    "scripts/test_sdk_package.py": ["sdk.distribution"],
+    "scripts/sdk_cases.py": ["wps.interchange", "wps.preservation"]
+  },
+  "bindings": {
+    "wps.interchange": {
+      "test": "scripts/onsite_corpus.py",
+      "assertions": [{"name": "onsite-interchange", "rule": "wps.interchange"}]
+    },
+    "mcp.office_install_compat": {
+      "test": "scripts/enterprise_mcp.py",
+      "assertions": [{
+        "name": "offline-native-compatibility-lifecycle",
+        "expected": {
+          "server": "koffice-native",
+          "inputSchema": {"type": "object", "properties": {}},
+          "response": {"compatible": true, "runtime": "koffice-pure-k", "tools": 23, "yjsWireVersion": 1, "available": true, "source": "managed"},
+          "versionsMatch": true,
+          "repeatIdentical": true,
+          "exactArtifact": true,
+          "deniedWithoutWrites": true,
+          "explicitProvider": true,
+          "corruptionRepaired": true,
+          "failedReplacementPreserved": true
+        }
+      }]
+    },
+    "sdk.formal": {
+      "test": "scripts/gate_formal.py",
+      "assertions": [{"name": "locked-policy-models-and-unit-tests", "rule": "sdk.formal"}]
+    }
+  }
+}

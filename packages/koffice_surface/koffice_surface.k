@@ -1,3 +1,4 @@
+import .office_ribbon;
 import .markdown_surface;
 import .document_surface;
 import .spreadsheet_surface;
@@ -7,3 +8,6 @@ import .overlay_render;
 import .virtual_viewport;
 import .recovery;
 import .workspace;
+import .review_panel;
+import .room_host;
+import .version_history;

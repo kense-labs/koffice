@@ -9,7 +9,7 @@ import net.ws;
 import koffice_policy;
 import .yjs_v1;
 import .crdt;
-import .replica;
+import .replica_store;
 
 const WS_MAX_FRAME_BYTES: i64 = 4194304; // 4 MiB hard ceiling
 
@@ -93,39 +93,33 @@ fn ws_send_binary(fd: i64, payload: const u8[:], masked: bool) -> bool {
     return ws_write_all(fd, wire[..]);
 }
 
-fn ws_send_close(fd: i64, masked: bool) {
+fn ws_send_close(fd: i64, masked: bool) -> bool {
     var wire: u8[>..] = [];
     let mkey: u8[4] = [0x11, 0x22, 0x33, 0x44];
     ws::encode_close(1000, "done", masked, mkey, wire);
-    let _ = ws_write_all(fd, wire[..]);
+    return ws_write_all(fd, wire[..]);
 }
 
 // Hydrate YDoc from ReplicaStore (last_update_b64 or bootstrap).
-fn ws_load_ydoc_from_replica(r: const ReplicaStore&, d: ycrdt::YDoc&) {
-    ycrdt::ydoc_init(d, r.client_id);
-    if r.last_update_b64.len > 0 {
-        var raw: u8[>..] = [];
-        if yjs::b64_decode(r.last_update_b64[..], raw) && raw.len > 0 {
-            let _ = ycrdt::ydoc_apply_update_v1(d, raw[..]);
-        }
-    }
+fn ws_load_ydoc_from_replica(r: const ReplicaStore&, d: ycrdt::YDoc&) -> bool {
+    if !restore_document(r,d,false) { return false; }
     if d.items.len == 0 {
         ycrdt::bootstrap_canonical(d, r.ns[..], r.artifact_id[..], r.kind[..], r.content[..]);
     }
+    return true;
 }
 
 // Persist merged YDoc back into ReplicaStore fields (sv_b64, last_update_b64, content).
-fn ws_commit_ydoc_to_replica(d: const ycrdt::YDoc&, r: ReplicaStore&, op_summary: const u8[:]) {
+fn ws_commit_ydoc_to_replica(d: const ycrdt::YDoc&, r: ReplicaStore&, op_summary: const u8[:]) -> bool {
+    if replica_identity(d,r.ns[..],r.artifact_id[..],r.kind[..]).len > 0 { return false; }
+    let id = str("ws-", r.sequence + 1);
+    if r.mode != MODE_EDIT || find_receipt(r,id[..]) >= 0 { return false; }
     var sv = yjs::StateVector { .. };
     ycrdt::ydoc_state_vector(d, sv);
-    var sv_b64: u8[>..] = [];
-    yjs::sv_to_base64(sv, sv_b64);
-    r.sv_b64.clear();
-    r.sv_b64.append(sv_b64[..min(sv_b64.len, 256)]);
-
     var empty_sv = yjs::StateVector { .. };
     var full_upd: u8[>..] = [];
-    ycrdt::ydoc_encode_update_v1(d, empty_sv, full_upd);
+    if !ycrdt::ydoc_encode_update_v1(d,empty_sv,full_upd) || full_upd.len > MAX_MESSAGE { return false; }
+    if !store_vector(r,sv) { return false; }
     r.last_update_b64.clear();
     yjs::b64_encode(full_upd[..], r.last_update_b64);
 
@@ -133,12 +127,11 @@ fn ws_commit_ydoc_to_replica(d: const ycrdt::YDoc&, r: ReplicaStore&, op_summary
         let md_root = str(r.ns[..], ".markdown.source");
         var md_txt: u8[>..] = [];
         ycrdt::ydoc_read_text(d, md_root[..], md_txt);
-        if md_txt.len > 0 {
-            r.content.clear();
-            r.content.append(md_txt[..]);
-        }
+        r.content.clear();
+        r.content.append(md_txt[..]);
     }
-    record_receipt_and_event(r, "ws-sync", str("ws-", r.sequence + 1)[..], "ws_sync", op_summary);
+    record_receipt_and_event(r,"ws-sync",id[..],"ws_sync",op_summary,request_digest("ws_sync",full_upd[..])[..]);
+    return true;
 }
 
 // Parse ws://host:port[/path] -> (host, port, path, ok)
@@ -173,14 +166,15 @@ fn ws_serve_replica(
     var rep = ReplicaStore { .. };
     if !load_store(store_path, rep) { return false, 0, 0; }
     var doc = ycrdt::YDoc { .. };
-    ws_load_ydoc_from_replica(rep, doc);
+    if rep.mode != MODE_EDIT || !ws_load_ydoc_from_replica(rep, doc) { return false, 0, 0; }
 
     let listen_fd = net::listen_tcp(host, port);
     if listen_fd <= 0 { return false, 0, 0; }
+    defer net::close(listen_fd);
     let bound_port = net::local_port(listen_fd);
     if port_file.len > 0 {
         let ps = str(bound_port);
-        let _ = os::write_file(port_file, ps[..]);
+        if file_exists(port_file) || !os::write_file(port_file, ps[..]) { return false, 0, 0; }
     }
 
     var synced: i64 = 0;
@@ -244,20 +238,20 @@ fn ws_serve_replica(
         ycrdt::ydoc_state_vector(doc, srv_sv);
         var s1: u8[>..] = [];
         yjs::encode_sync_step1(srv_sv, s1);
-        let _ = ws_send_binary(cfd, s1[..], false);
+        if !ws_send_binary(cfd, s1[..], false) { net::close(cfd); continue; }
 
         var aw: u8[>..] = [];
         yjs::encode_awareness(doc.client_id, rep.sequence + 1, "{\"actor\":\"koffice-server\",\"state\":\"live\"}", aw);
-        let _ = ws_send_binary(cfd, aw[..], false);
+        if !ws_send_binary(cfd, aw[..], false) { net::close(cfd); continue; }
 
         // 5. Process incoming Yjs frames until Close or EOF
         var frame = ws::Frame { .. };
         var session_ok = false;
+        var finished = false;
         for _ in 16 {
             if !ws_recv_frame(cfd, rx, frame) { break; }
             if frame.opcode == ws::OP_CLOSE {
-                ws_send_close(cfd, false);
-                session_ok = true;
+                finished = frame.payload.len == 0 || (frame.payload.len >= 2 && frame.payload[0] == 3 && frame.payload[1] == 232);
                 break;
             }
             if frame.opcode == ws::OP_PING {
@@ -269,35 +263,38 @@ fn ws_serve_replica(
             }
             if frame.opcode == ws::OP_BINARY {
                 let mtype, stype, poff, plen, okm = yjs::decode_sync_message(frame.payload[..]);
-                if !okm { continue; }
+                if !okm { break; }
                 let pay = frame.payload[poff..poff + plen];
                 if mtype == yjs::MSG_SYNC && stype == yjs::SYNC_STEP1 {
                     var rem_sv = yjs::StateVector { .. };
                     if yjs::sv_decode(pay, rem_sv) {
                         var delta: u8[>..] = [];
-                        ycrdt::ydoc_encode_update_v1(doc, rem_sv, delta);
+                        if !ycrdt::ydoc_encode_update_v1(doc, rem_sv, delta) { break; }
                         var s2: u8[>..] = [];
                         yjs::encode_sync_step2(delta[..], s2);
-                        let _ = ws_send_binary(cfd, s2[..], false);
-                        session_ok = true;
-                    }
+                        if !ws_send_binary(cfd, s2[..], false) { break; }
+                    } else { break; }
                 } else if mtype == yjs::MSG_SYNC && (stype == yjs::SYNC_STEP2 || stype == yjs::SYNC_UPDATE) {
-                    if ycrdt::ydoc_apply_update_v1(doc, pay) {
-                        session_ok = true;
-                    }
+                    if !ycrdt::ydoc_apply_update_v1(doc, pay) { break; }
+                    session_ok = true;
                 }
             }
         }
-        net::close(cfd);
-        if session_ok {
-            ws_commit_ydoc_to_replica(doc, rep, "ws-server-merged");
-            let _ = save_store(rep, store_path);
-            synced++;
+        // A partial/invalid frame may already have changed the in-memory YDoc.
+        // Drop it and the candidate store on failure. Never serve it to a peer.
+        if !finished || !session_ok || !ws_commit_ydoc_to_replica(doc, rep, "ws-server-merged") ||
+           !save_store(rep, store_path) {
+            net::close(cfd);
+            return false, synced, bound_port;
         }
+        // A normal closing handshake is sent only after publication.
+        let sent = ws_send_close(cfd,false);
+        net::close(cfd);
+        if !sent { return false, synced, bound_port; }
+        synced++;
     }
 
-    net::close(listen_fd);
-    return synced > 0, synced, bound_port;
+    return synced == target, synced, bound_port;
 }
 
 // Connect local replica `store_path` to a remote RFC 6455 WebSocket collaboration server (`ws://host:port/path`),
@@ -315,7 +312,8 @@ fn ws_sync_replica(
     var rep = ReplicaStore { .. };
     if !load_store(store_path, rep) { return false, 0, "office.collaboration.store_not_found"; }
     var doc = ycrdt::YDoc { .. };
-    ws_load_ydoc_from_replica(rep, doc);
+    if rep.mode != MODE_EDIT { return false, 0, "office.collaboration.permission_denied"; }
+    if !ws_load_ydoc_from_replica(rep, doc) { return false, 0, "office.collaboration.invalid_store"; }
 
     let fd = net::connect_tcp(host[..], port, 5000);
     if fd <= 0 { return false, 0, "office.collaboration.ws_connect_failed"; }
@@ -370,18 +368,21 @@ fn ws_sync_replica(
     ycrdt::ydoc_state_vector(doc, local_sv);
     var s1: u8[>..] = [];
     yjs::encode_sync_step1(local_sv, s1);
-    let _ = ws_send_binary(fd, s1[..], true);
+    if !ws_send_binary(fd, s1[..], true) { net::close(fd); return false,0,"office.collaboration.ws_send_failed"; }
 
     var empty_sv = yjs::StateVector { .. };
     var local_upd: u8[>..] = [];
-    ycrdt::ydoc_encode_update_v1(doc, empty_sv, local_upd);
+    if !ycrdt::ydoc_encode_update_v1(doc,empty_sv,local_upd) || local_upd.len > MAX_MESSAGE {
+        net::close(fd);
+        return false,0,"office.collaboration.input_too_large";
+    }
     var su: u8[>..] = [];
     yjs::encode_sync_update(local_upd[..], su);
-    let _ = ws_send_binary(fd, su[..], true);
+    if !ws_send_binary(fd, su[..], true) { net::close(fd); return false,0,"office.collaboration.ws_send_failed"; }
 
     var aw: u8[>..] = [];
     yjs::encode_awareness(doc.client_id, rep.sequence + 1, "{\"actor\":\"koffice-client\",\"state\":\"syncing\"}", aw);
-    let _ = ws_send_binary(fd, aw[..], true);
+    if !ws_send_binary(fd, aw[..], true) { net::close(fd); return false,0,"office.collaboration.ws_send_failed"; }
 
     // 4. Receive server's SyncStep1, Awareness, and SyncStep2 delta, then Close
     var frame = ws::Frame { .. };
@@ -392,30 +393,31 @@ fn ws_sync_replica(
         if frame.opcode == ws::OP_CLOSE { break; }
         if frame.opcode == ws::OP_BINARY {
             let mtype, stype, poff, plen, okm = yjs::decode_sync_message(frame.payload[..]);
-            if !okm { continue; }
+            if !okm { break; }
             let pay = frame.payload[poff..poff + plen];
             if mtype == yjs::MSG_SYNC && stype == yjs::SYNC_STEP1 {
                 var srv_sv = yjs::StateVector { .. };
                 if yjs::sv_decode(pay, srv_sv) {
                     var delta: u8[>..] = [];
-                    ycrdt::ydoc_encode_update_v1(doc, srv_sv, delta);
+                    if !ycrdt::ydoc_encode_update_v1(doc, srv_sv, delta) { break; }
                     var s2: u8[>..] = [];
                     yjs::encode_sync_step2(delta[..], s2);
-                    let _ = ws_send_binary(fd, s2[..], true);
-                }
+                    if !ws_send_binary(fd, s2[..], true) { break; }
+                } else { break; }
             } else if mtype == yjs::MSG_SYNC && (stype == yjs::SYNC_STEP2 || stype == yjs::SYNC_UPDATE) {
-                if ycrdt::ydoc_apply_update_v1(doc, pay) {
-                    merged_bytes += plen;
-                    got_step2 = true;
-                }
+                if !ycrdt::ydoc_apply_update_v1(doc, pay) { break; }
+                merged_bytes += plen;
+                got_step2 = stype == yjs::SYNC_STEP2;
             }
         }
         if got_step2 { break; }
     }
-    ws_send_close(fd, true);
+    let confirmed = got_step2 && ws_send_close(fd, true) && ws_recv_frame(fd,rx,frame) &&
+        frame.opcode == ws::OP_CLOSE && frame.payload.len >= 2 && frame.payload[0] == 3 && frame.payload[1] == 232;
     net::close(fd);
-
-    ws_commit_ydoc_to_replica(doc, rep, "ws-client-merged");
-    let _ = save_store(rep, store_path);
+    if !confirmed { return false, 0, "office.collaboration.ws_unconfirmed"; }
+    if !ws_commit_ydoc_to_replica(doc, rep, "ws-client-merged") || !save_store(rep, store_path) {
+        return false, 0, "office.collaboration.save_failed";
+    }
     return true, merged_bytes, "";
 }

@@ -4,7 +4,7 @@ import json
 import re
 import shutil
 import subprocess
-import sys
+import tempfile
 from pathlib import Path
 
 from toolchain import ROOT, dump_json, java_binary, k_compiler, sha256_file, tla_jar, tool_env, z3_binary
@@ -12,6 +12,142 @@ from toolchain import ROOT, dump_json, java_binary, k_compiler, sha256_file, tla
 POLICY = Path("packages/koffice_policy/policy.k")
 LOCK = Path("verification/policy.lock")
 TLA_DIR = ROOT / "verification" / "tla"
+
+# Each mutant starts from the original model and must fail on its own invariant.
+TLC_CONTROLS = {
+    "CompatInstall": [
+        ('stage = "current"', 'TRUE', 'ExactImage', 'compat-image-mutant.log'),
+        ('policy = "allow"', 'TRUE', 'PolicyEnforced', 'compat-policy-mutant.log'),
+        ('IF ok THEN stage ELSE disk', 'IF ok THEN stage ELSE "missing"', 'FailureRollback', 'compat-rollback-mutant.log'),
+    ],
+    "SdkAsyncSave": [
+        ('/\\ ~job.cancelled', '/\\ TRUE', 'Cancellation', 'tasks-cancel-mutant.log'),
+        ('/\\ doc = 0 /\\ epoch = 0\n', '/\\ TRUE /\\ epoch = 0\n', 'StaleRejected', 'tasks-base-mutant.log'),
+        ('/\\ doc = 0 /\\ epoch = 0\n', '/\\ doc = 0 /\\ TRUE\n', 'RevocationFinal', 'tasks-rights-mutant.log'),
+        ('IF ok THEN @ + 1 ELSE @', 'IF ok THEN @ + 2 ELSE @', 'AtomicPublish', 'tasks-double-mutant.log'),
+        ('IF ok THEN save.base ELSE saved', 'IF ok THEN doc ELSE saved', 'HonestSave', 'tasks-save-mutant.log'),
+        ('/\\ remote = bound', '/\\ TRUE', 'ConflictProtected', 'tasks-conflict-mutant.log'),
+        ('IF ok THEN save.base ELSE saved', 'IF ok THEN save.base ELSE doc', 'RejectedUnchanged', 'tasks-rejected-mutant.log'),
+    ],
+    "SdkRoomBatch": [
+        ('Append(disk, Batch(Preview))', 'Append(disk, Batch(Prefix))', 'AtomicBatch', 'batch-prefix-mutant.log'),
+        ('IF Mine(live) = {}', 'IF TRUE', 'OnceOnly', 'batch-retry-mutant.log'),
+        ('Len(live) = 0', 'TRUE', 'CurrentBase', 'batch-stale-mutant.log'),
+        ('allowed == /\\ writable = TRUE', 'allowed == /\\ TRUE', 'CurrentGrant', 'batch-revoked-mutant.log'),
+        ('durable = TRUE', 'TRUE', 'DurableOnly', 'batch-persistence-mutant.log'),
+        ('input /= "unguarded"', 'TRUE', 'GuardRequired', 'batch-guard-mutant.log'),
+        ('input /= "invalidTail"', 'TRUE', 'NoFailedPrefix', 'batch-invalid-mutant.log'),
+        ('input /= "wrongBytes"', 'TRUE', 'ExactOutput', 'batch-bytes-mutant.log'),
+        ('IF valid THEN disk ELSE <<>>', '<<>>', 'HistoryPreserved', 'batch-boot-mutant.log'),
+        ('IF valid THEN disk ELSE <<>>', 'disk', 'NoRejectedHistory', 'batch-corrupt-mutant.log'),
+        ('1 \\in Mine(live) THEN 1 ELSE 0', '1 \\in Mine(live) THEN Len(live) ELSE 0', 'OriginalReceipt', 'batch-receipt-mutant.log'),
+        ('bytes |-> At(disk,n)', 'bytes |-> At(disk,Len(disk))', 'WholeRestore', 'batch-restore-mutant.log'),
+    ],
+    "SdkRoomDrafts": [
+        ('IF Mine(journal) = {} THEN Append', 'IF TRUE THEN Append', 'OnceOnly', 'drafts-retry-mutant.log'),
+        ('binding \\notin {"wrongActor","wrongRoom","wrongBase"}\n                         /\\', 'TRUE\n                         /\\', 'IdentityBound', 'drafts-identity-mutant.log'),
+        ('/\\ binding /= "reviewEnvelope"', '/\\ TRUE', 'NoReviewBypass', 'drafts-review-mutant.log'),
+        ('valid == writable = TRUE', 'valid == TRUE', 'GrantRequired', 'drafts-revoked-mutant.log'),
+        ('Len(journal) = checked', 'TRUE', 'NoStaleWrite', 'drafts-stale-mutant.log'),
+        ('ELSE IF Disjoint(journal) THEN', 'ELSE IF TRUE THEN', 'SafeMerge', 'drafts-overlap-mutant.log'),
+        ('IF result = "conflict" THEN TRUE', 'IF result = "conflict" THEN FALSE', 'DraftRetained', 'drafts-conflict-mutant.log'),
+        ('IF valid THEN Append(journal,"mine") ELSE journal', 'IF valid THEN Append(journal,"mine") ELSE <<>>', 'PeerHistory', 'drafts-history-mutant.log'),
+        ('IF writable THEN rev ELSE 0', 'IF writable THEN Len(journal) ELSE 0', 'ReceiptExact', 'drafts-receipt-mutant.log'),
+    ],
+    "SdkRoomReceipt": [
+        ("sends' = sends\n", """sends' = IF phase = "unknown" THEN sends + 1 ELSE sends
+""", "LookupOnly", "receipt-send-mutant.log"),
+        ("journal' = journal", """journal' = IF phase = "unknown" /\\ journal = <<Mine>>
+                  THEN Append(journal, Mine) ELSE journal""", "AtMostOnce", "receipt-append-mutant.log"),
+        ("pending' = ~available", "pending' = FALSE", "UncertainRetained", "receipt-lost-mutant.log"),
+        ('IF ~available THEN "unknown"', 'IF ~available THEN "cancelled"',
+         "UncertainRetained", "receipt-denial-mutant.log"),
+        ("journal[i].author = Mine.author", "TRUE", "ExactReceipt", "receipt-author-mutant.log"),
+        ("journal[i].operation = Mine.operation", "TRUE", "ExactReceipt", "receipt-key-mutant.log"),
+        ("revision == Base + 1", "revision == Base + Len(journal)", "OriginalRevision", "receipt-head-mutant.log"),
+        ('IF found THEN "confirmed"', 'IF FALSE THEN "confirmed"', "AbsenceRequired", "receipt-absent-mutant.log"),
+    ],
+    "NativeWindowLifecycle": [
+        ('PresentFrame ==\n    /\\ winState = "open"', 'PresentFrame ==\n    /\\ winState /= "uninit"',
+         "NeverPresentAfterClose", "window-mutant.log"),
+    ],
+    "SdkAssignedReview": [
+        ("IF msg.legacy THEN FALSE", "IF msg.legacy THEN TRUE", "LegacyBlocked", "review-legacy-mutant.log"),
+        ("msg.reviewer = Binding.reviewer", "TRUE", "AssignedReviewer", "review-assignee-mutant.log"),
+        ("msg.digest = Expected", "TRUE", "BoundDigest", "review-binding-mutant.log"),
+        (r'permitted == /\ phase = "approved"', r"permitted == /\ TRUE",
+         "ExplicitDecision", "review-unapproved-mutant.log"),
+        ("destination = Scope", "TRUE", "SameScope", "review-scope-mutant.log"),
+        (r"/\ changes.assignments = 0", r"/\ (changes.assignments % 2) = 0",
+         "AssignmentFinal", "review-reassign-mutant.log"),
+        (r"/\ changes.permission = 0", r"/\ changes.permission /= 1",
+         "NoRevivedGrant", "review-restore-mutant.log"),
+        ("changes.expired = FALSE", "TRUE", "Unexpired", "review-expired-mutant.log"),
+        ("Binding.base = changes.rev", "TRUE", "LocalBase", "review-base-mutant.log"),
+        ("Binding.submitter = server.login", "TRUE", "AuthenticatedSubmitter", "review-login-mutant.log"),
+        ("Binding.roomBase = server.revision", "TRUE", "RoomBase", "review-room-base-mutant.log"),
+        ("actual = Expected[2]", "TRUE", "VerifiedPreview", "review-preview-mutant.log"),
+    ],
+    "SdkLifecycle": [
+        ('current.mode /= "closed"', "TRUE", "ClosedInvalid", "sdk-closed-mutant.log"),
+        ("current.generation = h.generation", "TRUE", "StaleInvalid", "sdk-handle-mutant.log"),
+        ('current.mode = "writer"', "TRUE", "ReadOnly", "sdk-reader-mutant.log"),
+        ("New(@.generation + 1, mode)", "New(1, mode)", "NoGenerationReuse", "sdk-reuse-mutant.log"),
+        (r'\A i \in Slots : slots[i].mode = "closed"', "TRUE",
+         "RuntimeRequired", "sdk-shutdown-mutant.log"),
+        (r"h.slot \notin bound", "TRUE", "EditorKeepsSession", "sdk-editor-mutant.log"),
+    ],
+    "SdkProposal": [
+        ("doc' = doc", "doc' = [doc EXCEPT !.content = proposal.id]", "PreviewPure", "sdk-preview-mutant.log"),
+        (r'ok == /\ proposal.status = "approved"', r'ok == /\ proposal.status \in {"approved", "pending"}',
+         "ExplicitApproval", "sdk-approval-mutant.log"),
+        (r"/\ id = proposal.id", r"/\ TRUE", "CorrectProposal", "sdk-proposal-id-mutant.log"),
+        (r"writable /\ proposal.issued = grant", "proposal.issued = grant",
+         "WritePermission", "sdk-readonly-apply-mutant.log"),
+        ("proposal.issued = grant", "TRUE", "RevocationFinal", "sdk-restore-grant-mutant.log"),
+        ("proposal.base = doc.rev", "TRUE", "CurrentBase", "sdk-proposal-base-mutant.log"),
+        (r"proposal.base = doc.rev /\ ~proposal.expired", "proposal.base = doc.rev",
+         "WithinTTL", "sdk-expiry-mutant.log"),
+    ],
+    "SdkTransactions": [
+        (r"r = exported /\ r = doc.rev", "r = exported", "StaleAckRejected", "sdk-stale-ack-mutant.log"),
+        (r"r = exported /\ r = doc.rev", "r = doc.rev", "ExportRequired", "sdk-export-mutant.log"),
+        (r"valid /\ staged = doc.rev + 1", "valid", "StaleBatchRejected", "sdk-stale-batch-mutant.log"),
+        ("ELSE doc\n          /\\ last'", "ELSE [doc EXCEPT !.cells[1] = staged]\n          /\\ last'",
+         "AtomicBatch", "sdk-partial-write-mutant.log"),
+        ("!.rev = @ + 1, !.pos = pos", "!.rev = @, !.pos = pos",
+         "MonotoneRevision", "sdk-undo-revision-mutant.log"),
+        ("id /= doc.saved", "pos - 1 /= doc.saved", "DirtyByIdentity", "sdk-branch-mutant.log"),
+    ],
+    "WorkspaceHistory": [
+        (r"/\ seen[tab] = revision", r"/\ TRUE", "NoStaleSave", "history-mutant.log"),
+    ],
+    "WorkspaceRoom": [
+        (r"/\ i <= durable", r"/\ TRUE", "DurableAcknowledgments", "room-mutant.log"),
+        (r"/\ Can(actor, kind)", r"/\ TRUE", "Permissions", "room-permissions-mutant.log"),
+        (r"/\ Fresh(actor, id)", r"/\ TRUE", "Idempotent", "room-idempotent-mutant.log"),
+        (r"/\ i = revision + 1", r"/\ TRUE", "OrderedPulls", "room-pulls-mutant.log"),
+        ("THEN HeadAt(target) ELSE durable + 1", "THEN durable + 1 ELSE durable + 1",
+         "RestoreAppends", "room-restore-mutant.log"),
+    ],
+    "WorkspaceRoomAccess": [
+        ("IF file.ok THEN file.member ELSE cache", "cache", "FreshDirectory", "room-cache-mutant.log"),
+        ("CASE ~file.ok", "CASE FALSE", "FailClosed", "room-invalid-acl-mutant.log"),
+        ("packet.key /= loaded.key", "FALSE", "TokenRequired", "room-token-mutant.log"),
+        ("IF Can(loaded.role, packet.op)", "IF TRUE", "RoleRequired", "room-role-mutant.log"),
+        ('THEN "pass" ELSE "permission_denied"', 'THEN "permission_denied" ELSE "permission_denied"',
+         "CurrentRightsGranted", "room-grant-mutant.log"),
+    ],
+    "WorkspaceRoomRanges": [
+        ("IF base' > Len(log)", "IF FALSE", "FutureRejected", "room-future-mutant.log"),
+        ("IF prior = Restore THEN TRUE", "IF prior = Restore THEN FALSE",
+         "RestoreBarrier", "room-barrier-mutant.log"),
+        ("prior.sheet = edit.sheet", "FALSE", "OverlapRejected", "room-overlap-mutant.log"),
+        ("prior.sheet = edit.sheet", "TRUE", "DisjointAllowed", "room-sheet-mutant.log"),
+        ("Bottom(prior) > edit.row", "Bottom(prior) >= edit.row",
+         "DisjointAllowed", "room-adjacent-mutant.log"),
+    ],
+}
 
 
 def run_k_json(cmd: list, timeout: int = 300) -> dict:
@@ -59,6 +195,8 @@ def prove_policy(compiler: Path, out: Path, freeze: bool) -> dict:
         raise RuntimeError("Unexpected escape hatches or freeze mismatch")
 
     count = summary["cross_checked"]
+    if count < 119:
+        raise RuntimeError("Missing policy obligations")
     if not count or count != summary["smt_verified"] or count != summary["smt2_emitted"]:
         raise RuntimeError(f"Count mismatch in proof summary: {summary}")
 
@@ -96,10 +234,17 @@ def prove_policy(compiler: Path, out: Path, freeze: bool) -> dict:
 def run_tla_models(out: Path) -> list:
     java = java_binary()
     jar = tla_jar()
+    manifest = json.loads((TLA_DIR.parent / "models.lock").read_text("utf-8"))
+    actual = {p.name: sha256_file(p) for p in TLA_DIR.iterdir() if p.suffix in {".tla", ".cfg"}}
+    if manifest != actual:
+        raise RuntimeError("TLA+ model inventory, bounds or properties differ from verification/models.lock")
     models = []
     tla_files = sorted(TLA_DIR.glob("*.tla"))
     if not tla_files:
         raise RuntimeError(f"No TLA+ models found in {TLA_DIR}")
+    missing = TLC_CONTROLS.keys() - {p.stem for p in tla_files}
+    if missing:
+        raise RuntimeError(f"Missing models with required negative controls: {sorted(missing)}")
     for tla in tla_files:
         name = tla.stem
         cfg = TLA_DIR / f"{name}.cfg"
@@ -111,7 +256,9 @@ def run_tla_models(out: Path) -> list:
         work.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(tla, work / tla.name)
         shutil.copyfile(cfg, work / cfg.name)
-        cmd = [str(java), "-XX:+UseParallelGC", "-Xmx512m", "-cp", str(jar),
+        # TLC extracts its standard modules into the JVM temp directory.
+        # Keep each run isolated from concurrent checks on the same machine.
+        cmd = [str(java), "-Djava.io.tmpdir=.", "-XX:+UseParallelGC", "-Xmx512m", "-cp", str(jar),
                "tlc2.TLC", "-workers", "2", "-config", cfg.name, tla.name]
         proc = subprocess.run(cmd, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=240)
         (out / "tla" / f"{name}.log").write_text(proc.stdout, encoding="utf-8")
@@ -127,6 +274,20 @@ def run_tla_models(out: Path) -> list:
             "tla_sha256": sha256_file(tla),
             "cfg_sha256": sha256_file(cfg),
         })
+        for guard, replacement, invariant, log in TLC_CONTROLS.get(name, []):
+            source = tla.read_text("utf-8")
+            if source.count(guard) != 1:
+                raise RuntimeError(f"Expected exactly one mutation site for {name}.{invariant}")
+            with tempfile.TemporaryDirectory(dir=out) as tmp:
+                (Path(tmp) / tla.name).write_text(source.replace(guard, replacement), encoding="utf-8")
+                shutil.copyfile(cfg, Path(tmp) / cfg.name)
+                run = subprocess.run(cmd, cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, timeout=60)
+                (out / log).write_text(run.stdout, encoding="utf-8")
+                if run.returncode == 0 or f"Invariant {invariant} is violated" not in run.stdout:
+                    raise RuntimeError(f"Missing counterexample for {invariant}")
+                models[-1].setdefault("negative_control", invariant)
+                models[-1].setdefault("negative_controls", []).append(invariant)
     return models
 
 
@@ -139,6 +300,7 @@ def main() -> None:
     out = ROOT / "target/verification/formal"
     out.mkdir(parents=True, exist_ok=True)
 
+    (out / "report.json").unlink(missing_ok=True)
     subprocess.run([str(compiler), "lock", "--offline", "--locked"], cwd=ROOT, env=tool_env(), check=True)
     smt_report = prove_policy(compiler, out, freeze=args.freeze)
     tla_report = run_tla_models(out)

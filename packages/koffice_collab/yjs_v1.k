@@ -4,6 +4,9 @@
 namespace yjs;
 import std;
 
+const MAX_VECTOR_CLIENTS: i64 = 4096;
+const MAX_CLIENT_STRUCTS: i64 = 100000;
+const MAX_CLIENT_ID: i64 = 9007199254740991;
 const MSG_SYNC: i64 = 0;
 const MSG_AWARENESS: i64 = 1;
 
@@ -11,6 +14,7 @@ const SYNC_STEP1: i64 = 0;
 const SYNC_STEP2: i64 = 1;
 const SYNC_UPDATE: i64 = 2;
 
+const TAG_GC: i64 = 0;
 const TAG_DELETED: i64 = 1;
 const TAG_JSON: i64 = 2;
 const TAG_BINARY: i64 = 3;
@@ -115,7 +119,7 @@ fn write_var_string(out: u8[>..]&, s: const u8[:]) {
 
 fn read_var_bytes_range(data: const u8[:], pos: i64&) -> i64, i64, bool {
     let n, ok = read_var_uint(data, pos);
-    if !ok || n < 0 || pos + n > data.len { return 0, 0, false; }
+    if !ok || n < 0 || n > data.len - pos { return 0, 0, false; }
     let start = pos;
     pos += n;
     return start, n, true;
@@ -150,7 +154,16 @@ fn sv_set(sv: StateVector&, client_id: i64, clock: i64) {
             return;
         }
     }
-    sv.entries.push(ClockEntry { client_id: client_id, clock: clock });
+    // Locally constructed vectors use Aster's ascending client-id order.
+    // Otherwise the same clocks produce different digests after a merge.
+    var pos = sv.entries.len;
+    let added = ClockEntry { client_id:client_id,clock:clock };
+    sv.entries.push(added);
+    while pos > 0 && sv.entries[pos-1].client_id > client_id {
+        sv.entries[pos] = sv.entries[pos-1];
+        pos--;
+    }
+    sv.entries[pos] = added;
 }
 
 fn sv_encode(sv: const StateVector&, out: u8[>..]&) {
@@ -162,16 +175,22 @@ fn sv_encode(sv: const StateVector&, out: u8[>..]&) {
     }
 }
 
-fn sv_decode(data: const u8[:], sv: StateVector&) -> bool {
+fn sv_decode(data: const u8[:], sv: StateVector&, strict: bool = false) -> bool {
     sv.entries.clear();
     var pos = 0;
     let cnt, ok = read_var_uint(data, pos);
-    if !ok || cnt < 0 || cnt > 4096 { return false; }
+    if !ok || cnt < 0 || cnt > MAX_VECTOR_CLIENTS { return false; }
     for _ in cnt {
         let cid, ok1 = read_var_uint(data, pos);
         let clk, ok2 = read_var_uint(data, pos);
         if !ok1 || !ok2 { return false; }
-        sv_set(sv, cid, clk);
+        if strict {
+            // Input preconditions must not lose zero entries or merge a
+            // duplicate client with a stale clock into a matching guard.
+            if cid > MAX_CLIENT_ID || clk > 4294967295 { return false; }
+            for e in sv.entries { if e.client_id == cid { return false; } }
+            sv.entries.push(ClockEntry { client_id: cid, clock: clk });
+        } else { sv_set(sv, cid, clk); }
     }
     return pos == data.len;
 }
@@ -237,7 +256,7 @@ fn apply_update_v1(data: const u8[:], sv: StateVector&, extracted_text: u8[>..]&
     if data.len < 2 { return false; }
     var pos = 0;
     let num_clients, ok_nc = read_var_uint(data, pos);
-    if !ok_nc || num_clients < 0 || num_clients > 4096 { return false; }
+    if !ok_nc || num_clients < 0 || num_clients > MAX_VECTOR_CLIENTS { return false; }
 
     for _ in num_clients {
         let num_structs, ok_ns = read_var_uint(data, pos);
@@ -356,7 +375,7 @@ fn apply_update_v1(data: const u8[:], sv: StateVector&, extracted_text: u8[>..]&
     // Parse DeleteSet
     if pos < data.len {
         let dclients, ok_dc = read_var_uint(data, pos);
-        if !ok_dc || dclients < 0 || dclients > 4096 { return false; }
+        if !ok_dc || dclients < 0 || dclients > MAX_VECTOR_CLIENTS { return false; }
         for _ in dclients {
             let _, ok1 = read_var_uint(data, pos);
             let nr, ok2 = read_var_uint(data, pos);

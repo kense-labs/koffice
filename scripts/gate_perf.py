@@ -14,7 +14,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from toolchain import ROOT, dump_json
+from toolchain import require_current_build, ROOT, dump_json, sha256_file
 
 CLI = ROOT / "target/bin/koffice-cli"
 APP = ROOT / "target/bin/koffice"
@@ -29,6 +29,8 @@ SLA_MS = {
 
 
 def main() -> None:
+    require_current_build()
+    build = sha256_file(ROOT / "target/bin/build.json")
     if not CLI.is_file() or not APP.is_file():
         raise SystemExit("Missing compiled binaries; run `python3 scripts/toolchain.py build` first.")
 
@@ -74,8 +76,12 @@ def main() -> None:
     assert metrics["writer_pages"] >= 500
     assert metrics["markdown_blocks"] >= 5000
 
+    require_current_build()
+    if build != sha256_file(ROOT / "target/bin/build.json"):
+        raise RuntimeError("Build changed during benchmark")
     report = {
         "gate": "perf",
+        "build_manifest": build,
         "ok": len(failures) == 0,
         "metrics": metrics,
         "sla_ms": SLA_MS,

@@ -6,6 +6,7 @@ import std;
 import math;
 import fmt;
 import koffice_policy;
+import koffice_grapheme;
 import .types;
 
 // --- Date serial math (1900 Excel date system) ---
@@ -472,10 +473,10 @@ fn eval_enterprise_func(name: const u8[:], vals: const Value[:]) -> Value {
         var start0: i64 = 0;
         if vals.len == 3 {
             let sf, ok = ef_to_num(vals[2]);
-            if !ok || sf < 1.0 { return val_err("#VALUE!"); }
-            start0 = (floor(sf) as i64) - 1;
+            if !ok || sf < 1.0 || sf >= hay.len + 2 { return val_err("#VALUE!"); }
+            start0 = grapheme::utf16_to_byte_offset(hay[..],(floor(sf) as i64)-1);
         }
-        if start0 > hay.len { return val_err("#VALUE!"); }
+        if start0 < 0 || start0 > hay.len { return val_err("#VALUE!"); }
         let hit = if name == "FIND" {
             let rel = find(hay[start0..], needle[..]);
             if rel < 0 { -1 } else { start0 + rel }
@@ -483,7 +484,7 @@ fn eval_enterprise_func(name: const u8[:], vals: const Value[:]) -> Value {
             ef_ci_find(hay[..], needle[..], start0)
         };
         if hit < 0 { return val_err("#VALUE!"); }
-        return val_num(hit + 1);
+        return val_num(grapheme::utf16_len(hay[..hit])+1);
     }
     if name == "SUBSTITUTE" && (vals.len == 3 || vals.len == 4) {
         var src: u8[>..] = []; ef_to_str(vals[0], src);
@@ -506,6 +507,7 @@ fn eval_enterprise_func(name: const u8[:], vals: const Value[:]) -> Value {
             occ++;
             if target_occ == 0 || occ == target_occ { out.append(new_s[..]); }
             else { out.append(old_s[..]); }
+            if out.len > MAX_TEXT_BYTES { return text_error(); }
             pos = pos + rel + old_s.len;
         }
         return val_text(out[..]);
@@ -516,8 +518,12 @@ fn eval_enterprise_func(name: const u8[:], vals: const Value[:]) -> Value {
         let nf, ok2 = ef_to_num(vals[2]);
         var rep: u8[>..] = []; ef_to_str(vals[3], rep);
         if !ok1 || !ok2 || sf < 1.0 || nf < 0.0 { return val_err("#VALUE!"); }
-        let st = min(src.len, (floor(sf) as i64) - 1);
-        let en = min(src.len, st + (floor(nf) as i64));
+        let total = grapheme::utf16_len(src[..]);
+        let first = if sf >= total + 1 { total } else { (floor(sf) as i64)-1 };
+        let count = if nf >= total { total } else { floor(nf) as i64 };
+        let st = grapheme::utf16_to_byte_offset(src[..],first);
+        let en = grapheme::utf16_to_byte_offset(src[..],min(total,first+count));
+        if st < 0 || en < 0 { return text_error(); }
         var out: u8[>..] = [];
         out.append(src[..st]);
         out.append(rep[..]);
@@ -527,10 +533,12 @@ fn eval_enterprise_func(name: const u8[:], vals: const Value[:]) -> Value {
     if name == "REPT" && vals.len == 2 {
         var s: u8[>..] = []; ef_to_str(vals[0], s);
         let nf, ok = ef_to_num(vals[1]);
-        if !ok || nf < 0.0 || nf > 256.0 { return val_err("#VALUE!"); }
+        if !ok || nf < 0.0 { return val_err("#VALUE!"); }
+        if s.len == 0 { return val_text(""); }
+        if floor(nf) > MAX_TEXT_BYTES / s.len { return text_error(); }
         let n = floor(nf) as i64;
         var out: u8[>..] = [];
-        for _ in n { if out.len + s.len <= 256 { out.append(s[..]); } }
+        for _ in n { out.append(s[..]); }
         return val_text(out[..]);
     }
     if name == "EXACT" && vals.len == 2 {
@@ -641,6 +649,7 @@ fn eval_enterprise_func(name: const u8[:], vals: const Value[:]) -> Value {
             if ignore_empty && piece.len == 0 { continue; }
             if !first { out.append(delim[..]); }
             out.append(piece[..]);
+            if out.len > MAX_TEXT_BYTES { return text_error(); }
             first = false;
         }
         return val_text(out[..]);

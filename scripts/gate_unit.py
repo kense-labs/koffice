@@ -12,15 +12,15 @@ from pathlib import Path
 from toolchain import ROOT, dump_json, k_compiler, sha256_file, tool_env
 
 
-def _run_one_file(compiler: Path, env: dict, out_dir: Path, rel_path: str) -> dict:
+def _run_one_file(snapshot: Path, compiler: Path, env: dict, out_dir: Path, rel_path: str) -> dict:
     with tempfile.TemporaryDirectory(dir=out_dir, prefix="frozen-") as tmp:
         stage = Path(tmp) / "koffice"
         stage.mkdir()
-        shutil.copyfile(ROOT / "k.kcl", stage / "k.kcl")
-        shutil.copyfile(ROOT / "k.lock", stage / "k.lock")
+        shutil.copyfile(snapshot / "k.kcl", stage / "k.kcl")
+        shutil.copyfile(snapshot / "k.lock", stage / "k.lock")
         for sub in ("packages", "tests", "assets"):
-            if (ROOT / sub).is_dir():
-                shutil.copytree(ROOT / sub, stage / sub)
+            if (snapshot / sub).is_dir():
+                shutil.copytree(snapshot / sub, stage / sub)
         subprocess.run(
             [str(compiler), "lock", "--offline", "--locked"],
             cwd=stage, env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
@@ -35,21 +35,33 @@ def _run_one_file(compiler: Path, env: dict, out_dir: Path, rel_path: str) -> di
 
 
 def main() -> None:
+    out = ROOT / "target/verification/unit"
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out, prefix="suite-") as tmp:
+        snapshot = Path(tmp)
+        for name in ("k.kcl", "k.lock"):
+            shutil.copyfile(ROOT / name, snapshot / name)
+        for name in ("packages", "tests", "assets"):
+            shutil.copytree(ROOT / name, snapshot / name)
+        run_suite(snapshot)
+
+
+def run_suite(snapshot: Path) -> None:
     compiler = k_compiler()
     env = tool_env()
     out = ROOT / "target/verification/unit"
     out.mkdir(parents=True, exist_ok=True)
 
-    subprocess.run([str(compiler), "lock", "--offline", "--locked"], cwd=ROOT, env=env, check=True)
+    subprocess.run([str(compiler), "lock", "--offline", "--locked"], cwd=snapshot, env=env, check=True)
 
-    test_files = sorted((ROOT / "tests").rglob("*.k"))
+    test_files = sorted((snapshot / "tests").rglob("*.k"))
     if not test_files:
         raise SystemExit("No K unit tests found under tests/")
 
     declared = []
     rel_files = []
     for tf in test_files:
-        rel = tf.relative_to(ROOT).as_posix()
+        rel = tf.relative_to(snapshot).as_posix()
         fns = re.findall(r"^fn\s+(test_[a-zA-Z0-9_]+)\s*\(", tf.read_text("utf-8"), re.M)
         if fns:
             rel_files.append(rel)
@@ -65,7 +77,7 @@ def main() -> None:
     total_filtered = 0
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futs = {pool.submit(_run_one_file, compiler, env, out, rel): rel for rel in rel_files}
+        futs = {pool.submit(_run_one_file, snapshot, compiler, env, out, rel): rel for rel in rel_files}
         for fut in concurrent.futures.as_completed(futs):
             res = fut.result()
             if res.get("ok") is not True:
@@ -100,7 +112,7 @@ def main() -> None:
         "failed": total_failed,
         "duration_ms": wall_ms,
         "declared": declared,
-        "k_lock_sha256": sha256_file(ROOT / "k.lock"),
+        "k_lock_sha256": sha256_file(snapshot / "k.lock"),
     }
     dump_json(out / "report.json", report)
     print(f"UNIT GATE PASSED ({total_passed} compiled K tests, {wall_ms} ms)")

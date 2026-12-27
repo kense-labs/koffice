@@ -1,1 +1,9 @@
 import .deck;
+import .slide_import;
+import .slide_notes;
+import .slide_save;
+import .links;
+import .slide_tables;
+import .slide_shapes;
+import .slide_format;
+import .slide_arrange;

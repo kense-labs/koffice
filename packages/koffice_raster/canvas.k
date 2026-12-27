@@ -58,29 +58,42 @@ struct TtfFace {
     maxp_off: i64 = -1,
     loca_off: i64 = -1,
     glyf_off: i64 = -1,
+    cff_off: i64 = -1,
+    cff_len: i64 = 0,
     cmap4_off: i64 = -1,
     cmap12_off: i64 = -1,
 }
 
+struct FontRange {
+    face: TtfFace = TtfFace { .. },
+    start: i64 = 0,
+    end: i64 = 0,
+}
+
 // PNG scanline buffer: each row is (1 filter byte + width * 4 RGBA bytes).
-// Optionally holds an attached TrueType font for 4x4 supersampled AA vector outline rendering.
+// Concatenate font bytes, keeping each offset table local to its own slice.
+// width/height and storage use physical pixels. Widget coordinates are logical.
 root struct Canvas {
+    dpr: i64 = 1,
     width: i64 = 0,
     height: i64 = 0,
     stride: i64 = 0,
     pixels: u8[>..] = [],
-    font_face: TtfFace = TtfFace { .. },
+    fonts: FontRange[>..] = [],
     font_bytes: u8[>..] = [],
 }
 
-fn init(c: Canvas&, width: i64, height: i64, bg: Rgba) -> bool {
+fn init(c: Canvas&, logical_w: i64, logical_h: i64, bg: Rgba) -> bool {
     c.pixels.clear();
-    if width < 1 || height < 1 || width > 4096 || height > 4096 {
+    if (c.dpr != 1 && c.dpr != 2) || logical_w < 1 || logical_h < 1 ||
+       logical_w > 4096 / c.dpr || logical_h > 4096 / c.dpr {
         c.width = 0;
         c.height = 0;
         c.stride = 0;
         return false;
     }
+    let width = logical_w * c.dpr;
+    let height = logical_h * c.dpr;
     c.width = width;
     c.height = height;
     c.stride = 1 + width * 4;
@@ -125,6 +138,11 @@ fn get_pixel(c: const Canvas&, x: i64, y: i64) -> Rgba {
 }
 
 fn fill_rect(c: Canvas&, x: i64, y: i64, w: i64, h: i64, color: Rgba) {
+    let d = c.dpr;
+    fill_device_rect(c, x*d, y*d, w*d, h*d, color);
+}
+
+fn fill_device_rect(c: Canvas&, x: i64, y: i64, w: i64, h: i64, color: Rgba) {
     if w <= 0 || h <= 0 { return; }
     let x0 = max(0, x);
     let y0 = max(0, y);
@@ -142,10 +160,16 @@ fn fill_rect(c: Canvas&, x: i64, y: i64, w: i64, h: i64, color: Rgba) {
     }
 }
 
-fn fill_rounded_rect(c: Canvas&, x: i64, y: i64, w: i64, h: i64, radius: i64, color: Rgba) {
+fn fill_rounded_rect(c: Canvas&, lx: i64, ly: i64, lw: i64, lh: i64, lr: i64, color: Rgba) {
+    let d = c.dpr;
+    let x = lx * d;
+    let y = ly * d;
+    let w = lw * d;
+    let h = lh * d;
+    let radius = lr * d;
     if w <= 0 || h <= 0 { return; }
     let r = min(radius, min(w / 2, h / 2));
-    if r <= 0 { fill_rect(c, x, y, w, h, color); return; }
+    if r <= 0 { fill_device_rect(c, x, y, w, h, color); return; }
     let x0 = max(0, x);
     let y0 = max(0, y);
     let x1 = min(c.width, x + w);
@@ -188,9 +212,12 @@ fn stroke_rect(c: Canvas&, x: i64, y: i64, w: i64, h: i64, thickness: i64, color
     fill_rect(c, x + w - thickness, y, thickness, h, color);
 }
 
-fn draw_line(c: Canvas&, x0_in: i64, y0_in: i64, x1: i64, y1: i64, color: Rgba) {
-    var x0 = x0_in;
-    var y0 = y0_in;
+fn draw_line(c: Canvas&, x0_in: i64, y0_in: i64, xe: i64, ye: i64, color: Rgba) {
+    let d = c.dpr;
+    var x0 = x0_in * d;
+    var y0 = y0_in * d;
+    let x1 = xe * d;
+    let y1 = ye * d;
     let dx = abs(x1 - x0);
     let sx = if x0 < x1 { 1 } else { -1 };
     let dy = -abs(y1 - y0);
@@ -199,6 +226,10 @@ fn draw_line(c: Canvas&, x0_in: i64, y0_in: i64, x1: i64, y1: i64, color: Rgba) 
     var steps = 0;
     while steps < 8192 {
         set_pixel(c, x0, y0, color);
+        if d == 2 {
+            if dx >= -dy { set_pixel(c, x0, y0 + 1, color); }
+            else { set_pixel(c, x0 + 1, y0, color); }
+        }
         if x0 == x1 && y0 == y1 { break; }
         let e2 = 2 * err;
         if e2 >= dy { err += dy; x0 += sx; }

@@ -1,11 +1,14 @@
-"""Gate 5: End-to-end 60-fixture validation, corrupt rejection, and 5-format scripted desktop UI E2E journeys."""
+"""Fixture validation, corrupt rejection and five-format desktop workflows."""
 import json
+import re
 import shutil
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 from pathlib import Path
 
-from toolchain import ROOT, dump_json
+from toolchain import require_current_build, ROOT, dump_json
 
 FIXTURES = ROOT / "verification/fixtures/manifest.json"
 
@@ -35,7 +38,83 @@ def run_desktop_journey(gui: Path, open_files: list, actions: list, work: Path, 
     return state, png_f
 
 
+def check_pdf_revision(original: bytes, saved: bytes, text: str) -> None:
+    """Follow the active xref in this fixture, independently of the K reader."""
+    if not saved.startswith(original):
+        raise RuntimeError("PDF edit replaced source bytes")
+    xref = int(saved.rsplit(b"startxref", 1)[1].split()[0])
+    lines = saved[xref:].splitlines()
+    if xref < len(original) or lines[0] != b"xref" or lines[1] != b"0 7":
+        raise RuntimeError("Expected a complete updated xref for the one-page fixture")
+
+    def obj(index: int) -> bytes:
+        offset = int(lines[index + 2].split()[0])
+        body = saved[offset:].split(b"endobj", 1)[0]
+        if not body.startswith(f"{index} 0 obj".encode()):
+            raise RuntimeError(f"PDF xref points to the wrong object for {index}")
+        return body
+
+    page = obj(3)
+    for token in (b"/Rotate 90", b"/Contents 4 0 R", b"/F1 5 0 R"):
+        if token not in page:
+            raise RuntimeError(f"PDF active page missing {token!r}")
+    if not re.search(rb"/Annots\s*\[\s*6 0 R\s*\]", page):
+        raise RuntimeError("Missing FreeText reference on active page")
+    for index in (4, 5):
+        if obj(index) + b"endobj" not in original:
+            raise RuntimeError(f"Original PDF content/font object {index} changed")
+    annotation = obj(6)
+    encoded = b"<FEFF" + text.encode("utf-16-be").hex().upper().encode() + b">"
+    if b"/Subtype /FreeText" not in annotation or b"/Contents " + encoded not in annotation:
+        raise RuntimeError("Persisted PDF annotation text differs")
+
+
+def exercise_same_format(gui: Path, items: list, fmt: str, work: Path) -> dict:
+    """Interleave two unsaved edits, branch after undo, then reopen both files."""
+    paths = [work / f"paired-{i}.{fmt}" for i in range(2)]
+    for path, item in zip(paths, items):
+        shutil.copy2(ROOT / item["path"], path)
+    left, right, discarded = [f"session-{fmt}-{s}" for s in ("left", "right", "discarded")]
+
+    def edit(text):
+        if fmt == "xlsx":
+            return dict(action="set_cell", row=2, col=0, text=text)
+        return dict(action="add_slide" if fmt == "pptx" else "ime_commit", text=text)
+
+    state, _ = run_desktop_journey(gui, paths, [
+        edit(right), dict(action="switch_tab", index=0), edit(discarded),
+        dict(action="switch_tab", index=1), dict(action="save"),
+        dict(action="switch_tab", index=0), dict(action="shortcut", key="z"),
+        edit(left), dict(action="save"), dict(action="save"),
+    ], work, f"paired-{fmt}")
+    if (state["activeTab"] != 0 or state["dirty"] or state["undoDepth"] != 1
+            or state["redoDepth"] != 0 or state["saveCount"] != 2):
+        raise RuntimeError(f"Invalid history after switching {fmt} sessions: {state}")
+    for i, path in enumerate(paths):
+        local, other = (left, right) if i == 0 else (right, left)
+        if fmt == "pdf":
+            payload = path.read_bytes()
+            def count(value):
+                return payload.count(value.encode("utf-16-be").hex().upper().encode())
+        elif fmt == "md":
+            count = path.read_text("utf-8").count
+        else:
+            with ZipFile(path) as package:
+                text = []
+                for name in package.namelist():
+                    if name.endswith(".xml"):
+                        text.extend(ET.fromstring(package.read(name)).itertext())
+                count = text.count
+        if count(local) != 1 or count(other) or count(discarded):
+            raise RuntimeError(f"Incorrect serialized edit, duplicate or session leak in {path.name}")
+        loaded, _ = run_desktop_journey(gui, [path], [], work, f"paired-{fmt}-reopen-{i}")
+        if loaded["dirty"] or loaded["undoDepth"] or loaded["redoDepth"]:
+            raise RuntimeError(f"History leaked into fresh process for {path.name}")
+    return {"format": fmt, "branches": 1, "files_reopened": 2, "disk_isolation": True}
+
+
 def main() -> None:
+    require_current_build()
     cli = ROOT / "target/bin/koffice-cli"
     gui = ROOT / "target/bin/koffice"
     if not cli.is_file() or not gui.is_file():
@@ -164,6 +243,9 @@ def main() -> None:
         # 3. Presentation (.pptx) Journey: open -> add slide -> context menu -> escape -> save -> CLI validates
         ppt_copy = td / "journey.pptx"
         shutil.copy2(ROOT / manifest["pptx"][0]["path"], ppt_copy)
+        with ZipFile(ppt_copy) as original:
+            retained = {k: original.read(k) for k in original.namelist() if k not in {
+                "[Content_Types].xml", "ppt/presentation.xml", "ppt/_rels/presentation.xml.rels"}}
         st_ppt, _ = run_desktop_journey(gui, [ppt_copy], [
             {"action": "add_slide", "text": "Q4 Architecture Review"},
             {"action": "open_context_menu", "x": 300, "y": 240},
@@ -173,6 +255,17 @@ def main() -> None:
         v_ppt = subprocess.run([str(cli), "validate", str(ppt_copy), "--json"], text=True, capture_output=True, check=True)
         if st_ppt["dirty"] or st_ppt["deckSlides"] < 2 or not json.loads(v_ppt.stdout).get("ok"):
             raise RuntimeError(f"PPTX UI journey mismatch: state={st_ppt} val={v_ppt.stdout}")
+        with ZipFile(ppt_copy) as edited:
+            for name, payload in retained.items():
+                if edited.read(name) != payload:
+                    raise RuntimeError(f"Appending a slide changed {name}")
+            additions = [name for name in edited.namelist() if re.fullmatch(r"ppt/slides/slide[0-9]+\.xml", name)
+                         and name not in retained]
+            if len(additions) != 1 or "Q4 Architecture Review" not in ET.fromstring(edited.read(additions[0])).itertext():
+                raise RuntimeError(f"Missing slide text after append: {additions}")
+        ppt_again, _ = run_desktop_journey(gui, [ppt_copy], [], td, "pptx_reopen")
+        if ppt_again["deckSlides"] != st_ppt["deckSlides"]:
+            raise RuntimeError("Appended slide missing on reopen")
         journeys["pptx"] = {"events": st_ppt["eventsProcessed"], "slides": st_ppt["deckSlides"], "saved": True}
 
         # 4. Markdown (.md) Journey: open -> IME commit -> split shortcut -> save -> disk verify
@@ -188,18 +281,24 @@ def main() -> None:
             raise RuntimeError(f"Markdown UI journey mismatch: state={st_md}")
         journeys["md"] = {"events": st_md["eventsProcessed"], "bytes": len(md_text), "saved": True}
 
-        # 5. PDF (.pdf) Journey: open -> FreeText annotation -> rotate +90 -> save -> CLI validates & /Rotate 90 persisted
+        # Persist an annotation and rotation, then reopen in a fresh process.
         pdf_copy = td / "journey.pdf"
-        shutil.copy2(ROOT / manifest["pdf"][0]["path"], pdf_copy)
+        original = (ROOT / manifest["pdf"][0]["path"]).read_bytes()
+        pdf_copy.write_bytes(original)
+        note = "Reviewed OK 中文 🌟"
         st_pdf, _ = run_desktop_journey(gui, [pdf_copy], [
-            {"action": "ime_commit", "text": "Reviewed OK"},
+            {"action": "ime_commit", "text": note},
             {"action": "rotate_pdf", "delta": 90},
             {"action": "save"},
         ], td, "pdf")
-        v_pdf = subprocess.run([str(cli), "validate", str(pdf_copy), "--json"], text=True, capture_output=True, check=True)
-        if st_pdf["dirty"] or st_pdf["pdfAnnotations"] != 1 or st_pdf["pdfRotation0"] != 90 or b"/Rotate 90" not in pdf_copy.read_bytes():
-            raise RuntimeError(f"PDF UI journey mismatch: state={st_pdf} val={v_pdf.stdout}")
-        journeys["pdf"] = {"events": st_pdf["eventsProcessed"], "annotations": st_pdf["pdfAnnotations"], "rotation": st_pdf["pdfRotation0"]}
+        check_pdf_revision(original, pdf_copy.read_bytes(), note)
+        subprocess.run([str(cli), "validate", str(pdf_copy), "--json"], text=True, capture_output=True, check=True, timeout=30)
+        reopened, _ = run_desktop_journey(gui, [pdf_copy], [], td, "pdf_reopened")
+        for state in (st_pdf, reopened):
+            if state["dirty"] or state["pdfPages"] != 1 or state["pdfAnnotations"] != 1 or state["pdfRotation0"] != 90:
+                raise RuntimeError(f"PDF UI journey mismatch: state={state}")
+        journeys["pdf"] = {"events": st_pdf["eventsProcessed"], "annotations": reopened["pdfAnnotations"],
+                           "rotation": reopened["pdfRotation0"], "source_preserved": True, "reopened": True}
 
         # 6. Multi-Tab + Theme/Locale Switch Journey
         st_mt, _ = run_desktop_journey(gui, [doc_copy, md_copy], [
@@ -211,6 +310,9 @@ def main() -> None:
         if st_mt["tabCount"] != 2 or st_mt["activeTab"] != 0 or st_mt["theme"] != "dark" or st_mt["locale"] != "en-US":
             raise RuntimeError(f"Multi-tab UI journey mismatch: state={st_mt}")
         journeys["multitab"] = {"tabs": st_mt["tabCount"], "theme": st_mt["theme"], "locale": st_mt["locale"]}
+
+        journeys["same_format"] = [exercise_same_format(gui, manifest[fmt], fmt, td)
+                                   for fmt in ("docx", "xlsx", "pptx", "md", "pdf")]
 
         # 7. Enterprise Corpus (42 fixtures: sharedStrings+styles XLSX, lossless DOCX, PPTX, FlateDecode PDF, GFM MD)
         ent_root = ROOT / "tests/fixtures"
@@ -289,6 +391,10 @@ def main() -> None:
         seed_hex = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
         sig_out = json.loads(subprocess.run([str(cli), "sign", str(src_ent), "--key-hex", seed_hex, "--json"],
                                             capture_output=True, text=True, check=True).stdout)["data"]
+        stdin_sig = subprocess.run([str(cli), "sign", str(src_ent), "--key-stdin", "--json"],
+                                   input=seed_hex + "\n", capture_output=True, text=True, check=True, timeout=20)
+        if json.loads(stdin_sig.stdout)["data"]["signatureHex"] != sig_out["signatureHex"]:
+            raise RuntimeError("Signing through stdin yielded a different signature")
         subprocess.run([str(cli), "verify-sig", str(src_ent), "--pub-hex", sig_out["publicKeyHex"], "--sig-hex", sig_out["signatureHex"], "--json"],
                        capture_output=True, text=True, check=True)
         journeys["enterprise_crypto"] = {"aes256_gcm_ok": True, "tamper_rejected": True, "ed25519_verified": True}
@@ -299,10 +405,10 @@ def main() -> None:
             raise RuntimeError(f"Native GPU probe failed: {gpu_res}")
         journeys["native_gpu"] = gpu_res["data"]
 
-    total_fixtures = 60 + ent_total
+    total_fixtures = sum(len(manifest[fmt]) for fmt in counts) + ent_total
     report = {"gate": "e2e", "ok": True, "fixtures": counts, "enterprise_fixtures": ent_counts, "total_fixtures": total_fixtures, "ui_journeys": journeys}
     dump_json(out / "report.json", report)
-    print(f"E2E GATE PASSED ({total_fixtures} fixtures + 6 desktop UI journeys + live WS sync + AES-256-GCM/Ed25519 + native GPU '{journeys['native_gpu']['driver']}')")
+    print(f"E2E GATE PASSED ({total_fixtures} fixtures + 11 desktop UI journeys + live WS sync + AES-256-GCM/Ed25519 + native GPU '{journeys['native_gpu']['driver']}')")
 
 
 if __name__ == "__main__":

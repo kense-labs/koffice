@@ -118,8 +118,64 @@ fn test_xlsx_ooxml_recalculate_import_sheets_rows_and_surface() {
     xlsx::model_init(model, calc);
     var canvas = raster::Canvas { .. };
     let spec = koffice_surface::SpreadsheetSurfaceSpec { width: 1280, height: 800, theme_mode: kgpui_theme::THEME_LIGHT, .. };
-    assert(koffice_surface::render_spreadsheet_surface(canvas, spec, model));
+    assert(koffice_surface::render_spreadsheet_surface(canvas, spec, model, calc));
+    // The footer is a single 30-pixel strip. The last visible row reaches
+    // the strip, whereas the trailing partial column is not interactive.
+    let white = raster::hex(0xffffff);
+    let green = raster::hex(0x107c41);
+    assert(raster::count_non_bg_pixels(canvas, 42, 165, 97, 1, green) == 0);
+    assert(raster::count_non_bg_pixels(canvas, 1206, 169, 1, 580, raster::hex(0xdfdfdf)) == 0);
+    assert(raster::count_non_bg_pixels(canvas, 1220, 160, 56, 595, white) == 0);
+    assert(raster::count_non_bg_pixels(canvas, 10, 746, 24, 18, white) > 0);
+    assert(raster::count_non_bg_pixels(canvas, 1144, 145, 32, 18, white) > 0);
+    assert(raster::count_non_bg_pixels(canvas, 115, 798, 54, 2, green) == 0);
+
+    // The formula bar shows the source formula, the canvas its evaluated value.
+    assert(xlsx::user_set_formula(model, calc, 0, 1, 1, "123+456"));
+    xlsx::on_derived_recalculate(model, calc);
+    var selected = spec;
+    selected.active_row = 1;
+    selected.active_col = 1;
+    selected.english = true;
+    assert(koffice_surface::render_spreadsheet_surface(canvas, selected, model, calc));
+    assert(raster::count_non_bg_pixels(canvas, 139, 190, 97, 1, green) == 0);
+    assert(raster::count_non_bg_pixels(canvas, 142, 193, 50, 19, raster::hex(0xcee4d9)) > 0);
+    assert(raster::count_non_bg_pixels(canvas, 165, 115, 36, 22, raster::hex(0xfafcfb)) > 0);
+    assert(raster::count_non_bg_pixels(canvas, 44, 167, 93, 21, white) == 0);
+    assert(koffice_surface::sheet_column_count(1280, calc, 0) == 12);
+    assert(koffice_surface::sheet_column_count(420, calc, 0) == 4);
+    assert(xlsx::user_set_text(model, calc, 0, 0, 12, "M1"));
+    assert(koffice_surface::sheet_column_count(1280, calc, 0) == 13);
+    selected.width = 420;
+    selected.theme_mode = kgpui_theme::THEME_DARK;
+    assert(koffice_surface::render_spreadsheet_surface(canvas, selected, model, calc));
+    assert(raster::count_non_bg_pixels(canvas, 370, 240, 45, 1, raster::hex(0x313131)) == 0);
+    assert(raster::count_non_bg_pixels(canvas, 370, 241, 45, 20, raster::hex(0x171717)) == 0);
     var png: u8[>..] = [];
     assert(raster::encode_png(canvas, png));
     assert(png.len > 100);
+}
+
+fn test_xlsx_import_rejects_ambiguous_relationships_and_shared_formulas() {
+    var raw: u8[>..] = [];
+    assert(markup::create_blank_xlsx(raw));
+    var book = opc::Book { .. };
+    assert(opc::open(raw[..],book));
+    let wb = str("<workbook xmlns=\"",markup::XL_NS,"\" xmlns:r=\"urn:unrelated\"><sheets xmlns:x=\"",opc::R,
+                 "\"><sheet name=\"Data\" r:id=\"decoy\" x:id=\"rId1\"/></sheets></workbook>");
+    assert(opc::set_part(book,"xl/workbook.xml",wb[..]));
+    let rows,ok = xlsx_ops::import_delimited(book,"/Data","a,b\n1,2",false,0,0);
+    assert(ok && rows == 2);
+    let part = "xl/worksheets/sheet1.xml";
+    let sheet = str("<worksheet xmlns=\"",markup::XL_NS,"\"><sheetData><row r=\"1\"><c r=\"B1\">",
+                    "<f t=\"shared\" si=\"0\" ref=\"B1:B2\">A1</f></c></row></sheetData></worksheet>");
+    assert(opc::set_part(book,part,sheet[..]));
+    let before = book.buffer.len;
+    let count,applied = xlsx_ops::import_delimited(book,"/Data","1,2",false,0,0);
+    assert(!applied && count == 0 && book.buffer.len == before && opc::read(book,part) == sheet[..]);
+    let ambiguous = str("<workbook xmlns=\"",markup::XL_NS,"\" xmlns:r=\"",opc::R,"\"><sheets xmlns:x=\"",opc::R,
+                        "\"><sheet name=\"Data\" r:id=\"rId1\" x:id=\"rId1\"/></sheets></workbook>");
+    assert(opc::set_part(book,"xl/workbook.xml",ambiguous[..]));
+    let _,accepted = xlsx_ops::import_delimited(book,"/Data","3",false,0,0);
+    assert(!accepted && opc::read(book,part) == sheet[..]);
 }

@@ -1,10 +1,12 @@
 // Pure K PDF Inspector, Search Engine, AcroForm Store, 5-Tool Annotation Engine
-// with Undo/Redo, Page Organizer (Rotate/Reorder/Delete/Export), and Evidence Overlay.
-// Package `koffice_pdf` is also the sole FFI-allowlisted boundary for optional locked PDFium rasterization.
+// with Undo/Redo, Page Organizer (Rotate/Reorder/Insert/Delete/Export), and Evidence Overlay.
+// Rendering and file operations run exclusively in K.
 namespace pdf;
 import std;
 import koffice_policy;
 import .flate;
+import .objects;
+import .compressed_xref;
 import .vector_render;
 
 const TOOL_SELECT: i64 = 0;
@@ -19,6 +21,9 @@ const FIT_PAGE: i64 = 1;
 const FIT_WIDTH: i64 = 2;
 
 struct PdfPage {
+    object_id: i64 = 0,
+    left: f64 = 0.0,
+    bottom: f64 = 0.0,
     orig_index: i64 = 0,
     width_pt: i64 = 595,
     height_pt: i64 = 842,
@@ -39,6 +44,7 @@ struct FormField {
 }
 
 struct PdfAnnotation {
+    object_id: i64 = 0,
     id: i64 = 0,
     page_index: i64 = 0,
     kind: i64 = TOOL_HIGHLIGHT,
@@ -51,6 +57,8 @@ struct PdfAnnotation {
     stroke_px: i64 = 2,
     text: u8[..256] = "",
     deleted: bool = false,
+    text_changed: bool = false,
+    placeholder: bool = false,
 }
 
 struct EvidenceRegion {
@@ -70,11 +78,21 @@ struct AnnoOp {
 }
 
 root struct PdfDocument {
+    source: u8[>..] = [],
+    source_size: i64 = 0,
+    body: i64[>..] = [],
+    offsets: i64[>..] = [],
+    tree_id: i64 = 0,
+    xref: i64 = 0,
+    trailer_off: i64 = 0,
+    trailer_end: i64 = 0,
     valid: bool = false,
+    insert_allowed: bool = false,
+    order_allowed: bool = false,
     version_minor: i64 = 4,
     active_page: i64 = 0,
     zoom_pct: i64 = 100,
-    fit_mode: i64 = FIT_WIDTH,
+    fit_mode: i64 = FIT_PAGE,
     active_tool: i64 = TOOL_SELECT,
     nav_open: bool = true,
     next_anno_id: i64 = 1,
@@ -91,8 +109,105 @@ root struct PdfDocument {
     redo_ops: AnnoOp[..64] = [],
 }
 
-// Validate & parse PDF bytes: checks %PDF-1./2. header, %%EOF trailer, xref/startxref,
-// /Type /Page objects, MediaBox dimensions, and extracts searchable BT..Tj..ET text runs.
+// Resolve page contents through /Kids and /Contents. No scan through raw
+// stream bytes, which can contain images, fonts or even literal /Page tokens.
+fn read_contents(raw: const u8[:], ids: const i64[:], doc: PdfDocument&) -> bool {
+    var inflated: u8[>..] = [];
+    for id in ids {
+        let dict, end = get_dict(raw, doc.body[..], id);
+        if end < 0 { return false; }
+        let n, ok = parse_int(field(dict,"/Length"));
+        var p = skip_ws(raw,end);
+        if !ok || n < 0 || n > FLATE_DEFAULT_MAX_OUT || p+7 > raw.len || raw[p..p+6] != "stream" { return false; }
+        p += 6;
+        if raw[p] == '\r' { p++; if p < raw.len && raw[p] == '\n' { p++; } }
+        else if raw[p] == '\n' { p++; }
+        else { return false; }
+        if p+n > raw.len { return false; }
+        let tail = skip_ws(raw,p+n);
+        if tail+9 > raw.len || raw[tail..tail+9] != "endstream" { return false; }
+        let bytes = raw[p..p+n];
+        let filter = field(dict,"/Filter");
+        let page_idx = doc.pages.len;
+        if filter == "/FlateDecode" {
+            if !inflate_zlib(bytes, FLATE_DEFAULT_MAX_OUT, inflated) { return false; }
+            doc.flate_streams_decoded++;
+            let _, _ = parse_content_stream(inflated[..], page_idx, doc.text_pool, doc.draw_cmds, doc.cmd_text_pool);
+        } else if filter.len == 0 {
+            let _, _ = parse_content_stream(bytes,page_idx,doc.text_pool,doc.draw_cmds,doc.cmd_text_pool);
+        } else { return false; }
+        if doc.text_pool.len > 67108864 || doc.draw_cmds.len > 1000000 { return false; }
+    }
+    return true;
+}
+
+fn read_annotations(raw: const u8[:], ids: const i64[:], page: PdfPage, doc: PdfDocument&) -> bool {
+    for id in ids {
+        let ann, end = get_dict(raw,doc.body[..],id);
+        if end < 0 { return false; }
+        let subtype = field(ann,"/Subtype");
+        let tool = if subtype == "/FreeText" { TOOL_FREETEXT }
+            else if subtype == "/Highlight" { TOOL_HIGHLIGHT }
+            else if subtype == "/Underline" { TOOL_UNDERLINE }
+            else if subtype == "/StrikeOut" { TOOL_STRIKEOUT }
+            else if subtype == "/Ink" { TOOL_INK } else { TOOL_SELECT };
+        // Unknown annotations stay attached by reference. Preserve their
+        // original dictionaries and appearance streams without reinterpretation.
+        if tool == TOOL_SELECT { continue; }
+        var r: f64[..4] = [];
+        if !number_array(field(ann,"/Rect"), r) || r.len != 4 { continue; }
+        var text: u8[>..] = [];
+        let contents = field(ann,"/Contents");
+        if contents.len > 0 && (!annotation_text(contents,text) || text.len > 256) { continue; }
+        var a = PdfAnnotation {
+            object_id: id, id: doc.next_anno_id, page_index: doc.pages.len, kind: tool,
+            x: (r[0]-page.left) / page.width_pt,
+            y: 1.0-(r[3]-page.bottom) / page.height_pt,
+            w: (r[2]-r[0]) / page.width_pt, h: (r[3]-r[1]) / page.height_pt, ..
+        };
+        var color: f64[..4] = [];
+        if number_array(field(ann,"/C"),color) && color.len == 3 {
+            a.color_rgb = pdf_rgb_from_floats(color[0], color[1], color[2]);
+        }
+        a.text.append(text[..]);
+        doc.annotations.push(a);
+        doc.next_anno_id++;
+    }
+    return true;
+}
+
+fn read_page(raw: const u8[:], id: i64, tree: const u8[:], doc: PdfDocument&) -> bool {
+    let dict, _ = get_dict(raw,doc.body[..],id);
+    if field(dict,"/Type") != "/Page" || ref_id(field(dict,"/Parent")) != doc.tree_id { return false; }
+    let media = field(dict,"/MediaBox");
+    var box: f64[..4] = [];
+    if !number_array(if media.len == 0 { field(tree,"/MediaBox") } else { media }, box)
+        || box.len != 4 || box[2] - box[0] < 1.0 || box[3] - box[1] < 1.0 { return false; }
+    let rotation = field(dict,"/Rotate");
+    let rotate = if rotation.len == 0 { field(tree,"/Rotate") } else { rotation };
+    var angle = 0;
+    if rotate.len > 0 {
+        let v, ok = parse_int(rotate);
+        if !ok || v % 90 != 0 { return false; }
+        angle = (v % 360 + 360) % 360;
+    }
+    var page = PdfPage { object_id: id, left: box[0], bottom: box[1], orig_index: doc.pages.len,
+        width_pt: (box[2]-box[0]+0.5) as i64, height_pt: (box[3]-box[1]+0.5) as i64,
+        rotation_deg: angle, text_off: doc.text_pool.len, .. };
+    var refs: i64[>..] = [];
+    let contents = field(dict,"/Contents");
+    let stream_id = ref_id(contents);
+    if stream_id > 0 { refs.push(stream_id); }
+    else if !ref_list(contents,refs) { return false; }
+    if !read_contents(raw,refs[..],doc) { return false; }
+    page.text_len = doc.text_pool.len - page.text_off;
+    let annots, _ = dict_range(dict,"/Annots");
+    if annots < 0 || !ref_list(field(dict,"/Annots"),refs) { return false; }
+    if !read_annotations(raw,refs[..],page,doc) { return false; }
+    doc.pages.push(page);
+    return true;
+}
+
 fn open_bytes(raw: const u8[:], doc: PdfDocument&) -> bool {
     doc.valid = false;
     doc.pages.clear();
@@ -107,132 +222,88 @@ fn open_bytes(raw: const u8[:], doc: PdfDocument&) -> bool {
     doc.redo_ops.clear();
     doc.active_page = 0;
     doc.zoom_pct = 100;
+    doc.fit_mode = FIT_PAGE;
     doc.dirty = false;
+    doc.next_anno_id = 1;
+    doc.source.clear();
+    doc.offsets.clear();
+    doc.body.clear();
 
-    if raw.len < 64 { return false; }
-    if !starts_with(raw, "%PDF-1.") && !starts_with(raw, "%PDF-2.") { return false; }
-    if find(raw, "%%EOF") < 0 { return false; }
-    if find(raw, "startxref") < 0 && find(raw, "/Root") < 0 { return false; }
-    if find(raw, "/Type") < 0 { return false; }
+    if raw.len < 64 || raw.len > 134217728 || (!starts_with(raw,"%PDF-1.") && !starts_with(raw,"%PDF-2.")) { return false; }
+    if raw[7] < '0' || raw[7] > '9' { return false; }
+    doc.version_minor = raw[7] - '0';
+    doc.source_size = raw.len;
+    let last = rfind(raw,"startxref");
+    if last < 0 { return false; }
+    let pos, end = integer(raw,last+9);
+    if pos < 0 || pos + 4 >= last || trim(raw[end..]) != "%%EOF" { return false; }
+    if raw[pos..pos+4] == "xref" { return read_classic(raw,doc); }
+    var expanded: u8[>..] = [];
+    if !expand_xref(raw,pos,expanded) { return false; }
+    return read_classic(expanded[..],doc);
+}
 
-    if raw.len > 7 && raw[7] >= '0' && raw[7] <= '9' {
-        doc.version_minor = raw[7] - '0';
+fn read_classic(raw: const u8[:], doc: PdfDocument&) -> bool {
+    let xref, a, z = read_xref(raw,doc.body,doc.offsets);
+    if xref < 0 { return false; }
+    doc.xref = xref;
+    doc.trailer_off = a;
+    doc.trailer_end = z;
+    let root = ref_id(field(raw[a..z],"/Root"));
+    let catalog, _ = get_dict(raw,doc.body[..],root);
+    if field(catalog,"/Type") != "/Catalog" { return false; }
+    doc.insert_allowed = insertion_supported(raw,doc.body[..],catalog);
+    // Resolve catalog restrictions once, before the organizer paints its buttons.
+    doc.order_allowed = true;
+    for key in ["/AcroForm","/Outlines","/StructTreeRoot"] {
+        let start,_ = dict_range(catalog,key);
+        if start != 0 { doc.order_allowed = false; break; }
     }
-
-    // Decode all streams (plain or RFC 1950/1951 /FlateDecode) and extract text + vector draw commands
-    var all_text_offs: i64[>..] = [];
-    var all_text_lens: i64[>..] = [];
-    var sp = 0;
-    var stream_idx = 0;
-    var inflated: u8[>..] = [];
-    while sp < raw.len {
-        let st = find(raw[sp..], "stream");
-        if st < 0 { break; }
-        let hdr_start = max(sp, sp + st - 256);
-        let dict_hdr = raw[hdr_start..sp + st];
-        let is_flate = find(dict_hdr, "/FlateDecode") >= 0;
-        var s0 = sp + st + 6;
-        // Skip single EOL after 'stream' keyword per PDF spec (CRLF or LF)
-        if s0 < raw.len && raw[s0] == '\r' { s0++; }
-        if s0 < raw.len && raw[s0] == '\n' { s0++; }
-        let en = find(raw[s0..], "endstream");
-        if en < 0 { break; }
-        var s_end = s0 + en;
-        if s_end > s0 && raw[s_end - 1] == '\n' { s_end--; }
-        if s_end > s0 && raw[s_end - 1] == '\r' { s_end--; }
-        let chunk = raw[s0..s_end];
-
-        var toff = doc.text_pool.len;
-        var tlen = 0;
-        if is_flate && inflate_zlib(chunk, FLATE_DEFAULT_MAX_OUT, inflated) {
-            doc.flate_streams_decoded++;
-            let a, b = parse_content_stream(inflated[..], stream_idx, doc.text_pool, doc.draw_cmds, doc.cmd_text_pool);
-            toff = a; tlen = b;
-        } else {
-            let a, b = parse_content_stream(chunk, stream_idx, doc.text_pool, doc.draw_cmds, doc.cmd_text_pool);
-            toff = a; tlen = b;
-        }
-        all_text_offs.push(toff);
-        all_text_lens.push(tlen);
-        stream_idx++;
-        sp = s0 + en + 9;
+    doc.tree_id = ref_id(field(catalog,"/Pages"));
+    let tree, _ = get_dict(raw,doc.body[..],doc.tree_id);
+    if field(tree,"/Type") != "/Pages" { return false; }
+    var pages: i64[>..] = [];
+    if !ref_list(field(tree,"/Kids"),pages) || pages.len == 0 { return false; }
+    let count, ok = parse_int(field(tree,"/Count"));
+    if !ok || count != pages.len { return false; }
+    var seen: bool[>..] = [];
+    seen.resize(doc.body.len, false);
+    for id in pages {
+        if id >= seen.len || seen[id] { return false; }
+        seen[id] = true;
+        if !read_page(raw,id,tree,doc) { return false; }
     }
-
-    // Scan /Type /Page objects (excluding /Type /Pages)
-    var pos = 0;
-    var p_idx = 0;
-    while pos < raw.len {
-        let rel = find(raw[pos..], "/Type");
-        if rel < 0 { break; }
-        var q = pos + rel + 5;
-        while q < raw.len && (raw[q] == ' ' || raw[q] == '\n' || raw[q] == '\r' || raw[q] == '\t') { q++; }
-        if q + 5 <= raw.len && raw[q..q + 5] == "/Page" {
-            let next_ch = if q + 5 < raw.len { raw[q + 5] } else { ' ' };
-            if next_ch != 's' && !(next_ch >= 'a' && next_ch <= 'z') && !(next_ch >= 'A' && next_ch <= 'Z') {
-                var w_pt = 595;
-                var h_pt = 842;
-                let obj_end_rel = find(raw[q..], "endobj");
-                let seg_end = if obj_end_rel > 0 { q + obj_end_rel } else { min(raw.len, q + 256) };
-                let seg = raw[q..seg_end];
-                let mb = find(seg, "/MediaBox");
-                if mb >= 0 {
-                    let lb = find(seg[mb..], "[");
-                    let rb = find(seg[mb..], "]");
-                    if lb >= 0 && rb > lb {
-                        let box = trim(seg[mb + lb + 1..mb + rb]);
-                        // Parse 4 numbers: x0 y0 x1 y1
-                        var nums: i64[..4] = [];
-                        var bi = 0;
-                        while bi < box.len && nums.len < 4 {
-                            while bi < box.len && (box[bi] == ' ' || box[bi] == '\t') { bi++; }
-                            let ns = bi;
-                            while bi < box.len && ((box[bi] >= '0' && box[bi] <= '9') || box[bi] == '-' || box[bi] == '.') { bi++; }
-                            if bi > ns {
-                                let dot = find(box[ns..bi], ".");
-                                let int_s = if dot >= 0 { box[ns..ns + dot] } else { box[ns..bi] };
-                                let v, okv = parse_int(int_s);
-                                if okv { nums.push(v); }
-                            }
-                        }
-                        if nums.len == 4 && nums[2] > nums[0] && nums[3] > nums[1] {
-                            w_pt = nums[2] - nums[0];
-                            h_pt = nums[3] - nums[1];
-                        }
-                    }
-                }
-                let toff = if p_idx < all_text_offs.len { all_text_offs[p_idx] } else { 0 };
-                let tlen = if p_idx < all_text_lens.len { all_text_lens[p_idx] } else { 0 };
-                doc.pages.push(PdfPage {
-                    orig_index: p_idx, width_pt: w_pt, height_pt: h_pt,
-                    rotation_deg: 0, text_off: toff, text_len: tlen,
-                });
-                p_idx++;
-            }
-        }
-        pos = q + 1;
-    }
-
-    if doc.pages.len == 0 { return false; }
+    doc.source.append(raw);
     doc.valid = true;
     return true;
 }
 
 // Full-text search across all pages of the PDF document.
 fn search_text(doc: const PdfDocument&, query: const u8[:], hits: PdfSearchHit[>..]&) -> i64 {
+    return search_window(doc,query,hits,0,9223372036854775807);
+}
+
+// Return the full count, but keep only the requested window of hits.
+fn search_window(doc: const PdfDocument&, query: const u8[:], hits: PdfSearchHit[>..]&, first: i64, limit: i64, page_index: i64 = -1) -> i64 {
+    var count = 0;
     hits.clear();
     if query.len == 0 { return 0; }
     for pi in doc.pages.len {
+        if page_index >= 0 && page_index != pi { continue; }
         let pg = doc.pages[pi];
         let txt = doc.text_pool[pg.text_off..pg.text_off + pg.text_len];
         var off = 0;
         while off + query.len <= txt.len {
             let rel = find(txt[off..], query);
             if rel < 0 { break; }
-            hits.push(PdfSearchHit { page_index: pi, offset: off + rel, length: query.len });
+            if count >= first && hits.len < limit {
+                hits.push(PdfSearchHit { page_index: pi, offset: off + rel, length: query.len });
+            }
+            count++;
             off = off + rel + query.len;
         }
     }
-    return hits.len;
+    return count;
 }
 
 // AcroForm field storage
@@ -264,6 +335,7 @@ fn get_form_field(doc: const PdfDocument&, name: const u8[:]) -> const u8[:] {
 // Annotations with Undo / Redo
 fn add_annotation(doc: PdfDocument&, page_idx: i64, kind: i64, x: f64, y: f64, w: f64, h: f64, color_rgb: u32, text: const u8[:]) -> i64 {
     if page_idx < 0 || page_idx >= doc.pages.len { return -1; }
+    if text.len > 256 { return -1; }
     let id = doc.next_anno_id;
     doc.next_anno_id++;
     var a = PdfAnnotation {
@@ -272,13 +344,48 @@ fn add_annotation(doc: PdfDocument&, page_idx: i64, kind: i64, x: f64, y: f64, w
         w: clamp(w, 0.01, 1.0), h: clamp(h, 0.01, 1.0),
         color_rgb: color_rgb, ..
     };
-    a.text.append(text[..min(text.len, 256)]);
+    a.text.append(text);
     let aidx = doc.annotations.len;
     doc.annotations.push(a);
     if doc.undo_ops.len < 64 { doc.undo_ops.push(AnnoOp { is_add: true, anno_index: aidx }); }
     doc.redo_ops.clear();
     doc.dirty = true;
     return id;
+}
+
+fn free_text_index(doc: const PdfDocument&, page: i64, id: i64) -> i64 {
+    for i in doc.annotations.len {
+        let a = doc.annotations[i];
+        if a.kind == TOOL_FREETEXT && a.page_index == page && a.id == id && !a.deleted { return i; }
+    }
+    return -1;
+}
+
+// Workspace history replays each replacement against the immutable open-time PDF.
+fn set_free_text(doc: PdfDocument&, page: i64, id: i64, text: const u8[:]) -> bool {
+    let index = free_text_index(doc,page,id);
+    if index < 0 || text.len > 256 { return false; }
+    var a = doc.annotations[index];
+    if a.object_id != 0 && !a.text_changed {
+        let ann, end = get_dict(doc.source[..],doc.body[..],a.object_id);
+        // Keep appearance streams, rich text, locks and shared objects intact.
+        if end < 0 || field(ann,"/AP").len > 0 || field(ann,"/RC").len > 0 { return false; }
+        let flags = field(ann,"/F");
+        if flags.len > 0 {
+            let f, z = integer(flags,0);
+            if z != flags.len || (f & 704) != 0 { return false; }
+        }
+        for other in doc.annotations {
+            if other.id != id && other.object_id == a.object_id { return false; }
+        }
+    }
+    a.text.clear();
+    a.text.append(text);
+    a.text_changed = true;
+    a.placeholder = false;
+    doc.annotations[index] = a;
+    doc.dirty = true;
+    return true;
 }
 
 fn delete_annotation(doc: PdfDocument&, anno_id: i64) -> bool {
@@ -339,25 +446,53 @@ fn rotate_page(doc: PdfDocument&, page_idx: i64, delta_deg: i64) -> bool {
     return true;
 }
 
-fn swap_pages(doc: PdfDocument&, a: i64, b: i64) -> bool {
-    if a < 0 || b < 0 || a >= doc.pages.len || b >= doc.pages.len || a == b { return false; }
-    let tmp = doc.pages[a];
-    doc.pages[a] = doc.pages[b];
-    doc.pages[b] = tmp;
-    doc.dirty = true;
+// An insertion keeps existing page IDs intact. Declared signatures, dynamic
+// forms and page labels require more than a change to the page tree.
+fn insertion_supported(raw: const u8[:], body: const i64[:], catalog: const u8[:]) -> bool {
+    let perms, _ = dict_range(catalog,"/Perms");
+    let labels, _ = dict_range(catalog,"/PageLabels");
+    let a,z = dict_range(catalog,"/AcroForm");
+    if perms != 0 || labels != 0 || a < 0 { return false; }
+    if a == 0 { return true; }
+    let entry = catalog[a..z];
+    let indirect, _ = get_dict(raw,body,ref_id(entry));
+    let form = if starts_with(entry,"<<") { entry } else { indirect };
+    let xfa, _ = dict_range(form,"/XFA");
+    let flags, end = dict_range(form,"/SigFlags");
+    if xfa != 0 || flags < 0 || (flags > 0 && form[flags..end] != "0") { return false; }
+    var ids: i64[>..] = [];
+    let fields = field(form,"/Fields");
+    if fields.len == 0 || !ref_list(fields,ids) { return false; }
+    for id in ids {
+        let item, _ = get_dict(raw,body,id);
+        let kind = field(item,"/FT");
+        if kind != "/Tx" && kind != "/Btn" && kind != "/Ch" { return false; }
+    }
     return true;
 }
 
-fn delete_page(doc: PdfDocument&, page_idx: i64) -> bool {
-    if !policy::pdf_delete_page_allowed(doc.pages.len) { return false; }
-    if page_idx < 0 || page_idx >= doc.pages.len { return false; }
-    var keep: PdfPage[>..] = [];
-    for i in doc.pages.len {
-        if i != page_idx { keep.push(doc.pages[i]); }
+fn can_insert_blank_page(doc: const PdfDocument&) -> bool {
+    return doc.valid && doc.insert_allowed && doc.form_fields.len == 0 && doc.pages.len < 4096;
+}
+
+fn insert_blank_page(doc: PdfDocument&, index: i64) -> bool {
+    if !can_insert_blank_page(doc) || index < 0 || index > doc.pages.len { return false; }
+    var next = doc.offsets.len;
+    for p in doc.pages { if p.object_id == 0 { next++; } }
+    for a in doc.annotations { if a.object_id == 0 && !a.deleted { next++; } }
+    if next >= PDF_MAX_OBJECTS { return false; }
+    let blank = PdfPage { orig_index: -1, .. };
+    var i = doc.pages.len;
+    doc.pages.push(blank);
+    while i > index {
+        doc.pages[i] = doc.pages[i-1];
+        i--;
     }
-    doc.pages.clear();
-    for p in keep { doc.pages.push(p); }
-    if doc.active_page >= doc.pages.len { doc.active_page = doc.pages.len - 1; }
+    doc.pages[index] = blank;
+    for &a in doc.annotations { if a.page_index >= index { a.page_index++; } }
+    for &cmd in doc.draw_cmds { if cmd.page_index >= index { cmd.page_index++; } }
+    for &ev in doc.evidence { if ev.page_index >= index { ev.page_index++; } }
+    doc.active_page = index;
     doc.dirty = true;
     return true;
 }
@@ -398,80 +533,142 @@ fn activate_evidence(doc: PdfDocument&, id: const u8[:]) -> bool {
     return found;
 }
 
-// Export organized/rotated/annotated PDF back to a standards-compliant PDF 1.4 byte stream.
+// Append revisions to source objects. Keep every original byte, including
+// binary images, fonts, annotations, XObjects and unknown catalog metadata.
+fn write_annotation(a: PdfAnnotation, page: PdfPage, id: i64, out: u8[>..]&) -> bool {
+    let subtype = if a.kind == TOOL_FREETEXT { "/FreeText" }
+        else if a.kind == TOOL_HIGHLIGHT { "/Highlight" }
+        else if a.kind == TOOL_UNDERLINE { "/Underline" }
+        else if a.kind == TOOL_STRIKEOUT { "/StrikeOut" } else { "" };
+    // The model has no InkList coordinates. Never manufacture a stroke.
+    if subtype.len == 0 { return false; }
+    let x0 = (page.left + a.x * page.width_pt) as i64;
+    let y1 = (page.bottom + (1.0-a.y) * page.height_pt) as i64;
+    let x1 = x0 + max(1, (a.w * page.width_pt) as i64);
+    let y0 = y1 - max(1, (a.h * page.height_pt) as i64);
+    format(out,id," 0 obj\n<< /Type /Annot /Subtype ",subtype," /P ",page.object_id," 0 R /Rect [",x0," ",y0," ",x1," ",y1,"]");
+    out.append(" /Contents ");
+    annotation_contents(out,a.text[..]);
+    if a.kind == TOOL_FREETEXT {
+        out.append(" /DA (/Helv 12 Tf 0 g)");
+    } else {
+        format(out," /QuadPoints [",x0," ",y1," ",x1," ",y1," ",x0," ",y0," ",x1," ",y0,"]");
+    }
+    out.append(" /C [");
+    let rgb: i64 = a.color_rgb;
+    for i in 3 {
+        let v = (rgb >> (16-i*8)) & 255;
+        // PDF numbers do not support scientific notation.
+        if v == 0 { out.append("0 "); }
+        else if v == 255 { out.append("1 "); }
+        else {
+            let digits = (v * 10000 + 127) / 255;
+            out.append("0.");
+            if digits < 1000 { out.push('0'); }
+            if digits < 100 { out.push('0'); }
+            format(out,digits," ");
+        }
+    }
+    out.append("] /F 4 >>\nendobj\n");
+    return true;
+}
+
+fn write_revision(doc: const PdfDocument&, out: u8[>..]&, snapshot: bool = false) -> bool {
+    if !doc.valid || doc.source.len == 0 || doc.pages.len == 0 || doc.form_fields.len > 0 { return false; }
+    if !doc.dirty && !snapshot { out.append(doc.source[..doc.source_size]); return true; }
+    // A normalized classic table exists only in memory for stream inputs.
+    let stream = doc.source.len > doc.source_size;
+    out.append(doc.source[..doc.source_size]);
+    var offsets: i64[>..] = [];
+    offsets.append(doc.offsets[..]);
+    if stream {
+        for &offset in offsets { if offset >= doc.source_size { offset = 0; } }
+    }
+    var kids: u8[>..] = [];
+    var refs: i64[>..] = [];
+    var annots: u8[>..] = [];
+    var first: u8[>..] = [];
+    var second: u8[>..] = [];
+    // Display sizes are rounded to points. Keep the A4 media and crop boxes
+    // exact and override any crop inherited from the existing page tree.
+    let blank = str("<< /Type /Page /Parent ",doc.tree_id," 0 R /Resources << >>",
+        " /MediaBox [0 0 595.28 841.89] /CropBox [0 0 595.28 841.89] >>");
+    out.push('\n');
+    kids.push('[');
+    for pi in doc.pages.len {
+        var page = doc.pages[pi];
+        let original, end = get_dict(doc.source[..],doc.body[..],page.object_id);
+        let inserted = page.object_id == 0 && page.orig_index == -1;
+        if inserted {
+            if offsets.len >= PDF_MAX_OBJECTS { return false; }
+            // Reserve the ID before writing any new annotations with a /P link.
+            page.object_id = offsets.len;
+            offsets.push(0);
+        } else if end < 0 { return false; }
+        let id = page.object_id;
+        let dict = if inserted { blank[..] } else { original };
+        if !policy::pdf_rotation_ok(page.rotation_deg) { return false; }
+        format(kids,id," 0 R ");
+        if !replace_value(dict,"/Rotate", str(page.rotation_deg),first) { return false; }
+        if !ref_list(field(dict,"/Annots"),refs) { return false; }
+        annots.clear();
+        annots.push('[');
+        for ref in refs {
+            var removed = false;
+            for a in doc.annotations {
+                if a.object_id == ref && a.page_index == pi && a.deleted { removed = true; }
+            }
+            if !removed { format(annots,ref," 0 R "); }
+        }
+        for a in doc.annotations {
+            if a.page_index != pi || a.deleted { continue; }
+            if a.object_id > 0 && a.text_changed {
+                let ann, end = get_dict(doc.source[..],doc.body[..],a.object_id);
+                var contents: u8[>..] = [];
+                var updated: u8[>..] = [];
+                annotation_contents(contents,a.text[..]);
+                if end < 0 || !replace_value(ann,"/Contents",contents[..],updated) { return false; }
+                offsets[a.object_id] = out.len;
+                format(out,a.object_id," 0 obj\n",updated[..],"\nendobj\n");
+            } else if a.object_id == 0 {
+                let next = offsets.len;
+                if next >= PDF_MAX_OBJECTS { return false; }
+                offsets.push(out.len);
+                if !write_annotation(a,page,next,out) { return false; }
+                format(annots,next," 0 R ");
+            }
+        }
+        annots.push(']');
+        if !replace_value(first[..],"/Annots",annots[..],second) { return false; }
+        offsets[id] = out.len;
+        format(out,id," 0 obj\n",second[..],"\nendobj\n");
+    }
+    kids.push(']');
+    let tree, _ = get_dict(doc.source[..], doc.body[..],doc.tree_id);
+    if !replace_value(tree,"/Kids",kids[..],first) || !replace_value(first[..],"/Count",str(doc.pages.len),second) { return false; }
+    offsets[doc.tree_id] = out.len;
+    format(out,doc.tree_id," 0 obj\n",second[..],"\nendobj\n");
+
+    let trailer = doc.source[doc.trailer_off..doc.trailer_end];
+    if stream {
+        // Materialize only compressed objects not superseded by this edit.
+        for id in doc.offsets.len {
+            if id == 0 || offsets[id] != 0 { continue; }
+            let start = doc.body[id];
+            let end = value_end(doc.source[..],start,0);
+            if end <= start { return false; }
+            offsets[id] = out.len;
+            format(out,id," 0 obj\n",doc.source[start..end],"\nendobj\n");
+        }
+        return write_stream_index(out,offsets[..],trailer);
+    }
+    if !replace_value(trailer,"/Size",str(offsets.len),first) ||
+       !replace_value(first[..],"/Prev",str(doc.xref),second) { return false; }
+    return write_index(out,offsets[..],second[..]);
+}
+
 fn export_organized_pdf(doc: const PdfDocument&, out: u8[>..]&) -> bool {
     out.clear();
-    if doc.pages.len == 0 { return false; }
-    var offsets: i64[>..] = [];
-    out.append("%PDF-1.4\n");
-
-    offsets.push(out.len);
-    out.append("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-
-    offsets.push(out.len);
-    out.append("2 0 obj\n<< /Type /Pages /Kids [");
-    for p in doc.pages.len {
-        if p > 0 { out.push(' '); }
-        format(out, 4 + p * 2);
-        out.append(" 0 R");
-    }
-    out.append("] /Count ");
-    format(out, doc.pages.len);
-    out.append(" >>\nendobj\n");
-
-    offsets.push(out.len);
-    out.append("3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
-
-    for p in doc.pages.len {
-        let pg = doc.pages[p];
-        let page_obj = 4 + p * 2;
-        let content_obj = page_obj + 1;
-        offsets.push(out.len);
-        format(out, page_obj);
-        out.append(" 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ");
-        format(out, pg.width_pt); out.push(' '); format(out, pg.height_pt);
-        out.append("] /Rotate ");
-        format(out, pg.rotation_deg);
-        out.append(" /Resources << /Font << /F1 3 0 R >> >> /Contents ");
-        format(out, content_obj);
-        out.append(" 0 R >>\nendobj\n");
-
-        var stream: u8[>..] = [];
-        let txt = doc.text_pool[pg.text_off..pg.text_off + pg.text_len];
-        stream.append("BT /F1 12 Tf 72 720 Td (");
-        for ch in txt {
-            if ch == '(' || ch == ')' || ch == '\\' { stream.push('\\'); stream.push(ch); }
-            else if ch >= 32 && ch <= 126 { stream.push(ch); }
-            else { stream.push(' '); }
-        }
-        stream.append(") Tj ET\n");
-
-        offsets.push(out.len);
-        format(out, content_obj);
-        out.append(" 0 obj\n<< /Length ");
-        format(out, stream.len);
-        out.append(" >>\nstream\n");
-        out.append(stream[..]);
-        out.append("endstream\nendobj\n");
-    }
-
-    let xref_off = out.len;
-    let total_objs = offsets.len + 1;
-    out.append("xref\n0 ");
-    format(out, total_objs);
-    out.append("\n0000000000 65535 f \n");
-    for off in offsets {
-        var digits: u8[>..] = [];
-        format(digits, off);
-        var zeros = 10 - digits.len;
-        while zeros > 0 { out.push('0'); zeros--; }
-        out.append(digits[..]);
-        out.append(" 00000 n \n");
-    }
-    out.append("trailer\n<< /Size ");
-    format(out, total_objs);
-    out.append(" /Root 1 0 R >>\nstartxref\n");
-    format(out, xref_off);
-    out.append("\n%%EOF\n");
+    if !write_revision(doc,out) { out.clear(); return false; }
     return true;
 }

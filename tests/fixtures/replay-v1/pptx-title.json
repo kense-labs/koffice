@@ -1,0 +1,16 @@
+{
+  "format": "aster.office.native-replay",
+  "schemaVersion": 1,
+  "documentKind": "presentation",
+  "scope": "/",
+  "base": "blank",
+  "baseSha256": "7607293a2b7273877c30beebfc53bbd88042e144e64121043c8385ba8336fa99",
+  "resultSha256": "8a8441d90c8b786c83f0a7f7af41cfea763bbecafa2033a22de977b037266142",
+  "mutations": [
+    {
+      "operation": "add-slide",
+      "parent": "/",
+      "title": "进展 & 预算"
+    }
+  ]
+}
