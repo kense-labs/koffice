@@ -37,7 +37,8 @@ def inputs():
     paths = [BASELINE, APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
-                  "test_aster_markdown_journeys", "test_aster_markdown_interactions"))
+                  "test_aster_markdown_journeys", "test_aster_markdown_interactions",
+                  "aster_pdf_journeys", "test_pdf_desktop"))
     return {str(path.relative_to(ROOT)): sha256_file(path) for path in paths}
 
 
@@ -357,6 +358,11 @@ def run_word_host():
         lib.lib.k_exit()
 
 
+def pdf_events(row, directory):
+    from aster_pdf_journeys import project
+    return project(row, directory, desktop, reopen, require)
+
+
 def markdown_events(row, directory):
     from test_aster_markdown_journeys import replay, SHORTCUTS
     result = replay(APP, directory / "进入编辑器.md", row, row["name"] != SHORTCUTS)
@@ -367,6 +373,20 @@ def markdown_events(row, directory):
 # Keys are original ACL assertion IDs. File-level projections of visible labels
 # and dirty flags never count as native presentation or focus evidence.
 PROBES = {
+    "page-extraction-file-fidelity": (pdf_events, "physical-extracted-page original-source-untouched"),
+    "page-splitting-file-fidelity": (pdf_events, "both-physical-output-files source-untouched"),
+    "merge-file-upload-and-undo": (pdf_events, "merged-page-rotation-preserved original-rotations"),
+    "navigation-save-reopen": (pdf_events, "page-two source-widths"),
+    "rotation-undo-redo-file-fidelity": (pdf_events, "page-order-and-sizes three-real-saves"),
+    "page-reorder-file-fidelity": (pdf_events, "rotations-follow-pages two-saves"),
+    "page-deletion-and-undo": (pdf_events, "surviving-rotations all-rotations-restored"),
+    "blank-page-insertion-and-undo": (pdf_events, "rotations-preserved original-rotations"),
+    "search-navigation-and-clear": (pdf_events, "second-page first-page last-page query-cleared no-write"),
+    "new-text-annotation-save-reopen": (pdf_events, "actual-annotation-contents second-save text-survives-reopen"),
+    "backspace-edits-text": (pdf_events, "annotation-retained"),
+    "keyboard-save-keeps-text-editing": (pdf_events, "current-draft-saved second-save-accepted continued-text-saved"),
+    "saving-does-not-add-undo-step": (pdf_events, "second-save-accepted one-undo-reverts-one-change"),
+    "text-undo-redo-preserves-annotation": (pdf_events, "text-history-preserves-annotation"),
     "shortcuts-stay-inside-editor": (markdown_events, "no-link-dialog no-format no-save"),
     "table-history-keeps-cell-selection": (
         markdown_events, "table-created table-undone first-cell-edited cell-edit-undone cell-edit-redone table-intact"),
@@ -394,6 +414,13 @@ PROBES = {
 
 
 def expected(row, key):
+    if row["suite"].startswith("pdf-"):
+        scalar = value(row, key)
+        if key in {"physical-extracted-page", "both-physical-output-files", "actual-annotation-contents", "text-survives-reopen", "annotation-retained",
+                   "current-draft-saved", "continued-text-saved", "one-undo-reverts-one-change",
+                   "text-history-preserves-annotation"}:
+            return json.loads(scalar)
+        return scalar
     if row["name"] in {"shortcuts-stay-inside-editor", "table-history-keeps-cell-selection",
                        "split-task-checkbox-history"}:
         acl = next(step["acl"] for step in row["steps"] if step["id"] == key)

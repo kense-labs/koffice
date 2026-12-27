@@ -53,6 +53,19 @@ class AsterJourneys(unittest.TestCase):
         with self.assertRaises(ValueError):
             j.evaluate(row, observed)
 
+    def test_pdf_reopen_checks_the_saved_annotation_and_keeps_input_unverified(self):
+        row = self.rows["new-text-annotation-save-reopen"]
+        observed = {key: j.expected(row, key) for key in j.PROBES[row["name"]][1].split()}
+        self.assertEqual(j.evaluate(row, observed)["probe"]["unmapped"], ["real-input-observed"])
+        observed["text-survives-reopen"][0]["annotations"].clear()
+        self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["text-survives-reopen"])
+
+    def test_pdf_split_compares_both_physical_outputs_in_order(self):
+        row = self.rows["page-splitting-file-fidelity"]
+        observed = {key: j.expected(row, key) for key in j.PROBES[row["name"]][1].split()}
+        observed["both-physical-output-files"].reverse()
+        self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["both-physical-output-files"])
+
     def test_table_undo_and_focus_are_distinct_observations(self):
         row = self.rows["table-history-keeps-cell-selection"]
         observed = {"table-created": 3, "table-undone": "", "first-cell-edited": "X",
