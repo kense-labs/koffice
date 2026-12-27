@@ -193,6 +193,47 @@ def tab_snapshot(a, b, actions):
     return data["tabs"], counts
 
 
+def check_formula_entry(frame, *, selected):
+    from PIL import Image
+    with Image.open(frame) as image:
+        require(image.size == (1280, 900), "Unexpected spreadsheet viewport")
+        rgb = image.convert("RGB")
+        background = rgb.getpixel((1272, 130))
+        occupied = {x for x in range(130, 1276)
+                    if any(rgb.getpixel((x, y)) != background for y in range(113, 138))}
+        if selected:
+            # Both the formula bar and active cell must display the selection.
+            for y in (116, 179):
+                count = sum(rgb.getpixel((x, y)) == (23, 100, 188) for x in range(1280))
+                require(count >= 20, f"Missing cell selection at y={y}")
+        else:
+            require(occupied == {133} and all(rgb.getpixel((133, y)) != background for y in range(116, 130)),
+                    "Cleared formula bar should contain only the caret")
+
+
+def edit_formula_entry(row, path, step, cleared, result):
+    steps = {s["id"]: s["acl"] for s in row["steps"]}
+    first = step == "edit-cell"
+    for key, expected_key in (("select-cell-text" if first else "select-reopened-text", "Meta+A"),
+                              ("clear-cell" if first else "clear-reopened-cell", "Backspace"),
+                              ("commit-cell" if first else "commit-again", "Enter")):
+        require(f'key = "{expected_key}"' in steps[key], "Changed spreadsheet shortcut")
+    before = path.read_bytes()
+    frame = path.with_suffix(".png")
+    select = [dict(action="input", type="click", x=210, y=125),
+              dict(action="input", type="key", key="a", mods=1)]
+    clear = [*select, dict(action="input", type="key", key="Backspace")]
+    for actions, active in ((select, True), (clear, False)):
+        state = desktop([path], actions, capture=frame)
+        require(state["dirty"] is (not active) and state["undoDepth"] == state["saveCount"] == 0
+                and path.read_bytes() == before, "Draft reached storage or history")
+        check_formula_entry(frame, selected=active)
+    result[cleared] = ""
+    actions = clear + [dict(action="input", type="text", text=char) for char in value(row, step)]
+    state = desktop([path], [*actions, dict(action="input", type="key", key="Enter"), SAVE])
+    require(state["saveCount"] == state["undoDepth"] == 1 and not state["dirty"], "sheet save failed")
+
+
 def spreadsheet(row, directory):
     a, b = directory / "A.xlsx", directory / "B.xlsx"
     workbook(a)
@@ -204,9 +245,9 @@ def spreadsheet(row, directory):
                 "result-preserved": None if sheet["formulaValue"] is None else str(sheet["formulaValue"])}
     if row["suite"] == "editors-journeys":
         result = {}
-        for step, assertion in (("edit-cell", "xlsx-text-preserved"), ("edit-again", "second-edit-preserved")):
-            state = desktop([a], [dict(action="set_cell", row=0, col=0, text=value(row, step)), SAVE])
-            require(state["saveCount"] == 1 and not state["dirty"], "sheet save failed")
+        for step, cleared, assertion in (("edit-cell", "cell-cleared", "xlsx-text-preserved"),
+                                        ("edit-again", "reopened-cell-editable", "second-edit-preserved")):
+            edit_formula_entry(row, a, step, cleared, result)
             reopen(a)
             sheet = sheet_summary(a)
             result[assertion] = sheet["firstCell"]
@@ -597,7 +638,7 @@ PROBES = {
         markdown_events, "checked-source undo-available unchecked-source redone-source"),
     "document-edit-history-docx": (document, "edited original-restored edit-restored docx-text-preserved"),
     "spreadsheet-remains-editable-after-xlsx": (
-        spreadsheet, "xlsx-text-preserved second-edit-preserved sheet-name-preserved"),
+        spreadsheet, "cell-cleared xlsx-text-preserved reopened-cell-editable second-edit-preserved sheet-name-preserved"),
     "presentation-names-notes-pptx": (
         presentation, "cover-name-preserved second-name-preserved third-name-preserved notes-preserved"),
     "recalculated-results-reach-the-existing-change-callback": (
@@ -713,7 +754,7 @@ def expected(row, key):
 def evaluate(row, observed):
     item = PROBES.get(row["name"])
     channel = "uncovered" if not item else ("sdk_c_abi" if item[0] in (word, pdf_host) else "desktop_script")
-    if item and (item[0] in (pdf_phone, prompt_escape)
+    if item and (item[0] in (pdf_phone, prompt_escape) or row["name"] == "spreadsheet-remains-editable-after-xlsx"
                  or item[0] == proofing_events and row["name"] != "picker-search-and-nested-escape"):
         channel = "desktop_raster"
     keys = item[1].split() if item else []

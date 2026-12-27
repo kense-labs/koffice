@@ -26,6 +26,15 @@ class AsterJourneys(unittest.TestCase):
         self.assertIn('layout = "same_size"', step["acl"])
         self.assertEqual(j.evaluate(control, {})["probe"]["status"], "uncovered")
 
+    def test_sheet_clear_needs_both_empty_formula_bar_observations(self):
+        row = self.rows["spreadsheet-remains-editable-after-xlsx"]
+        data = {key: j.expected(row, key) for key in j.PROBES[row["name"]][1].split()}
+        self.assertEqual(j.evaluate(row, data)["probe"]["channel"], "desktop_raster")
+        for key in ("cell-cleared", "reopened-cell-editable"):
+            self.assertEqual(data[key], "")
+            altered = j.evaluate(row, {**data, key: "old"})["probe"]
+            self.assertEqual(altered["mismatches"], [key])
+
     def test_original_workbook_has_formula_and_no_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / "input.xlsx"
