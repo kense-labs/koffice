@@ -153,6 +153,40 @@ def project(row, directory, desktop, reopen, require):
     raise ValueError(name)
 
 
+def readonly_controls(lib, doc, require):
+    """Use the same PDF and editor for both frames, changing only permissions."""
+    import ctypes
+    from sdk_walk import SDK, Slice
+
+    call = lib.call
+    require(call("runtime_fonts", lib.runtime, bytes(SDK / "assets/fonts")) == 0, "PDF fonts")
+    editor = call("editor_create", doc, 0)
+    require(editor > 0 and call("editor_attach", editor, 1280, 400) == 0 and
+            call("editor_configure", editor, 0, 1, 0) == 0, "PDF editor")
+
+    def render():
+        size = 1280 * 400 * 4
+        buf = ctypes.create_string_buffer(size)
+        require(call("editor_render", editor, Slice(ctypes.addressof(buf), size)) == size, "Missing PDF frame")
+        return buf.raw
+
+    protected = render()
+    require(call("session_readonly", doc, 0) == 0, "Failed to remove read-only flag")
+    editable = render()
+    require(call("session_readonly", doc, 1) == 0 and render() == protected, "Failed to restore read-only frame")
+    require(call("editor_detach", editor) == 0 and call("editor_destroy", editor) == 0, "PDF editor cleanup")
+    require(protected[40*1280*4:] == editable[40*1280*4:], "Permission change altered the document frame")
+    result = {}
+    for key, left, right in (("no-save-action", 67, 134), ("no-organizer", 224, 252),
+                             ("no-annotation-tool", 422, 452)):
+        def area(frame):
+            return b"".join(frame[4*(1280*y+left):4*(1280*y+right)] for y in range(3, 36))
+        blank = protected[:4] * ((right-left) * 33)
+        require(area(editable) != blank, f"Missing positive control for {key}")
+        result[key] = area(protected) == blank
+    return result
+
+
 def host_project(row, directory, lib, require):
     """Observe SDK receipts, versioned exports and physical files in an isolated host."""
     from sdk_walk import Slice
@@ -176,6 +210,7 @@ def host_project(row, directory, lib, require):
     rotate = b'{"action":"rotate_pdf","page":0,"delta":90}'
     if name in {"source-failure-retry", "read-only-pdf"}:
         if name == "read-only-pdf":
+            controls = readonly_controls(lib, doc, require)
             require(call("session_execute", doc, 0, rotate) == -4 and
                     call("storage_begin", doc, 0, b"original") == -4, "Read-only write accepted")
         data = read("session_export", doc, 0)
@@ -189,7 +224,7 @@ def host_project(row, directory, lib, require):
             event = json.loads(read("event_poll", lib.runtime))
             writes += event["type"] == "SaveStarted"
         require(path.read_bytes() == source, "Read-only source changed")
-        return {"no-host-write": str(writes)}
+        return {**controls, "no-host-write": str(writes)}
 
     require(call("storage_bind", doc, b"original") == 0 and
             call("session_execute", doc, 0, rotate) == 1, "Failed to stage rotation")

@@ -539,7 +539,7 @@ PROBES = {
         pdf_phone, "search-result-inside-toolbar search-result-in-viewport failure-visible failure-inside-toolbar failure-in-viewport"),
     "text-edit-after-toolbar-focus": (pdf_events, "actual-annotation-contents"),
     "source-failure-retry": (pdf_host, "retried-source"),
-    "read-only-pdf": (pdf_host, "no-host-write"),
+    "read-only-pdf": (pdf_host, "no-save-action no-organizer no-annotation-tool no-host-write"),
     "rotation-save-refused-recovery": (pdf_host, "saved-status"),
     "rotation-save-rejection-recovery": (pdf_host, "saved-status correct-pages source-loaded-twice"),
     "page-extraction-file-fidelity": (pdf_events, "physical-extracted-page original-source-untouched"),
@@ -602,6 +602,12 @@ def expected(row, key):
         require(f"{predicate} = role(" in acl, f"Missing {predicate} assertion")
         return True
     if row["suite"].startswith("pdf-"):
+        if row["name"] == "read-only-pdf" and key != "no-host-write":
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            label = {"no-save-action": "Save", "no-organizer": "Organize PDF pages",
+                     "no-annotation-tool": "Free Text"}[key]
+            require(f'hidden = role("button", "{label}")' in acl, f"Changed read-only assertion {key}")
+            return True
         if row["name"] == "narrow-search-and-save-failure-feedback" and key != "failure-visible":
             acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
             predicate = 'layout = "inside"' if key.endswith("toolbar") else "viewport_coverage_at_least = 100"
