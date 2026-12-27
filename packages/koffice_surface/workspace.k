@@ -39,6 +39,7 @@ import .word_tabs;
 import .dialog_motion;
 import .proofing;
 import .sheet_ribbon;
+import .sheet_format;
 import .document_surface;
 import .spreadsheet_surface;
 import .presentation_surface;
@@ -105,6 +106,7 @@ struct Edit {
 }
 
 struct TabEntry {
+    format_focus: bool = false,
     cell_input: koffice_surface::CellInput = koffice_surface::CellInput { .. },
     sheet_origin: koffice_surface::SheetOrigin = koffice_surface::SheetOrigin { .. },
     pdf_readonly: bool = false,
@@ -2041,7 +2043,9 @@ fn run_step(ws: DesktopWorkspace&, step: json::Node&,
         return handled;
     }
     if policy::tab_index_valid(ws.active_tab,ws.tabs.len) && (ws.tabs[ws.active_tab].md_prompt.kind.len > 0 ||
-       ws.tabs[ws.active_tab].overlay.active_dialog == word_proofing::DIALOG) {
+       ws.tabs[ws.active_tab].overlay.active_dialog == word_proofing::DIALOG ||
+       (ws.tabs[ws.active_tab].surface == kgpui_theme::SURFACE_SPREADSHEET &&
+        ws.tabs[ws.active_tab].overlay.active_dialog == ui_dialogs::DIALOG_FORMAT_CELLS)) {
         if act != "shortcut" && act != "dismiss_escape" { return false; }
         var ev = kgpui_input::UiEvent { kind: kgpui_input::EVT_KEY_DOWN, .. };
         let key, _ = json::as_string(json::member(step,"key"));
@@ -2245,6 +2249,9 @@ fn run_step(ws: DesktopWorkspace&, step: json::Node&,
     }
     if act == "open_dialog" {
         let kind = j_int(json::member(step, "kind"), ui_dialogs::DIALOG_FIND_REPLACE);
+        if kind == ui_dialogs::DIALOG_FORMAT_CELLS && t.surface == kgpui_theme::SURFACE_SPREADSHEET {
+            return open_sheet_format(ws,false);
+        }
         if !ui_dialogs::open_dialog(t.overlay,kind) { return fail(ws,"invalid_dialog"); }
         t.ribbon.dialog_open = true;
     } else if act == "open_pane" {
@@ -2397,7 +2404,7 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
     } else if t.surface == kgpui_theme::SURFACE_SPREADSHEET {
         let spec = koffice_surface::SpreadsheetSurfaceSpec {
             width: ws.width, height: height, theme_mode: ws.theme_mode,
-            input: t.cell_input, origin: t.sheet_origin, alignment_enabled: t.text_format == 0 && ws.session.port == 0,
+            format_focus: t.format_focus && t.overlay.active_dialog == ui_dialogs::DIALOG_NONE, input: t.cell_input, origin: t.sheet_origin, alignment_enabled: t.text_format == 0 && ws.session.port == 0,
             ribbon_collapsed: t.ribbon.collapsed, ribbon_scroll: t.ribbon.scroll_left, active_row: t.active_row, active_col: t.active_col,
             range_row: t.range_row, range_col: t.range_col, zoom_pct: t.zoom_pct,
             show_table_tab: false, english: ws.locale == i18n::LOCALE_EN_US,
@@ -2449,8 +2456,13 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
         if ws.history.open { version_history::render(frame,ws.width,height,pal,en,ws.history,ws.session,ws.room_timeline[..]); }
     }
     let proofing = overlay.active_dialog == word_proofing::DIALOG;
-    if proofing { overlay.active_dialog = ui_dialogs::DIALOG_NONE; }
+    let formatting = t.surface == kgpui_theme::SURFACE_SPREADSHEET && overlay.active_dialog == ui_dialogs::DIALOG_FORMAT_CELLS;
+    if proofing || formatting { overlay.active_dialog = ui_dialogs::DIALOG_NONE; }
     koffice_surface::render_overlays(frame, ws.theme_mode, t.surface, ws.locale, overlay, cm);
+    if formatting {
+        sheet_format::render(frame,ws.width,height,kgpui_theme::palette(ws.theme_mode,t.surface),
+            ws.locale == i18n::LOCALE_EN_US,t.overlay.focus_index);
+    }
     if proofing {
         word_proofing::render(frame,word_proofing::layout(ws.width,height),t.proofing,
             kgpui_theme::palette(ws.theme_mode,t.surface),ws.locale == i18n::LOCALE_EN_US);
@@ -2824,6 +2836,36 @@ fn dispatch_ui_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     return dispatch_canvas_event(ws,ev,doc,sheet,calc,deck,md,pdoc,cm,fallback);
 }
 
+fn align_cells(ws: DesktopWorkspace&, alignment: i64,
+    doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
+    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&) -> bool {
+    let t = ws.tabs[ws.active_tab];
+    if t.surface != kgpui_theme::SURFACE_SPREADSHEET || alignment < 1 || alignment > 6 { return false; }
+    if t.text_format != 0 || ws.session.port != 0 { return false; }
+    let top = min(t.active_row,t.range_row);
+    let left = min(t.active_col,t.range_col);
+    let bottom = max(t.active_row,t.range_row);
+    let right = max(t.active_col,t.range_col);
+    if (bottom-top+1)*(right-left+1) > xlsx_range::MAX_CELLS { return false; }
+    if xlsx::selection_aligned(sheet,top,left,bottom,right,alignment) { return true; }
+    let address = ooxml::rect_ref(ooxml::CellRect {
+        top: top, left: left, bottom: bottom, right: right });
+    return commit_local(ws,doc,sheet,calc,deck,md,pdoc,Edit {
+        kind: EDIT_ALIGNMENT, row: top, col: left, delta: alignment, .. },address[..]);
+}
+
+fn open_sheet_format(ws: DesktopWorkspace&, from_button: bool) -> bool {
+    var t = ws.tabs[ws.active_tab];
+    if t.surface != kgpui_theme::SURFACE_SPREADSHEET || t.text_format != 0 || ws.session.port != 0 ||
+       t.ime_composing || t.cell_input.active || t.overlay.active_dialog != ui_dialogs::DIALOG_NONE ||
+       !ui_dialogs::open_dialog(t.overlay,ui_dialogs::DIALOG_FORMAT_CELLS) { return false; }
+    t.overlay.focus_count = 7;
+    t.ribbon.dialog_open = true;
+    t.format_focus = from_button;
+    ws.tabs[ws.active_tab] = t;
+    return true;
+}
+
 fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
     deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, cm: ui_context::ContextMenu&, canvas: const raster::Canvas&,
@@ -2860,6 +2902,23 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     var rt = ws.tabs[ws.active_tab];
     if rt.overlay.active_dialog == word_proofing::DIALOG {
         return proofing_input(ws,ev,doc,sheet,calc,deck,md,pdoc);
+    }
+    if rt.surface == kgpui_theme::SURFACE_SPREADSHEET && rt.overlay.active_dialog == ui_dialogs::DIALOG_FORMAT_CELLS {
+        let choice = sheet_format::input(ws.tabs[ws.active_tab].overlay,ev,ws.width,height);
+        if choice == 0 { return true; }
+        let _ = ui_dialogs::dismiss_top_layer(ws.tabs[ws.active_tab].overlay,false);
+        ws.tabs[ws.active_tab].ribbon.dialog_open = false;
+        if choice == sheet_format::DISMISS { return true; }
+        return align_cells(ws,choice,doc,sheet,calc,deck,md,pdoc);
+    }
+    if rt.format_focus && (ev.kind == kgpui_input::EVT_KEY_DOWN || ev.kind == kgpui_input::EVT_MOUSE_DOWN ||
+       ev.kind == kgpui_input::EVT_TEXT_INPUT || ev.kind == kgpui_input::EVT_IME_COMMIT) {
+        if ev.kind == kgpui_input::EVT_KEY_DOWN && ev.mods == 0 && (ev.key[..] == "Enter" || ev.key[..] == "Space" || ev.key[..] == " ") {
+            return open_sheet_format(ws,true);
+        }
+        rt.format_focus = false;
+        ws.tabs[ws.active_tab].format_focus = false;
+        if ev.kind == kgpui_input::EVT_KEY_DOWN && ev.key[..] == "Escape" { return true; }
     }
     let cycle = ev.kind == kgpui_input::EVT_KEY_DOWN && ev.key[..] == "Tab" &&
         (ev.mods == kgpui_input::MOD_CTRL || ev.mods == (kgpui_input::MOD_CTRL | kgpui_input::MOD_SHIFT));
@@ -2910,6 +2969,9 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
                 ws.tabs[ws.active_tab] = rt;
                 return true;
             }
+        }
+        if down && key == "1" && (ev.mods == kgpui_input::MOD_CMD || ev.mods == kgpui_input::MOD_CTRL) {
+            return open_sheet_format(ws,false);
         }
         if down && rt.cell_input.active && (key == "a" || key == "A") &&
            (ev.mods == kgpui_input::MOD_CMD || ev.mods == kgpui_input::MOD_CTRL) {
@@ -3141,19 +3203,10 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         let y = ev.y;
         if t.surface == kgpui_theme::SURFACE_SPREADSHEET && !t.ribbon.collapsed && y >= lo.ribbon_panel.y && y < lo.workspace.y {
             let group = koffice_surface::sheet_ribbon_layout(canvas,ws.width,ws.locale == i18n::LOCALE_EN_US,t.ribbon.scroll_left);
+            if koffice_surface::format_trigger(group,x,y) { return open_sheet_format(ws,true); }
             let alignment = koffice_surface::sheet_alignment_hit(group,x,y);
             if alignment != 0 {
-                if t.text_format != 0 || ws.session.port != 0 { return false; }
-                let top = min(t.active_row,t.range_row);
-                let left = min(t.active_col,t.range_col);
-                let bottom = max(t.active_row,t.range_row);
-                let right = max(t.active_col,t.range_col);
-                if (bottom-top+1)*(right-left+1) > xlsx_range::MAX_CELLS { return false; }
-                if xlsx::selection_aligned(sheet,top,left,bottom,right,alignment) { return true; }
-                let address = ooxml::rect_ref(ooxml::CellRect {
-                    top: top, left: left, bottom: bottom, right: right });
-                return commit_local(ws,doc,sheet,calc,deck,md,pdoc,Edit {
-                    kind: EDIT_ALIGNMENT, row: top, col: left, delta: alignment, .. },address[..]);
+                return align_cells(ws,alignment,doc,sheet,calc,deck,md,pdoc);
             }
             let next = koffice_surface::sheet_ribbon_click(group,x,y);
             if next == group.offset { return false; }

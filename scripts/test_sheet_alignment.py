@@ -131,12 +131,56 @@ def check_inheritance(app, folder, source):
         assert path.read_bytes() == before
 
 
+def check_format_dialog(app, initial, work, data):
+    def press(key, mods=0):
+        return dict(action="input", type="key", key=key, mods=mods)
+
+    def point(x, y):
+        return dict(action="input", type="click", x=x, y=y)
+
+    show, close = point(970, 96), point(790, 163)
+    area = dict(action="select_range", row=0, col=0, rows=2, cols=3)
+    for dpr in (1, 2):
+        shutil.copyfile(initial, work)
+        for start in (show, press("1", 1), press("1", 2)):
+            state, _ = run(app, work, [start], dpr=dpr)
+            assert state["dialog"] == 5 and not state["dirty"]
+        for stop in (close, press("Escape"), (press("Tab", 4), press("Enter"))):
+            steps = list(stop) if isinstance(stop, tuple) else [stop]
+            state, _ = run(app, work, [show, point(210, 190), press("s", 1),
+                                       *steps, press("Enter")], dpr=dpr)
+            assert state["dialog"] == 5 and state["saveCount"] == state["undoDepth"] == 0, state
+        run(app, work, [show, SAVE], reject=True)
+        assert work.read_bytes() == initial.read_bytes()
+    for i, value in enumerate(("left", "center", "right", "top", "center", "bottom")):
+        shutil.copyfile(initial, work)
+        # Compare the dialog with the independent six quick actions, including
+        # cells whose inherited styles differ and blank cells in the selection.
+        quick = [area, click(i), SAVE]
+        run(app, work, quick)
+        expected = parts(work)
+        for steps in ([show, point(514 + 124*(i%3), 220 + 72*(i//3))],
+                      [press("1", 1), *([press("Tab")] * i), press("Enter")]):
+            shutil.copyfile(initial, work)
+            state, _ = run(app, work, [area, *steps, UNDO, REDO, SAVE])
+            assert state["dialog"] == 0 and state["saveCount"] == state["undoDepth"] == 1, state
+            actual = parts(work)
+            assert actual == expected and actual[OTHER] == data[OTHER]
+            for cell in ("A1", "B1", "C1", "A2", "B2", "C2"):
+                alignment = style(actual, cell).find("{*}alignment")
+                assert alignment.get("horizontal" if i < 3 else "vertical") == value
+            reopened, _ = run(app, work, [])
+            assert reopened["dialog"] == 0 and not reopened["dirty"]
+
+
 def check(app, folder):
     initial = folder / "原件 1.xlsx"
     data = seed(app, initial)
     old = initial.read_bytes()
     check_inheritance(app, folder, data)
     work = folder / "对齐 2.xlsx"
+    shutil.copyfile(initial, work)
+    check_format_dialog(app, initial, work, data)
     shutil.copyfile(initial, work)
     original = run(app, work, [])[1]
     for i, value in enumerate(("left", "center", "right", "top", "center", "bottom")):

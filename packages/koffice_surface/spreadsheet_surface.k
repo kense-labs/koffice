@@ -38,6 +38,7 @@ struct SpreadsheetSurfaceSpec {
     ribbon_collapsed: bool = false,
     ribbon_scroll: i64 = 0,
     alignment_enabled: bool = true,
+    format_focus: bool = false,
     active_row: i64 = 0,
     active_col: i64 = 0,
     range_row: i64 = -1,
@@ -346,7 +347,7 @@ fn render_spreadsheet_surface(c: raster::Canvas&, spec: SpreadsheetSurfaceSpec,
     draw_office_ribbon(c, lo.viewport.w, surface, spec.theme_mode, spec.ribbon_collapsed, spec.english);
     if !spec.ribbon_collapsed {
         let selected = xlsx::grid_alignment(model,model.active_sheet,spec.active_row,spec.active_col);
-        draw_sheet_ribbon(c,lo.viewport.w,pal,spec.english,spec.ribbon_scroll,selected,spec.alignment_enabled);
+        draw_sheet_ribbon(c,lo.viewport.w,pal,spec.english,spec.ribbon_scroll,selected,spec.alignment_enabled,spec.format_focus);
     }
     if spec.show_table_tab && lo.viewport.w > 640 {
         raster::draw_text(c, 520, 10, if spec.english { "Table Design" } else { "表格设计" }, 13, pal.accent);

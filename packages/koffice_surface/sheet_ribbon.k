@@ -52,6 +52,16 @@ fn alignment_left(g: SheetRibbon) -> i64 {
     return gutter - g.offset + g.edges[2] + g.padding;
 }
 
+fn format_center(g: SheetRibbon) -> i64 {
+    return alignment_left(g)-g.padding+(g.edges[3]-g.edges[2])/2;
+}
+
+fn format_trigger(g: SheetRibbon, x: i64, y: i64) -> bool {
+    let inset = if g.maximum == 0 { 0 } else { RIBBON_GUTTER };
+    let mid = format_center(g);
+    return x >= inset && x < inset+g.viewport && x >= mid-39 && x < mid+39 && y >= 85 && y < 108;
+}
+
 fn sheet_alignment_hit(g: SheetRibbon, x: i64, y: i64) -> i64 {
     let gutter = if g.maximum == 0 { 0 } else { RIBBON_GUTTER };
     if y < 53 || y >= 83 || x < gutter || x >= gutter + g.viewport { return 0; }
@@ -89,7 +99,7 @@ fn sheet_ribbon_click(g: SheetRibbon, x: i64, y: i64) -> i64 {
 }
 
 fn draw_sheet_ribbon(c: raster::Canvas&, w: i64, p: kgpui_theme::Palette, english: bool, scroll_left: i64,
-    selected: xlsx::GridAlignment = xlsx::GridAlignment { .. }, enabled: bool = true) {
+    selected: xlsx::GridAlignment = xlsx::GridAlignment { .. }, enabled: bool = true, format_focus: bool = false) {
     let g = sheet_ribbon_layout(c,w,english,scroll_left);
     let origin = (w - g.viewport) / 2 - g.offset;
     let paste = origin + g.paste;
@@ -134,6 +144,12 @@ fn draw_sheet_ribbon(c: raster::Canvas&, w: i64, p: kgpui_theme::Palette, englis
     for i in 4 {
         if i < 3 { raster::fill_rect(c,origin+g.edges[i+1]-1,41,1,65,p.line); }
         ribbon_caption(c,origin+(g.edges[i]+g.edges[i+1])/2,95,labels[i],9,p.muted);
+    }
+    if enabled {
+        let mid = format_center(g);
+        raster::draw_line(c,mid+27,94,mid+30,97,p.muted);
+        raster::draw_line(c,mid+30,97,mid+33,94,p.muted);
+        if format_focus { raster::stroke_rect(c,mid-39,85,78,23,1,p.accent); }
     }
     if g.maximum == 0 { return; }
     raster::fill_rect(c,0,36,RIBBON_GUTTER,74,p.panel);
