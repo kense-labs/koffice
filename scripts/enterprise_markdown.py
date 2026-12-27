@@ -40,13 +40,14 @@ fn main() {
     let action = argv[2];
     var session = markdown::MarkdownSession { .. };
     markdown::session_init(session,argv[1]);
+    session.mode = if argv[5] == "visual" { markdown::MODE_VISUAL } else if argv[5] == "split" { markdown::MODE_SPLIT }
+                   else { markdown::MODE_SOURCE };
     snapshot(session);
     let history = action == "undo" || action == "redo" || action == "save";
     let op = if history { "bold" } else { action };
     var result: u8[>..] = [];
     let _, _, changed = markdown::apply_editor_command(argv[1],0,grapheme::utf16_len(argv[1]),
-        if argv[5] == "visual" { markdown::MODE_VISUAL } else if argv[5] == "split" { markdown::MODE_SPLIT }
-        else { markdown::MODE_SOURCE },op,argv[3],argv[6],result);
+        session.mode,op,argv[3],argv[6],result);
     var ok = changed;
     if changed {
         markdown::session_set_content(session,result[..]);
@@ -60,11 +61,24 @@ fn main() {
             snapshot(session);
         }
     }
+    var calls = 0;
+    let before = session.dirty;
+    if changed && action == "save" {
+        ok = markdown::session_save(session) { payload =>
+            calls++;
+            var disk: u8[>..] = [];
+            write_file("host.md",payload) && read_file("host.md",disk) && disk[..] == payload
+        };
+        snapshot(session);
+    }
     var md = markdown::MdDocument { .. };
     if !markdown::parse(session.content[..],md) { exit(3); }
     var hr = 0;
     for item in md.blocks { if item.kind == markdown::BLOCK_HR { hr++; } }
     print("{\"accepted\":",ok,",\"hr\":",hr,",\"table\":",md.stats.table_count,
+          ",\"callbackCount\":",calls,",\"mode\":",session.mode,",\"dirtyBefore\":",before,
+          ",\"dirtyAfter\":",session.dirty,",\"saving\":",session.saving,
+          ",\"undoDepth\":",session.undo_stack.len,",\"redoDepth\":",session.redo_stack.len,
           ",\"validUrl\":",markdown::validate_url(argv[3]),",\"alternateUrl\":",markdown::validate_url(argv[4]),"}");
 }
 '''
@@ -166,9 +180,13 @@ def compare(case, history, result):
     if not result["accepted"]:
         return "unsupported"
     if case["command"] == "save":
-        # The engine can execute the preceding bold operation, but there
-        # is no onSave callback in MarkdownSession.
-        return "save_unverified" if history == expected["markdown"][:-1] else "mismatch"
+        counters = {"callbackCount": 1, "undoDepth": 1, "redoDepth": 0, "mode": int(MODES[case["mode"]])-1}
+        matched = (result["accepted"] is True and result.get("dirtyBefore") is True
+                   and result.get("dirtyAfter") is False and result.get("saving") is False
+                   and all(type(result.get(k)) is int and result[k] == v for k, v in counters.items())
+                   and len(expected["saved"]) == 1 and result.get("saved") == expected["saved"]
+                   and history == expected["markdown"] and history[-1:] == expected["saved"])
+        return "save_match" if matched else "mismatch"
     counts = expected["counts"]
     if counts:
         observed = {key: result[key] for key in ("hr", "table") if key in counts}
@@ -240,7 +258,7 @@ def inputs(case):
 def inspect_desktop(case, state, text):
     if state["mdMode"] != int(MODES[case["mode"]])-1 or state["mdPromptOpen"]:
         return "mode_or_dialog"
-    if state["saveCount"] != (0 if case["dialog"] else 1):
+    if type(state["saveCount"]) is not int or state["saveCount"] != (0 if case["dialog"] else 1):
         return "unexpected_save_count"
     if state["dirty"] or state["mdBytes"] != len(text.encode()):
         return "stale_state"
@@ -279,28 +297,39 @@ def desktop(folder, case):
 def evaluate(case, probe):
     fills = case["fills"]
     args = fills if case["dialog"] else [fills[-1] if fills else "", ""]
-    raw = subprocess.check_output([probe, case["initial"], case["command"], *args, case["mode"],
-                                    fills[0] if len(fills)==2 and not case["dialog"] else ""], timeout=15)
-    *history, result = [json.loads(v) for v in raw.splitlines()]
-    require(history[0] == case["initial"], "SDK did not open the requested input")
-    comparison = compare(case, history, result)
     with tempfile.TemporaryDirectory(dir=probe.parent) as work:
-        observed = desktop(Path(work), case)
+        folder = Path(work)
+        raw = subprocess.check_output([probe, case["initial"], case["command"], *args, case["mode"],
+                                       fills[0] if len(fills)==2 and not case["dialog"] else ""],
+                                      cwd=folder, timeout=15)
+        *history, result = [json.loads(v) for v in raw.splitlines()]
+        require(history[0] == case["initial"], "SDK did not open the requested input")
+        stored = folder / "host.md"
+        result["saved"] = [stored.read_bytes().decode("utf-8")] if stored.is_file() else []
+        require(case["command"] == "save" or (result["callbackCount"] == 0 and not result["saved"]),
+                "Unexpected engine save")
+        comparison = compare(case, history, result)
+        observed = desktop(folder, case)
+    gaps = remaining_gaps(case, observed["trigger"], comparison)
+    return dict(**case, engine=dict(**result, history=history, comparison=comparison),
+                desktop=observed, gaps=gaps, scenario_passed=not gaps)
+
+
+def remaining_gaps(case, trigger, comparison):
     gaps = ["native_selection_and_focus"]
     if case["dialog"]:
         gaps += ["dialog_validation_and_dismissal", "modal_save_suppression"]
-    if observed["trigger"] not in ("edited","dismissed","table_serialized","rule_serialized"):
-        gaps.append(observed["trigger"])
+    if trigger not in ("edited","dismissed","table_serialized","rule_serialized"):
+        gaps.append(trigger)
     if case["mode"] == "visual":
         gaps.append("visual_editor")
     if case["expected"]["counts"]:
         gaps.append("visible_element_counts")
-    if case["expected"]["saved"]:
+    if case["expected"]["saved"] and comparison != "save_match":
         gaps.append("save_callback")
     if comparison in ("mismatch", "unsupported"):
         gaps.append(comparison)
-    return dict(**case, engine=dict(**result, history=history, comparison=comparison),
-                desktop=observed, gaps=gaps, scenario_passed=not gaps)
+    return gaps
 
 
 def main():
@@ -321,7 +350,7 @@ def main():
                    scenarios=len(rows), complete=sum(r["scenario_passed"] for r in rows))
     report = dict(gate="enterprise-markdown", diagnostic_only=True, ok=False, summary=summary, inputs=hashes,
                   assumptions=["scripted desktop event dispatch, no native device events",
-                               "source selections in all modes, no external host focus or callback proof"],
+                               "source selections in all modes, synchronous K host callbacks only, no native host focus"],
                   revision=lock["revision"], matrix_sha256=lock["markdown_matrix_sha256"], rows=rows)
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:

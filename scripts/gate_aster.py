@@ -86,8 +86,13 @@ def markdown_summary(data):
         require(desktop["actions"] == md.inputs(case), f'changed event sequence {case["id"]}')
         observed = "rejected" if desktop["exit"] else md.inspect_desktop(case, desktop["state"], desktop["file"])
         comparison = md.compare(case, engine["history"], engine.copy())
-        require(desktop["trigger"] == observed and engine["comparison"] == comparison,
+        gaps = md.remaining_gaps(case, observed, comparison)
+        require(desktop["trigger"] == observed and engine["comparison"] == comparison
+                and row["gaps"] == gaps and row["scenario_passed"] is (not gaps),
                 f'inconsistent observation {case["id"]}')
+        if case["command"] != "save":
+            require(type(engine["callbackCount"]) is int and engine["callbackCount"] == 0 and engine["saved"] == [],
+                    f'unexpected callback {case["id"]}')
         if observed not in DESKTOP_RESULTS or comparison in ("mismatch", "unsupported"):
             failures.append(case["id"])
     return dict(scenarios=len(rows), failures=failures, diagnostic_only=True,

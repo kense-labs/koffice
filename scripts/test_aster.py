@@ -62,6 +62,27 @@ class ReplacementChecks(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "changed ACL"):
                     a.markdown_summary(data)
 
+    def test_markdown_save_evidence_and_remaining_gaps_are_recomputed(self):
+        case = dict(id="source-save", command="save", shortcut="Control+S", mode="source", initial="A",
+                    dialog=False, expected=dict(markdown=["A", "**A**", "**A**"], saved=["**A**"], counts={}))
+        desktop = dict(actions=a.md.inputs(case), exit=0, trigger="edited", file="**A**",
+                       state=dict(mdMode=1, mdPromptOpen=False, saveCount=1, dirty=False, mdBytes=5, contentGen=1))
+        engine = dict(comparison="save_match", accepted=True, callbackCount=1, saved=["**A**"], mode=1,
+                      dirtyBefore=True, dirtyAfter=False, saving=False, undoDepth=1, redoDepth=0,
+                      history=["A", "**A**", "**A**"])
+        row = dict(**case, desktop=desktop, engine=engine, gaps=["native_selection_and_focus"], scenario_passed=False)
+        data = dict(revision=self.lock["revision"], matrix_sha256=self.lock["markdown_matrix_sha256"],
+                    diagnostic_only=True, ok=False, rows=[row],
+                    inputs={str(p.relative_to(a.ROOT)): "fixed" for p in
+                            (a.md.APP, a.md.SDK / "sdk.json", a.md.LOCK, Path(a.md.__file__).resolve())})
+        with patch.object(a.md, "reference", return_value=([case], self.lock)), patch.object(a, "sha256_file", return_value="fixed"):
+            self.assertEqual(a.markdown_summary(data)["failures"], [])
+            for bad in (dict(engine=dict(engine, callbackCount=2)), dict(engine=dict(engine, saved=["A"])),
+                        dict(gaps=[]), dict(scenario_passed=True),
+                        dict(desktop=dict(desktop, state=dict(desktop["state"], saveCount=True)))):
+                with self.assertRaisesRegex(ValueError, "inconsistent observation"):
+                    a.markdown_summary(dict(data, rows=[{**row, **bad}]))
+
     def test_native_word_requires_both_directions_and_find_at_all_widths(self):
         native = dict(word_narrow_zoom=[], word_narrow_find=[])
         for width in (320, 375, 420):

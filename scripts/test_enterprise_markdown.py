@@ -56,7 +56,23 @@ class MarkdownMatrixChecks(unittest.TestCase):
         case = self.cases["source-redo-button"]
         self.assertEqual(compare(case, ["Alpha", "**Alpha**"], {"accepted": True}), "mismatch")
         case = self.cases["visual-save-control-s"]
-        self.assertEqual(compare(case, ["Alpha", "**Alpha**"], {"accepted": True}), "save_unverified")
+        self.assertEqual(compare(case, ["Alpha", "**Alpha**"], {"accepted": True}), "mismatch")
+
+    def test_save_requires_one_independent_host_write_and_unchanged_history(self):
+        for mode, number in (("visual", 0), ("source", 1), ("split", 2)):
+            for modifier in ("meta", "control"):
+                case = self.cases[f"{mode}-save-{modifier}-s"]
+                history = ["Alpha", "**Alpha**", "**Alpha**"]
+                observed = dict(accepted=True, callbackCount=1, saved=["**Alpha**"], mode=number,
+                                dirtyBefore=True, dirtyAfter=False, saving=False, undoDepth=1, redoDepth=0)
+                self.assertEqual(compare(case, history, observed), "save_match")
+                for bad in (dict(callbackCount=0), dict(callbackCount=True), dict(callbackCount=2),
+                            dict(saved=[]), dict(saved=["Alpha"]), dict(saved=["**Alpha**\n"]),
+                            dict(dirtyBefore=False), dict(dirtyAfter=True), dict(saving=True),
+                            dict(undoDepth=0), dict(redoDepth=1), dict(mode=(number+1)%3)):
+                    self.assertEqual(compare(case, history, {**observed, **bad}), "mismatch")
+                self.assertEqual(compare(case, history[:-1], observed), "mismatch")
+                self.assertEqual(compare(case, [*history[:-1], "Alpha"], observed), "mismatch")
 
     def test_table_count_alone_and_unsafe_url_are_not_success(self):
         structure = {"accepted": True, "table": 1}
