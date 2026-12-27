@@ -535,12 +535,13 @@ def format_motion(row, directory, *, exe=None):
     return observed
 
 
-def prompt_escape(row, directory):
+def prompt_escape(row, directory, *, exe=None):
     steps = {s["id"]: s["acl"] for s in row["steps"]}
     require('key = "Escape"' in steps["cancel-prompt"] and "stable_for_ms = 300" in steps["stays-closed"]
             and "sample_interval_ms = 25" in steps["stays-closed"], "Prompt timing or key changed")
-    field, state, samples = raster_probe(PROMPT_PROBE, directory).split("|")
-    return {"field-focus": field == "url", "stays-closed": state == "closed" and samples == "13"}
+    field, state, samples, owner = raster_probe(PROMPT_PROBE, directory, exe=exe).split("|")
+    return {"field-focus": field == "url", "stays-closed": state == "closed" and samples == "13",
+            "invoker-focus": owner == "returned"}
 
 
 def pdf_phone(row, directory):
@@ -564,7 +565,7 @@ def pdf_events(row, directory):
     return project(row, directory, desktop, reopen, require)
 
 
-def proofing_events(row, directory, *, exe=None):
+def proofing_events(row, directory, *, exe=None, prompt=None):
     from test_word_desktop_proofing import desktop as drive, key, click, text, SAVE
     name = row["name"]
     path = directory / "Proofing.docx"
@@ -588,8 +589,11 @@ def proofing_events(row, directory, *, exe=None):
     opening.write_text(json.dumps([select, trigger]))
     if name == "localized-dialog-close":
         require(dialog([], "en-US"), "English dialog missing")
-        title = raster_probe(PROOFING_PROBE, directory, path, str(width), opening, "en-US", exe=exe)
-        return {"localized-title": title, "dialog-closed": not dialog([click(680, 550)], "en-US")}
+        title, close, focus = raster_probe(PROOFING_PROBE, directory, path, str(width), opening, "en-US", exe=exe).split("|")
+        ok, cancel, returned = raster_probe(PROMPT_PROBE, directory, "en-US", exe=prompt).split("|")
+        return {"localized-title": title, "localized-close": close,
+                "dialog-closed": not dialog([click(794, 154)], "en-US"), "invoker-focus": focus == "returned",
+                "localized-confirm": ok, "localized-cancel": cancel, "prompt-invoker-focus": returned == "returned"}
     require(dialog([]), "Proofing did not open")
     if name == "picker-search-and-nested-escape":
         return {"dialog-retained": dialog([escape]), "dialog-closed": not dialog([escape, escape])}
@@ -650,8 +654,10 @@ def markdown_events(row, directory):
 PROBES = {
     "dialog-motion-lifetime": (format_motion, "removed invoker-focus"),
     "dialog-reduced-motion-lifetime": (format_motion, "shown removed invoker-focus no-dialog-animation"),
-    "prompt-escape-stays-closed": (prompt_escape, "field-focus stays-closed"),
-    "localized-dialog-close": (proofing_events, "localized-title dialog-closed"),
+    "prompt-escape-stays-closed": (prompt_escape, "field-focus stays-closed invoker-focus"),
+    "localized-dialog-close": (
+        proofing_events, "localized-title localized-close dialog-closed invoker-focus "
+        "localized-confirm localized-cancel prompt-invoker-focus"),
     "picker-search-and-nested-escape": (proofing_events, "dialog-retained dialog-closed"),
     "proofing-pointer-close": (proofing_events, "input-collapsed menu-stays-closed value-preserved input-focus exact-editor-patch"),
     "proofing-keyboard-without-query": (proofing_events, "input-collapsed menu-closed value-preserved exact-editor-patch"),
@@ -725,6 +731,18 @@ def expected(row, key):
     if row["suite"] == "controls-journeys":
         if key == "exact-editor-patch":
             return json.loads(value(row, key))
+        if key in ("invoker-focus", "prompt-invoker-focus"):
+            owner = "Proofing" if key == "invoker-focus" and row["name"] == "localized-dialog-close" else "Prompt"
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            require(f'focused = role("button", "{owner}")' in acl, "Changed invoking button")
+            return True
+        if key in ("localized-close", "localized-confirm", "localized-cancel"):
+            predicate = {"localized-close": "pointer_reachable", "localized-confirm": "enabled",
+                         "localized-cancel": "visible"}[key]
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            button = re.search(predicate + r' = role\("button", "([^"]+)"\)', acl)
+            require(button, "Missing localized button or action")
+            return button[1]
         if key == "localized-title":
             acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
             title = re.search(r'visible = role\("dialog", "([^"]+)"\)', acl)
@@ -850,12 +868,15 @@ def exercise():
     with tempfile.TemporaryDirectory(prefix="koffice-proofing-") as builds:
         exe = build_probe(PROOFING_PROBE, Path(builds))
         motion = build_probe(MOTION_PROBE, Path(builds))
+        prompt = build_probe(PROMPT_PROBE, Path(builds))
         for row in raw:
             observed = {}
             item = PROBES.get(row["name"])
             if item:
                 with tempfile.TemporaryDirectory(prefix="koffice-journey-") as temp:
-                    options = {"exe": exe} if item[0] == proofing_events else {}
+                    options = {"exe": exe, "prompt": prompt} if item[0] == proofing_events else {}
+                    if item[0] == prompt_escape:
+                        options = {"exe": prompt}
                     if item[0] == format_motion:
                         options = {"exe": motion}
                     observed = item[0](row, Path(temp), **options)

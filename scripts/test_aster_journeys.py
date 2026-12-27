@@ -119,10 +119,17 @@ class AsterJourneys(unittest.TestCase):
 
     def test_title_cannot_substitute_for_close_button(self):
         row = self.rows["localized-dialog-close"]
-        receipt = {"localized-title": "设置校对语言", "dialog-closed": True}
-        probe = j.evaluate(row, receipt)["probe"]
-        self.assertEqual(probe["mismatches"], ["localized-title"])
-        self.assertIn("localized-close", probe["unmapped"])
+        receipt = {"localized-title": "Set proofing language", "localized-close": "Close", "dialog-closed": True,
+                   "invoker-focus": True, "localized-confirm": "OK", "localized-cancel": "Cancel",
+                   "prompt-invoker-focus": True}
+        self.assertFalse(j.evaluate(row, receipt)["scenario_passed"])
+        self.assertEqual(j.evaluate(row, receipt)["probe"]["mismatches"], [])
+        for key in receipt:
+            other = {**receipt, key: False if receipt[key] is True else "关闭"}
+            self.assertEqual(j.evaluate(row, other)["probe"]["mismatches"], [key])
+        del receipt["localized-close"]
+        with self.assertRaises(ValueError):
+            j.evaluate(row, receipt)
 
     def test_narrow_proofing_requires_all_observations_and_reference_timing(self):
         row = deepcopy(self.rows["narrow-proofing-layout"])
@@ -135,14 +142,15 @@ class AsterJourneys(unittest.TestCase):
         with self.assertRaises(ValueError):
             j.evaluate(row, values)
 
-    def test_prompt_does_not_claim_invoker_focus_or_host_result(self):
+    def test_prompt_checks_invoker_focus_without_claiming_host_result(self):
         row = self.rows["prompt-escape-stays-closed"]
-        for receipt, mismatches in [("url|closed|13", []), ("url|closed|12", ["stays-closed"]),
-                                    ("url|open|13", ["stays-closed"]), ("label|closed|13", ["field-focus"])]:
+        for receipt, mismatches in [("url|closed|13|returned", []), ("url|closed|12|returned", ["stays-closed"]),
+                                    ("url|open|13|returned", ["stays-closed"]), ("label|closed|13|returned", ["field-focus"]),
+                                    ("url|closed|13|lost", ["invoker-focus"])]:
             with patch.object(j, "raster_probe", return_value=receipt):
                 probe = j.evaluate(row, j.prompt_escape(row, Path(".")))["probe"]
             self.assertEqual(probe["mismatches"], mismatches)
-            self.assertEqual(probe["unmapped"], ["invoker-focus", "cancel-result"])
+            self.assertEqual(probe["unmapped"], ["cancel-result"])
 
     def test_workbench_tab_badges_are_counts_and_bound_to_each_file(self):
         for name in ("spreadsheet-tab-isolation-history-and-real-file-reopen",
