@@ -25,6 +25,7 @@ struct CellInput {
     prior_dirty: bool = false,
     text: u8[..256] = "",
     caret: i64 = 0,
+    anchor: i64 = 0,
 }
 
 struct SpreadsheetSurfaceSpec {
@@ -68,6 +69,16 @@ fn draw_cell_entry(c: raster::Canvas&, input: CellInput, ink: raster::Rgba,
     let before = raster::measure_canvas_text(c,input.text[..input.caret],font);
     let left = min(x,end-2-before);
     raster::draw_text_clipped(c,left,y,input.text[..],font,ink,x,y,end,bottom);
+    if input.anchor != input.caret {
+        let anchor = raster::measure_canvas_text(c,input.text[..input.anchor],font);
+        let start = max(x,left+min(before,anchor));
+        let limit = min(end,left+max(before,anchor));
+        if limit > start {
+            raster::fill_rect(c,start,y,limit-start,min(bottom-y,font+2),raster::hex(0x1764bc));
+            raster::draw_text_clipped(c,left,y,input.text[..],font,raster::hex(0xffffff),start,y,limit,bottom);
+        }
+        return;
+    }
     raster::fill_rect(c,max(x,left+before),y,1,min(bottom-y,font+2),ink);
 }
 

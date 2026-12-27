@@ -2694,6 +2694,22 @@ fn clipboard_key(ws: DesktopWorkspace&, key: const u8[:],
         if !kgpui_native::write_host_clipboard(doc.text_pool[start+a..start+b]) { return false; }
         return !cut || edit_selection(ws,doc,sheet,calc,deck,md,pdoc,"");
     }
+    if t.cell_input.active {
+        var ev = kgpui_input::UiEvent { kind:kgpui_input::EVT_TEXT_INPUT, .. };
+        if paste {
+            if value.len > 256 { return fail(ws,"cell_input_too_long"); }
+            ev.text.append(value[..]);
+        } else {
+            let lo = min(t.cell_input.anchor,t.cell_input.caret);
+            let hi = max(t.cell_input.anchor,t.cell_input.caret);
+            if lo == hi { return true; }
+            if !kgpui_native::write_host_clipboard(t.cell_input.text[lo..hi]) { return false; }
+            if !cut { return true; }
+            ev.kind = kgpui_input::EVT_KEY_DOWN;
+            ev.key.append("Delete");
+        }
+        return type_cell(ws,sheet,calc,ev);
+    }
     let r = min(t.active_row,t.range_row);
     let c = min(t.active_col,t.range_col);
     if paste {
@@ -2750,7 +2766,8 @@ fn dispatch_ui_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
 
 fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
-    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, cm: ui_context::ContextMenu&, canvas: const raster::Canvas&) -> bool {
+    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, cm: ui_context::ContextMenu&, canvas: const raster::Canvas&,
+    native_clipboard: bool = false) -> bool {
     ws.events_processed++;
     if ev.kind == kgpui_input::EVT_RESIZE {
         let nw = clamp(ev.x, 320, 4096);
@@ -2801,6 +2818,41 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         }
         let key = ev.key[..];
         let down = ev.kind == kgpui_input::EVT_KEY_DOWN && !rt.ime_composing;
+        if ev.kind == kgpui_input::EVT_MOUSE_DOWN && !rt.ime_composing {
+            let lo = koffice_surface::office_layout(ws.width,height,rt.ribbon.collapsed,rt.surface);
+            if ev.x >= kgpui_theme::NAME_BOX_WIDTH+39 && ev.x < ws.width &&
+               ev.y >= lo.workspace.y && ev.y < lo.workspace.y+kgpui_theme::FORMULA_BAR_HEIGHT {
+                let editing = rt.cell_input.active;
+                if !editing {
+                    if !begin_cell(ws,calc) { return false; }
+                    rt = ws.tabs[ws.active_tab];
+                }
+                let draft = rt.cell_input.text[..];
+                let origin = kgpui_theme::NAME_BOX_WIDTH+45;
+                let before = raster::measure_canvas_text(canvas,draft[..rt.cell_input.caret],12);
+                var x = if editing { min(origin,ws.width-6-before) } else { origin };
+                var stops: i64[>..] = [];
+                grapheme::offsets(draft,stops);
+                var offset = 0;
+                for stop in stops {
+                    let advance = raster::measure_canvas_text(canvas,draft[offset..stop],12);
+                    if ev.x < x+(advance+1)/2 { break; }
+                    x += advance;
+                    offset = stop;
+                }
+                rt.cell_input.caret = offset;
+                if !editing || (ev.mods & kgpui_input::MOD_SHIFT) == 0 { rt.cell_input.anchor = offset; }
+                ws.tabs[ws.active_tab] = rt;
+                return true;
+            }
+        }
+        if down && rt.cell_input.active && (key == "a" || key == "A") &&
+           (ev.mods == kgpui_input::MOD_CMD || ev.mods == kgpui_input::MOD_CTRL) {
+            rt.cell_input.anchor = 0;
+            rt.cell_input.caret = rt.cell_input.text.len;
+            ws.tabs[ws.active_tab] = rt;
+            return true;
+        }
         if down && (ev.mods == 0 || ev.mods == kgpui_input::MOD_SHIFT) {
             if key == "Enter" && !rt.cell_input.active { return begin_cell(ws,calc); }
             if key == "Tab" || key == "Enter" {
@@ -2813,9 +2865,14 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
             if rt.cell_input.active && (key == "Backspace" || key == "Delete" || key == "ArrowLeft" ||
                 key == "ArrowRight" || key == "Home" || key == "End") { return type_cell(ws,sheet,calc,ev); }
         }
+        if down && rt.cell_input.active && (ev.mods == kgpui_input::MOD_CMD || ev.mods == kgpui_input::MOD_CTRL) &&
+           (key == "v" || key == "V" || key == "c" || key == "C" || key == "x" || key == "X") {
+            if !native_clipboard { return fail(ws,"native_clipboard_required"); }
+            return clipboard_key(ws,key,doc,sheet,calc,deck,md,pdoc);
+        }
         let blur = ev.kind == kgpui_input::EVT_MOUSE_DOWN || (down && (key == "ArrowUp" || key == "ArrowDown" ||
-            key == "c" || key == "C" || key == "v" || key == "V" || key == "x" || key == "X" ||
-            key == "d" || key == "D" || key == "r" || key == "R"));
+            ((ev.mods == kgpui_input::MOD_CMD || ev.mods == kgpui_input::MOD_CTRL) &&
+             (key == "d" || key == "D" || key == "r" || key == "R"))));
         if rt.cell_input.active && blur && !rt.ime_composing {
             if !finish_cell(ws,doc,sheet,calc,deck,md,pdoc) { return false; }
             rt = ws.tabs[ws.active_tab];
@@ -2941,6 +2998,7 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         let k = ev.key[..];
         if (ev.mods == kgpui_input::MOD_CMD || ev.mods == kgpui_input::MOD_CTRL) &&
            (k == "v" || k == "V" || k == "c" || k == "C" || k == "x" || k == "X") {
+            if !native_clipboard { return fail(ws,"native_clipboard_required"); }
             return clipboard_key(ws,k,doc,sheet,calc,deck,md,pdoc);
         }
         if rt.surface == kgpui_theme::SURFACE_SPREADSHEET && (ev.mods & kgpui_input::MOD_ALT) == 0 &&

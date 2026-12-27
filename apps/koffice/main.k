@@ -64,7 +64,7 @@ fn run_interactive_gui_loop(
             }
             if rc == 0 { break; }
             polled++;
-            if koffice_workspace::dispatch_canvas_event(ws, ev, doc, sheet, calc, deck, md, pdoc, cm, frame) || ws.last_error.len > 0 {
+            if koffice_workspace::dispatch_canvas_event(ws, ev, doc, sheet, calc, deck, md, pdoc, cm, frame, true) || ws.last_error.len > 0 {
                 needs_redraw = true;
             }
         }

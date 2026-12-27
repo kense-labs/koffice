@@ -53,3 +53,52 @@ fn test_cell_draft_validation_conflict_recovery_and_cancel_preserve_redo() {
     assert(koffice_workspace::open_tab_from_disk(ws,file[..],doc,sheet,calc,deck,md,pdf_doc,cm) == 1);
     assert(formula::eval_coord(calc,0,0,1,0).num == 44.0);
 }
+
+fn test_formula_bar_selection_uses_graphemes_and_keeps_the_draft_local() {
+    var folder: u8[>..] = [];
+    assert(os::create_temp_dir("sheet-selection-",folder));
+    defer os::remove_dir_all(folder[..]);
+    let file = str(folder[..],"/input.xlsx");
+    var blank: u8[>..] = [];
+    assert(markup::create_blank_xlsx(blank) && write_file_atomic(file[..],blank[..]));
+    var ws = koffice_workspace::DesktopWorkspace { .. };
+    var doc = writer::WriterDocument { .. };
+    var sheet = xlsx::SpreadsheetModel { .. };
+    var calc = formula::Workbook { .. };
+    var deck = pptx::PresentationDeck { .. };
+    var md = markdown::MdDocument { .. };
+    var pdf_doc = pdf::PdfDocument { .. };
+    var cm = ui_context::ContextMenu { .. };
+    assert(koffice_workspace::open_tab_from_disk(ws,file[..],doc,sheet,calc,deck,md,pdf_doc,cm) == 0);
+    let select = """[{"action":"set_cell","row":0,"col":0,"text":"A👩‍💻中"},{"action":"save"},{"action":"input","type":"click","x":350,"y":125},{"action":"input","type":"key","key":"ArrowLeft"},{"action":"input","type":"key","key":"ArrowLeft","mods":4}]""";
+    assert(koffice_workspace::exec_script_json(ws,select,doc,sheet,calc,deck,md,pdf_doc,cm));
+    let draft = ws.tabs[0].cell_input;
+    assert(draft.active && !draft.changed && !ws.tabs[0].dirty);
+    assert(draft.text[draft.caret..draft.anchor] == "👩‍💻");
+    let replace = """[{"action":"input","type":"ime_commit","text":"乙"},{"action":"input","type":"key","key":"Home"},{"action":"input","type":"key","key":"ArrowRight","mods":4},{"action":"input","type":"key","key":"Delete"}]""";
+    assert(koffice_workspace::exec_script_json(ws,replace,doc,sheet,calc,deck,md,pdf_doc,cm));
+    assert(ws.tabs[0].cell_input.text[..] == "乙中" && ws.tabs[0].undo_depth == 1);
+    let clear = """[{"action":"input","type":"key","key":"a","mods":2},{"action":"input","type":"key","key":"Backspace"}]""";
+    assert(koffice_workspace::exec_script_json(ws,clear,doc,sheet,calc,deck,md,pdf_doc,cm));
+    assert(ws.tabs[0].cell_input.text.len == 0 && ws.tabs[0].cell_input.anchor == 0 && ws.tabs[0].cell_input.caret == 0);
+    let cancel = """[{"action":"input","type":"key","key":"Escape"}]""";
+    assert(koffice_workspace::exec_script_json(ws,cancel,doc,sheet,calc,deck,md,pdf_doc,cm));
+    assert(!ws.tabs[0].cell_input.active && !ws.tabs[0].dirty && ws.tabs[0].undo_depth == 1);
+    assert(formula::eval_coord(calc,0,0,0,0).text[..] == "A👩‍💻中");
+    let empty = """[{"action":"input","type":"key","key":"Enter"},{"action":"input","type":"key","key":"a","mods":1},{"action":"input","type":"key","key":"Delete"},{"action":"input","type":"key","key":"Enter"},{"action":"save"}]""";
+    assert(koffice_workspace::exec_script_json(ws,empty,doc,sheet,calc,deck,md,pdf_doc,cm));
+    assert(!ws.tabs[0].dirty && ws.tabs[0].undo_depth == 2 && ws.tabs[0].active_row == 1);
+    let restore = """[{"action":"shortcut","key":"z"}]""";
+    assert(koffice_workspace::exec_script_json(ws,restore,doc,sheet,calc,deck,md,pdf_doc,cm));
+    assert(formula::eval_coord(calc,0,0,0,0).text[..] == "A👩‍💻中");
+}
+
+fn test_cell_replacement_rejects_bad_offsets_and_overflow() {
+    assert(koffice_workspace::cell_replace_fits(256,0,256,256));
+    assert(koffice_workspace::cell_replace_fits(256,40,42,2));
+    assert(!koffice_workspace::cell_replace_fits(256,40,42,3));
+    assert(!koffice_workspace::cell_replace_fits(256,43,42,0));
+    assert(!koffice_workspace::cell_replace_fits(256,-1,42,0));
+    assert(!koffice_workspace::cell_replace_fits(256,42,257,0));
+    assert(!koffice_workspace::cell_replace_fits(1,0,1,9223372036854775807));
+}

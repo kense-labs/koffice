@@ -27,7 +27,7 @@ fn begin_cell(ws: DesktopWorkspace&, calc: const formula::Workbook&) -> bool {
         } else { formula::format_val(c.cached,raw); }
     }
     if raw.len > 256 { return fail(ws,"cell_input_too_long"); }
-    t.cell_input = koffice_surface::CellInput { active:true, prior_dirty:t.dirty, caret:raw.len, .. };
+    t.cell_input = koffice_surface::CellInput { active:true, prior_dirty:t.dirty, caret:raw.len, anchor:raw.len, .. };
     t.cell_input.text.append(raw[..]);
     ws.tabs[ws.active_tab] = t;
     return true;
@@ -42,43 +42,71 @@ fn preview_cell(sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&, t: Tab
     return true;
 }
 
+// Validate the entire replacement before slicing the old text or changing the draft.
+fn cell_replace_fits(size: i64, lo: i64, hi: i64, added: i64) -> bool
+    ensures ordered: !result || (lo >= 0 && lo <= hi && hi <= size)
+    ensures bounded: !result || (size <= 256 && added >= 0 && added <= 256)
+    ensures capacity: !result || size-(hi-lo)+added <= 256
+    ensures caret_fits: !result || (lo+added >= 0 && lo+added <= size-(hi-lo)+added)
+    ensures accepts: size < 0 || size > 256 || lo < 0 || lo > hi || hi > size || added < 0 || added > 256 || size-(hi-lo)+added > 256 || result
+{
+    if size < 0 || size > 256 || lo < 0 || lo > hi || hi > size || added < 0 || added > 256 { return false; }
+    return size-(hi-lo)+added <= 256;
+}
+
 fn type_cell(ws: DesktopWorkspace&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
     ev: const kgpui_input::UiEvent&) -> bool {
     var t = ws.tabs[ws.active_tab];
     let key = ev.key[..];
     let input = ev.text[..];
+    if ev.kind != kgpui_input::EVT_KEY_DOWN && input.len == 0 { return true; }
     if !xml_dom::valid_text(input) { return fail(ws,"invalid_text"); }
     if !t.cell_input.active {
         if input.len == 0 { return true; }
         t.cell_input = koffice_surface::CellInput { active:true,prior_dirty:t.dirty,.. };
     }
     let old = t.cell_input.text[..];
-    var lo = t.cell_input.caret;
-    var hi = lo;
+    let caret = t.cell_input.caret;
+    var lo = min(caret,t.cell_input.anchor);
+    var hi = max(caret,t.cell_input.anchor);
     if ev.kind == kgpui_input::EVT_KEY_DOWN {
         var stops: i64[>..] = [];
         grapheme::offsets(old,stops);
         var left = 0;
         var right = old.len;
         for stop in stops {
-            if stop < lo { left = stop; }
-            if stop > lo { right = stop; break; }
+            if stop < caret { left = stop; }
+            if stop > caret { right = stop; break; }
         }
         if key == "ArrowLeft" || key == "ArrowRight" || key == "Home" || key == "End" {
+            let extend = (ev.mods & kgpui_input::MOD_SHIFT) != 0;
+            let collapse = !extend && lo != hi;
             t.cell_input.caret = if key == "Home" { 0 } else if key == "End" { old.len }
-                else if key == "ArrowLeft" { left } else { right };
+                else if key == "ArrowLeft" { if collapse { lo } else { left } }
+                else if collapse { hi } else { right };
+            if !extend { t.cell_input.anchor = t.cell_input.caret; }
             ws.tabs[ws.active_tab] = t;
             return true;
         }
-        if key == "Backspace" { lo = left; }
-        else if key == "Delete" { hi = right; }
+        if key != "Backspace" && key != "Delete" { return true; }
+        if lo == hi {
+            if key == "Backspace" { lo = left; }
+            else { hi = right; }
+        }
         if lo == hi { return true; }
     }
-    if old.len-(hi-lo)+input.len > 256 { return fail(ws,"cell_input_too_long"); }
+    if !cell_replace_fits(old.len,lo,hi,input.len) { return fail(ws,"cell_input_too_long"); }
     let next = str(old[..lo],input,old[hi..]);
     t.cell_input.text.clear();
     t.cell_input.text.append(next[..]);
-    t.cell_input.caret = lo+input.len;
+    // Inserting a joiner or deleting a separator can merge adjacent clusters.
+    var offsets: i64[>..] = [];
+    grapheme::offsets(next[..],offsets);
+    t.cell_input.caret = next.len;
+    for stop in offsets {
+        if stop >= lo+input.len { t.cell_input.caret = stop; break; }
+    }
+    t.cell_input.anchor = t.cell_input.caret;
     t.cell_input.changed = true;
     t.dirty = true;
     // Preserve the immediate value preview without evaluating incomplete
@@ -107,7 +135,8 @@ fn finish_cell(ws: DesktopWorkspace&, doc: writer::WriterDocument&, sheet: xlsx:
             if !formula::check_syntax(raw[1..],syntax) { return fail(ws,"invalid_formula"); }
         }
         if raw.len == 0 {
-            let clear = Edit { kind:room::FILL,row:t.active_row,col:t.active_col,delta:0,.. };
+            // FILL packs (rows-1)*1024+columns. A one-cell deletion has extent 1.
+            let clear = Edit { kind:room::FILL,row:t.active_row,col:t.active_col,delta:1,.. };
             if !commit_edit(ws,doc,sheet,calc,deck,md,pdoc,clear,"") { return false; }
         } else if !commit_text(ws,doc,sheet,calc,deck,md,pdoc,raw) { return false; }
     }
