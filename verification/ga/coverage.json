@@ -75,6 +75,11 @@
     "scripts/test_markdown_table_navigation.py": [
       "scenario.markdown-journeys.table-history-keeps-cell-selection"
     ],
+    "tests/test_collab_capacity.py": [
+      "enterprise.capacity",
+      "enterprise.resilience",
+      "enterprise.convergence"
+    ],
     "scripts/test_controlled_drafts.py": ["wps.collaboration", "enterprise.convergence", "enterprise.customer-contract", "enterprise.customer-report"],
     "scripts/test_sdk_selection.py": ["sdk.embedded", "wps.calc-grid"],
     "tests/test_aster_cli_values.py": ["cli.copy-sheet", "cli.set"],
