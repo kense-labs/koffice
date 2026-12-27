@@ -44,7 +44,7 @@ def exercise(app, aster, root):
     choose = click(640, 274)
     apply = click(780, 550)
     keyboard = [key("ArrowDown"), key("Enter"), key("Enter")]
-    custom = [open_button, text("pt-BR"), key("Tab"), key("Enter")]
+    custom = [open_button, text("pt-BR"), key("Tab"), key("Tab"), key("Enter")]
 
     def attempt(name, steps, *, source=xml, selection=select, byte_range=None, **kwargs):
         path = root / f"{name} 合同.docx"
@@ -117,6 +117,32 @@ def exercise(app, aster, root):
     default = default.replace(b"<d:", b"<").replace(b"</d:", b"</")
     for label, body in (("alias", alias), ("default", default)):
         check(label, custom, "pt-BR", source=body)
+    inherit = [open_button, click(780, 186), apply]
+    typed = [open_button, text("pt-BR"), key("Tab"), key("Enter"), key("Enter")]
+    for label, body, steps in (("mixed", xml, inherit), ("keyboard", xml, typed),
+                               ("alias", alias, inherit), ("default", default, inherit),
+                               ("redo", xml, [*inherit, key("z", 1), key("z", 5)]),
+                               ("small", xml, [click(56, 709), click(250, 186), click(240, 550)])):
+        path, state, saved = attempt("inherit-"+label, [*steps, SAVE], source=body,
+                                     width=320 if label == "small" else 1280)
+        assert state["dialog"] == 0 and state["undoDepth"] == state["saveCount"] == 1 and not state["dirty"]
+        assert desktop(app, path, [])["undoDepth"] == 0
+        tree = ET.fromstring(saved)
+        runs = tree.find(WORD + "body").find(WORD + "p").findall(WORD + "r")
+        assert [r.findtext(WORD + "t") for r in runs] == ["ABC", "DEF", "GHI"]
+        props = runs[1].find(WORD + "rPr")
+        assert props.find(WORD + "b") is not None
+        assert props.find(WORD + "lang").attrib == {WORD + "eastAsia": "zh-CN", WORD + "bidi": "ar-SA"}
+        for reader in (aster, app):
+            fmt = invoke(reader, "get", path, P, "--depth", "3")["node"]["children"][1]["format"]
+            assert not fmt.get("language") and fmt["language.eastAsia"] == "zh-CN"
+            assert fmt["language.complexScript"] == "ar-SA" and fmt["bold"] == "true"
+    for label, steps in (("cancel", [*inherit[:-1], key("Escape")]), ("undo", [*inherit, key("z", 1)])):
+        _, state, saved = attempt("inherit-"+label, [*steps, SAVE])
+        assert state["undoDepth"] == 0 and state["dialog"] == 0 and saved == xml
+    _, state, saved = attempt("inherit-twice", [*inherit, *inherit, SAVE])
+    assert state["undoDepth"] == 1 and b'en-US' not in saved
+    check("inherit-replaced", [*inherit[:-1], text("fr-FR"), apply], "fr-FR")
     _, state, saved = attempt("collapsed", [open_button], selection=dict(select, start=1))
     assert state["dialog"] == 0 and state["undoDepth"] == 0 and saved == xml
     escape = key("Escape")
@@ -132,7 +158,7 @@ def exercise(app, aster, root):
         assert state["dialog"] != 0 and not state["dirty"] and state["undoDepth"] == 0 and saved == xml
     # Collapse the nested list, click back into the field and commit a replacement.
     field = click(640, 215)
-    check("field-focus", [open_button, escape, field, text("pt-BR"), key("Tab"), key("Enter")],
+    check("field-focus", [open_button, escape, field, text("pt-BR"), key("Tab"), key("Tab"), key("Enter")],
           "pt-BR", locale="en-US")
     for locale in ("zh-CN", "en-US"):
         for name, dismiss in (("cancel", [text("pt-BR"), click(680, 550)]),
