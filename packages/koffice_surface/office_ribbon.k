@@ -162,15 +162,34 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
     }
 }
 
+// Return the three pointer targets and slider width used by the status zoom
+// controls.  Keeping this geometry in one place makes drawing and native
+// pointer dispatch agree at narrow widths too.
+fn zoom_geometry(w: i64, compact: bool) -> i64,i64,i64,i64 {
+    let span = if compact { 52 } else { 80 };
+    let left = max(0,w-38-span);
+    return left-62,left,w-26,span;
+}
+
+// 0 means no hit, 1 is zoom out and 2 is zoom in.  The hit boxes are slightly
+// wider than the glyphs so a real click remains usable on a touch-sized window.
+fn zoom_hit(w: i64, surface: i64, status_y: i64, x: i64, y: i64) -> i64 {
+    let compact = w <= 420 || (surface == kgpui_theme::SURFACE_PRESENTATION && w <= 640);
+    if y < status_y { return 0; }
+    let minus,_,plus,_ = zoom_geometry(w,compact);
+    if x >= minus-12 && x < minus+12 { return 1; }
+    if x >= plus-12 && x < plus+12 { return 2; }
+    return 0;
+}
+
 fn draw_status_zoom(c: raster::Canvas&, w: i64, y: i64, pct: i64, p: kgpui_theme::Palette, color: raster::Rgba,
                     compact: bool = false) {
-    if w < 420 && !compact { return; }
-    let span = if compact { 52 } else { 80 };
-    let left = w-38-span;
+    if w < 320 && !compact { return; }
+    let minus,left,plus,span = zoom_geometry(w,compact);
     let s = str(pct,"%");
-    raster::draw_text(c,left-62,y+6,"−",13,p.muted);
+    raster::draw_text(c,minus,y+6,"−",13,p.muted);
     raster::draw_text(c,left-37,y+6,s[..],12,p.muted);
-    raster::draw_text(c,w-26,y+6,"+",13,p.muted);
+    raster::draw_text(c,plus,y+6,"+",13,p.muted);
     raster::fill_rounded_rect(c,left,y+14,span,3,1,p.line_strong);
     let bar = clamp((pct-10)*span/300,1,span);
     raster::fill_rect(c,left,y+14,bar,3,color);

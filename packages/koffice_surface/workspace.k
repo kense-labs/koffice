@@ -3091,12 +3091,14 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
                 }
             } else if t.surface == kgpui_theme::SURFACE_DOCUMENT && y >= 41 && y < 95 && !t.ribbon.collapsed && x >= 1131 && x < 1163 {
                 action = ui_shortcuts::CMD_FIND;
-            } else if y >= lo.status_bar.y && (ws.width >= 420 || slides) {
-                let dist = ws.width - x;
-                let minus = if slides && ws.width <= 640 { 148 } else if t.surface != kgpui_theme::SURFACE_SPREADSHEET { 176 }
-                    else if ws.width > 960 { 158 } else if ws.width > 700 { 148 } else { 140 };
-                if abs(dist - minus) < 12 { action = ui_shortcuts::CMD_ZOOM_OUT; }
-                if dist >= 8 && dist < 32 { action = ui_shortcuts::CMD_ZOOM_IN; }
+            } else if y >= lo.status_bar.y {
+                let zoom_action = if t.surface == kgpui_theme::SURFACE_SPREADSHEET {
+                    let dist = ws.width - x;
+                    let minus = if ws.width > 960 { 158 } else if ws.width > 700 { 148 } else { 140 };
+                    if abs(dist - minus) < 12 { 1 } else if dist >= 8 && dist < 32 { 2 } else { 0 }
+                } else { koffice_surface::zoom_hit(ws.width,t.surface,lo.status_bar.y,x,y) };
+                if zoom_action == 1 { action = ui_shortcuts::CMD_ZOOM_OUT; }
+                if zoom_action == 2 { action = ui_shortcuts::CMD_ZOOM_IN; }
             }
         }
         if action >= 0 { return command(ws, doc, sheet, calc, deck, md, pdoc, cm, action); }
