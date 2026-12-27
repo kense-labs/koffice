@@ -81,6 +81,13 @@
       "enterprise.resilience",
       "enterprise.convergence"
     ],
+    "tests/pptx_test.k": [
+      "wps.slides-present",
+      "wps.slides-author"
+    ],
+    "tests/presentation_panels_test.k": [
+      "wps.slides-author"
+    ],
     "scripts/test_controlled_drafts.py": ["wps.collaboration", "enterprise.convergence", "enterprise.customer-contract", "enterprise.customer-report"],
     "scripts/test_sdk_selection.py": ["sdk.embedded", "wps.calc-grid"],
     "tests/test_aster_cli_values.py": ["cli.copy-sheet", "cli.set"],
