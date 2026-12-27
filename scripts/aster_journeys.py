@@ -388,7 +388,14 @@ def markdown(row, directory):
         forward = name.startswith("visual")
         select = [key("a")] if forward else [key("ArrowLeft", 0)]*5 + [key("ArrowRight", 4)]*5
         snapshot("formatted", int(not forward), visual if forward else source, *select, bold)
-        snapshot("undone", int(forward), source if forward else visual, key("z"))
+        actions.append(source if forward else visual)
+        path.write_text("Alpha", encoding="utf-8")
+        switched = desktop([path], actions)
+        require(switched["mdMode"] == int(forward) and switched["saveCount"] == 0
+                and path.read_bytes() == b"Alpha", "Unexpected mode or early Markdown write")
+        snapshot("undone", int(forward), key("z"))
+        result["history-retained"] = (switched["undoDepth"] == 1 and switched["redoDepth"] == 0
+                                      and switched["dirty"] and result["undone"] == "Alpha")
         snapshot("redone", int(forward), key("z", 5))
         if forward:
             snapshot("selection-and-bold-retained", 0, visual, dict(action="input", type="text", text="Z"))
@@ -570,13 +577,17 @@ PROBES = {
     "presentation-native-notes-save-and-reopen": (
         presentation, "a-dirty b-clean clean actual-pptx notes-preserved names-preserved no-reopened-history"),
     "visual-to-source-history": (
-        markdown, "formatted undone redone selection-and-bold-retained typing-undone typing-redone"),
-    "source-to-visual-history": (markdown, "formatted undone redone"),
+        markdown, "formatted history-retained undone redone selection-and-bold-retained typing-undone typing-redone"),
+    "source-to-visual-history": (markdown, "formatted history-retained undone redone"),
     "unicode-history-and-save": (markdown, "typed undone redone source-undone source-redone source-intact saved"),
 }
 
 
 def expected(row, key):
+    if key == "history-retained":
+        acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+        require('enabled = role("button", "撤销")' in acl, "Missing enabled Undo assertion")
+        return True
     if row["suite"] == "studio-host" and key in {"a-initially-clean", "b-initially-clean", "a-dirty", "b-clean", "clean"}:
         acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
         match = re.search(r"visible_count = (\d+) ", acl)

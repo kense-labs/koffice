@@ -121,6 +121,13 @@ class AsterJourneys(unittest.TestCase):
         observed["both-physical-output-files"].reverse()
         self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["both-physical-output-files"])
 
+    def test_mode_switch_must_keep_undo_available(self):
+        for name in ("visual-to-source-history", "source-to-visual-history"):
+            row = self.rows[name]
+            observed = {k: j.expected(row, k) for k in j.PROBES[name][1].split()}
+            observed["history-retained"] = False
+            self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["history-retained"])
+
     def test_table_undo_and_focus_are_distinct_observations(self):
         row = self.rows["table-history-keeps-cell-selection"]
         observed = {"table-created": 3, "table-undone": "", "first-cell-edited": "X",
