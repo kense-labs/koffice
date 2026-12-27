@@ -1,6 +1,7 @@
 """Negative controls for the visual gate. No browser or K build needed."""
 import io
 import json
+import shutil
 import tarfile
 import hashlib
 import visual_archive
@@ -27,6 +28,23 @@ class FrameComparison(unittest.TestCase):
         self.frame = Image.new("RGBA", (101, 23), (27, 80, 220, 255))
         self.frame.putpixel((42, 8), (0, 0, 0, 255))
         self.frame.save(self.golden)
+
+    def test_product_emoji_does_not_change_aster_inventory(self):
+        reviewed = json.loads((gate.ROOT / "verification/baseline/office.json").read_bytes())["fonts"]
+        location = self.root / "assets/fonts"
+        shutil.copytree(gate.ROOT / "assets/fonts", location)
+        with patch("toolchain.ROOT", self.root):
+            self.assertEqual(gate.reference_fonts(), reviewed)
+            for name in ("noto-emoji-regular.ttf", "noto-emoji.LICENSE.txt"):
+                resource = location / name
+                content = resource.read_bytes()
+                resource.unlink()
+                with self.assertRaises(ValueError):
+                    gate.reference_fonts()
+                resource.write_bytes(content + b"!")
+                with self.assertRaises(ValueError):
+                    gate.reference_fonts()
+                resource.write_bytes(content)
 
     def compare(self, candidate):
         candidate.save(self.actual, compress_level=9)

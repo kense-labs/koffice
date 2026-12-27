@@ -26,7 +26,7 @@ def inputs():
     files["regex-syntax.LICENSE.txt"] = ROOT / "assets/regex-syntax/LICENSE"
     files["README.md"] = ROOT / "docs/desktop-preview.md"
     files["migration.md"] = ROOT / "docs/aster-migration.md"
-    for name in ("noto-naskh-arabic", "noto-sans", "noto-sans-hans", "noto-sans-hebrew"):
+    for name in ("noto-naskh-arabic", "noto-sans", "noto-sans-hans", "noto-sans-hebrew", "noto-emoji"):
         for suffix in (".LICENSE.txt", "-regular.otf" if name == "noto-sans-hans" else "-regular.ttf"):
             path = "assets/fonts/" + name + suffix
             files[path] = ROOT / path

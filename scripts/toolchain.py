@@ -168,6 +168,17 @@ def cmd_build() -> None:
     dump_json(manifest, {"inputs": inputs, "binaries": binary_hashes()})
 
 
+def reference_fonts():
+    # The Aster collector loads four faces. Pin the additional KOffice face separately.
+    fonts = {p.name: sha256_file(p) for p in sorted((ROOT / "assets/fonts").glob("*.[ot]tf"))}
+    if fonts.pop("noto-emoji-regular.ttf", None) != "de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551":
+        raise ValueError("Missing or changed KOffice Noto Emoji")
+    license_path = ROOT / "assets/fonts/noto-emoji.LICENSE.txt"
+    if not license_path.is_file() or sha256_file(license_path) != "500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b":
+        raise ValueError("Missing or changed KOffice Noto Emoji license")
+    return fonts
+
+
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else "build"
     if action == "lock":

@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from toolchain import ASTER_ROOT, ROOT, SPEC, aster_office_baseline, dump_json, sha256_file
+from toolchain import reference_fonts, ASTER_ROOT, ROOT, SPEC, aster_office_baseline, dump_json, sha256_file
 
 LOCK = ROOT / "verification/baseline/office.json"
 BASE = SPEC["baseline"]
@@ -77,7 +77,7 @@ def inventory():
             models[f.name] = sha256_file(f)
             require(models[f.name] == sha256_file(ROOT / "verification/tla" / f.name), f"Model drift: {f.name}")
     require(len(models) == 22, "Expected 11 upstream model/config pairs")
-    fonts = {p.name: sha256_file(p) for p in sorted((ROOT / "assets/fonts").glob("*.[ot]tf"))}
+    fonts = reference_fonts()
     require(len(fonts) == 4, "Expected four Noto fonts")
     return {"revision": revision, "trees": trees, "office": version, "cli": cli_version,
             "kernel": protocol, "extensions": extensions, "templates": templates,

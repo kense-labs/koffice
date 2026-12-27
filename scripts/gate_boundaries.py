@@ -97,6 +97,7 @@ def main() -> None:
 
     # 4. Verify required fonts & licenses are present
     for fn in [
+        "noto-emoji-regular.ttf", "noto-emoji.LICENSE.txt",
         "noto-sans-regular.ttf", "noto-sans.LICENSE.txt",
         "noto-sans-hans-regular.otf", "noto-sans-hans.LICENSE.txt",
         "noto-naskh-arabic-regular.ttf", "noto-naskh-arabic.LICENSE.txt",

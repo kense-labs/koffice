@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 from PIL import Image, ImageChops
 
-from toolchain import require_current_build, ASTER_ROOT, ROOT, SPEC, dump_json, sha256_file
+from toolchain import reference_fonts, require_current_build, ASTER_ROOT, ROOT, SPEC, dump_json, sha256_file
 
 CAPTURE = ROOT / "scripts/visual"
 OUT = ROOT / "target/verification"
@@ -101,7 +101,7 @@ def contract(smoke):
                 os_release=platform.release(), aster_revision=SPEC["baseline"]["revision"],
                 inventory_sha256=sha256_file(ROOT / "verification/baseline/office.json"),
                 collector={p: sha256_file(CAPTURE / p) for p in ("editor.jsx", "capture.mjs")},
-                fonts={p.name: sha256_file(p) for p in sorted((ROOT / "assets/fonts").glob("*.[ot]tf"))},
+                fonts=reference_fonts(),
                 scenes=matrix(smoke))
 
 
