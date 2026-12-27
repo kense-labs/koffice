@@ -3084,15 +3084,14 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
                     }
                     return true;
                 }
-                else if ws.width >= 900 {
-                    let dx = x - (ws.width - 351);
-                    var next = pdoc.active_page;
-                    if dx >= 0 && dx < 30 { next--; }
-                    if dx >= 102 && dx < 132 { next++; }
-                    if next != pdoc.active_page {
-                        if next >= 0 && next < pdoc.pages.len { pdf_go_to(ws.tabs[ws.active_tab],pdoc,next); }
+                else if ws.width >= 640 {
+                    let next = koffice_surface::pdf_page_button_hit(ws.width,x,y,pdoc.active_page,pdoc.pages.len);
+                    if next >= 0 {
+                        if next != pdoc.active_page { pdf_go_to(ws.tabs[ws.active_tab],pdoc,next); }
                         return true;
                     }
+                    if ws.width < 900 { return false; }
+                    let dx = x - (ws.width - 351);
                     if dx >= 144 && dx < 176 { action = ui_shortcuts::CMD_ZOOM_OUT; }
                     if dx >= 216 && dx < 248 { action = ui_shortcuts::CMD_ZOOM_IN; }
                     if dx >= 281 && dx < 351 {

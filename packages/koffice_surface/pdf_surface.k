@@ -204,6 +204,36 @@ fn pdf_edit_tools(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
     }
 }
 
+// A boundary click is consumed, but cannot wrap around or change history.
+fn pdf_step_page(current: i64, count: i64, forward: bool) -> i64
+    requires valid_page: count > 0 && current >= 0 && current < count
+    ensures in_range: result >= 0 && result < count
+    ensures advance: !forward || current == count-1 || result == current+1
+    ensures retreat: forward || current == 0 || result == current-1
+    ensures stop_first: forward || current != 0 || result == 0
+    ensures stop_last: !forward || current != count-1 || result == current
+{
+    if forward {
+        if current == count-1 { return current; }
+        return current+1;
+    }
+    if current == 0 { return 0; }
+    return current-1;
+}
+
+fn pdf_page_buttons(width: i64) -> i64,i64,i64 {
+    if width >= 900 { return width-351,width-249,30; }
+    return width-132,width-26,24;
+}
+
+fn pdf_page_button_hit(width: i64, x: i64, y: i64, current: i64, count: i64) -> i64 {
+    if width < 640 || y < 5 || y >= 35 || current < 0 || current >= count { return -1; }
+    let back,next,size = pdf_page_buttons(width);
+    if x >= back && x < back+size { return pdf_step_page(current,count,false); }
+    if x >= next && x < next+size { return pdf_step_page(current,count,true); }
+    return -1;
+}
+
 fn pdf_toolbar(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfDocument&, zoom: i64) {
     let p = kgpui_theme::palette(kgpui_theme::THEME_LIGHT, kgpui_theme::SURFACE_PDF);
     let w = spec.width;
@@ -217,13 +247,16 @@ fn pdf_toolbar(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfDocu
         raster::fill_rect(c, 0, 75, w, 1, p.line_strong);
         return;
     }
+    if w >= 640 {
+        let back,next,size = pdf_page_buttons(w);
+        raster::draw_text(c,back+size/2-2,9,"‹",15,p.muted);
+        raster::draw_text(c,next+size/2-3,9,"›",15,p.muted);
+    }
     if w >= 900 {
         let right = w-351;
-        raster::draw_text(c,right+13,9,"‹",15,p.muted);
         raster::fill_rounded_rect(c,right+32,5,38,30,8,p.panel_soft);
         raster::draw_text(c,right+47,10,str(doc.active_page+1),13,p.ink);
         raster::draw_text(c,right+73,10,str("/ ",doc.pages.len),13,p.muted);
-        raster::draw_text(c,right+114,9,"›",15,p.muted);
         raster::fill_rect(c,right+138,5,1,30,p.line);
         raster::draw_text(c,right+155,10,str("−    ",zoom,"%    +"),13,p.body);
         raster::draw_text(c,w-95,10,"⁙",14,p.body);
@@ -231,6 +264,12 @@ fn pdf_toolbar(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfDocu
         raster::stroke_rect(c,w-60,13,10,14,1,p.ink);
         raster::stroke_rect(c,w-62,15,14,10,1,p.ink);
         raster::draw_text(c,w-31,9,"↔",15,p.body);
+    } else if w >= 640 {
+        let label = str(doc.active_page+1," / ",doc.pages.len);
+        let info = str(label[..],"  ",zoom,"%");
+        let text = if raster::measure_canvas_text(c,info[..],12) <= 80 { info[..] } else { label[..] };
+        let left = w-67-raster::measure_canvas_text(c,text,12)/2;
+        raster::draw_text_clipped(c,left,11,text,12,p.body,w-108,5,w-26,35);
     } else {
         raster::draw_text(c,w-132,10,str(doc.active_page+1," / ",doc.pages.len,"     ",zoom,"%"),13,p.body);
     }

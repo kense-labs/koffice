@@ -108,6 +108,8 @@ struct OfficeTask {
 }
 
 struct Event {
+    page_index: i64 = -1,
+    page_count: i64 = 0,
     editor: i64 = 0,
     row: i64 = 0,
     col: i64 = 0,
@@ -238,7 +240,9 @@ fn peek_event(rt: const OfficeRuntime&) -> u8[>..] {
     if rt.head >= rt.events.len { return []; }
     let e = rt.events[rt.head];
     var details: u8[>..] = [];
-    if e.editor > 0 {
+    if e.editor > 0 && e.page_index >= 0 {
+        format(details,",\"editor\":",e.editor,",\"pageIndex\":",e.page_index,",\"pageCount\":",e.page_count);
+    } else if e.editor > 0 {
         format(details,",\"editor\":",e.editor,",\"sheet\":0,\"row\":",e.row,",\"col\":",e.col,
             ",\"rangeRow\":",e.range_row,",\"rangeCol\":",e.range_col);
     }

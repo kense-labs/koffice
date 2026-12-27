@@ -138,3 +138,9 @@ C 宿主调用 `ko_v1_room_connect_controlled`，在普通连接的参数之后�
 `editor_pointer(id, session, expected, x, y, extend)` 根据当前逻辑帧左上角坐标定位首张表，宿主应先换算窗口缩放和视图偏移。传 0 重置锚点，传 1 从原锚点扩展范围。只读视图也可以选中，文档版本和历史不变。同一会话的各视图相互独立。切换会话后的旧输入或过期版本返回 `KO_STALE`。
 
 调用 `editor_selection(id, out)` 获取零基坐标、范围终点、A1 地址和锚点矩形。选区实际变化时通过 `event_poll` 收到 `SelectionChanged`。AppKit 示例支持按住 Shift 扩展选择，编辑仍只作用于锚点。当前未覆盖冻结窗格、合并区域或自定义行列尺寸。
+
+## PDF 视图翻页
+
+`editor_pointer(id, session, expected, x, y, 0)` 支持 PDF 工具栏的上一页、下一页和可见的缩略图。只读会话和只读视图都可翻页。宿主传入编辑器帧内的逻辑坐标，宽度最小为 640。640px 时使用紧凑翻页按钮，缩略图栏从 641px 开始显示。非导航区域及范围扩展请求返回 `KO_INVALID_ARGUMENT`。会话或版本不匹配返回 `KO_STALE`。
+
+`editor_selection(id, out)` 的 PDF 回执包含 `editor`、`session`、`revision`、零基 `pageIndex` 和 `pageCount`。显示给用户的页码为 `pageIndex + 1`。页面实际改变时发出 `PageChanged`，携带视图 ID、索引和总页数。宿主应重新渲染该视图。首尾继续向外翻页返回成功且不发事件。页码不会写入文档历史，也不会影响同一会话的其他视图。`editor_set_session` 重置页码。

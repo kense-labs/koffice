@@ -110,6 +110,14 @@ fn editor_grid(data: const u8[:], lo: kgpui_layout::ChromeLayout,
     return true;
 }
 
+// Resolve the current revision for each view. Page edits may reduce the
+// page count, so clamp the stored index exactly as the renderer does.
+fn editor_pdf(rt: const OfficeRuntime&, s: const DocumentSession&, e: OfficeEditor, doc: pdf::PdfDocument&) -> bool {
+    if !pdf::open_bytes(content(rt,s),doc) || doc.pages.len == 0 { return false; }
+    doc.active_page = clamp(e.page,0,doc.pages.len-1);
+    return true;
+}
+
 // Pointer coordinates are measured from the top left of the editor frame.
 // Selection is per view, even on viewers, and has no document history entry.
 fn editor_pointer(rt: OfficeRuntime&, id: i64, session: i64, expected: i64,
@@ -122,6 +130,26 @@ fn editor_pointer(rt: OfficeRuntime&, id: i64, session: i64, expected: i64,
     if j < 0 { return INVALID_HANDLE; }
     let s = rt.sessions[j];
     if expected != s.revision { return STALE; }
+    if s.kind[..] == "pdf" {
+        if extend != 0 || x < 0 || y < 0 || x >= e.width || y >= e.height { return INVALID_ARGUMENT; }
+        var doc = pdf::PdfDocument { .. };
+        if !editor_pdf(rt,s,e,doc) { return INVALID_FILE; }
+        var page = koffice_surface::pdf_page_button_hit(e.width,x,y,doc.active_page,doc.pages.len);
+        if page < 0 {
+            let spec = koffice_surface::PdfSurfaceSpec { width:e.width,height:e.height,.. };
+            page = koffice_surface::pdf_thumbnail_hit(koffice_surface::pdf_rail(spec,doc),x,y);
+        }
+        if page < 0 || page >= doc.pages.len { return INVALID_ARGUMENT; }
+        rt.editors[i].page = page;
+        if page != doc.active_page {
+            emit(rt,s,"PageChanged");
+            let n = rt.events.len-1;
+            rt.events[n].editor = id;
+            rt.events[n].page_index = page;
+            rt.events[n].page_count = doc.pages.len;
+        }
+        return OK;
+    }
     if s.kind[..] != "xlsx" { return REJECTED; }
     if extend < 0 || extend > 1 { return INVALID_ARGUMENT; }
     let lo = koffice_surface::office_layout(e.width,e.height,e.compact,kgpui_theme::SURFACE_SPREADSHEET);
@@ -164,6 +192,14 @@ fn editor_selection(rt: const OfficeRuntime&, id: i64, out: u8[>..]&) -> i64 {
     let j = locate(rt,e.session);
     if j < 0 { return INVALID_HANDLE; }
     let s = rt.sessions[j];
+    if s.kind[..] == "pdf" {
+        var doc = pdf::PdfDocument { .. };
+        if !editor_pdf(rt,s,e,doc) { return INVALID_FILE; }
+        out.clear();
+        format(out,"{\"editor\":",id,",\"session\":",e.session,",\"revision\":",s.revision,
+            ",\"pageIndex\":",doc.active_page,",\"pageCount\":",doc.pages.len,"}");
+        return OK;
+    }
     if s.kind[..] != "xlsx" { return REJECTED; }
     let lo = koffice_surface::office_layout(e.width,e.height,e.compact,kgpui_theme::SURFACE_SPREADSHEET);
     var rows: koffice_surface::GridBand[>..] = [];

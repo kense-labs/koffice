@@ -163,6 +163,7 @@ def run_k_json(cmd: list, timeout: int = 300) -> dict:
 
 DESKTOP_ENTRY = "packages/koffice_surface/workspace.k"
 DESKTOP_CONTRACTS = {
+    "koffice_surface::pdf_step_page": ("koffice_surface/pdf_surface.k", "in_range advance retreat stop_first stop_last"),
     "koffice_surface::word_font_origin": ("koffice_surface/office_ribbon.k", "compact accessible full"),
     "pdf::pdf_byte_channel": ("koffice_pdf/vector_render.k", "byte_range unchanged saturates"),
     "word_proofing::has_selection": ("koffice_surface/proofing.k", "valid_paragraph nonempty selected"),
