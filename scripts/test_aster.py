@@ -83,6 +83,16 @@ class ReplacementChecks(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "inconsistent observation"):
                     a.markdown_summary(dict(data, rows=[{**row, **bad}]))
 
+    def test_native_link_needs_exact_document_and_utf16_selection(self):
+        from hashlib import sha256
+        link = dict(window=1, saves=1, reopened=True, utf16_selection=[1, 7],
+                    sha256=sha256("[合同📋审阅](acb)".encode()).hexdigest())
+        a.package_release.check_markdown_link(dict(native_markdown_link=link))
+        for field, bad in (("window", 0), ("saves", True), ("saves", 2), ("reopened", False),
+                           ("utf16_selection", [1, 6]), ("utf16_selection", [True, 7]), ("sha256", "0"*64)):
+            with self.assertRaises(SystemExit):
+                a.package_release.check_markdown_link(dict(native_markdown_link={**link, field: bad}))
+
     def test_native_sheet_dialog_requires_focus_return_and_system_preference(self):
         for reduced in (False, True):
             samples = [dict(phase=phase, dialog=dialog, reduced=reduced)

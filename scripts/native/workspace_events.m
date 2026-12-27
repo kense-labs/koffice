@@ -118,6 +118,26 @@ static void exercise(NSWindow *window) {
                 (long)window.windowNumber, (long)size.width);
         return;
     }
+    if ([scenario isEqualToString:@"md-link-edit"]) {
+        key(window, @"2", 19, cmd);
+        key(window, @"a", 0, cmd);
+        click(window, 625, 18);
+        key(window, @"x", 7, 0);
+        key(window, @"\x1b", 53, 0);
+        key(window, @"\r", 36, 0); // Reopen via the link button's restored focus.
+        key(window, @"a", 0, 0);
+        key(window, @"b", 11, 0);
+        key(window, @"\uf702", 123, 0);
+        key(window, @"x", 7, 0);
+        key(window, @"\uf702", 123, NSEventModifierFlagShift);
+        key(window, @"c", 8, 0);
+        key(window, @"\r", 36, 0);
+        key(window, @"z", 6, cmd);
+        key(window, @"z", 6, cmd | NSEventModifierFlagShift);
+        key(window, @"s", 1, cmd);
+        fprintf(stderr, "KOFFICE_APPKIT_MARKDOWN window=%ld\n", (long)window.windowNumber);
+        return;
+    }
     if ([scenario isEqualToString:@"md-format"] || [scenario isEqualToString:@"md-modal"]) {
         key(window, @"2", 19, cmd); // Source mode.
         key(window, @"a", 0, cmd);

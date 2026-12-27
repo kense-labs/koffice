@@ -340,6 +340,20 @@ def check_markdown_window(driver, stage, env, report):
                                      utf16_selection=[state["mdAnchor"], state["mdHead"]],
                                      sha256=sha256_file(path), bytes=reopened["mdBytes"])
 
+    path, state, window = launch("md-link-edit")
+    expected = f"[{original}](acb)".encode("utf-8")
+    require(state["saveCount"] == state["undoDepth"] == state["mdAnchor"] == 1
+            and state["contentGen"] == state["savedGen"] == 3 and state["redoDepth"] == 0
+            and not state["dirty"] and path.read_bytes() == expected, f"Markdown link edit failed: {state}")
+    reopened = json.loads(run([PRODUCTION, "--open", path], stage, env, 30).stdout)
+    require(reopened["ok"] and reopened["surface"] == "markdown" and reopened["path"] == str(path)
+            and not reopened["mdPromptOpen"] and not reopened["dirty"] and reopened["mdBytes"] == len(expected)
+            and reopened["undoDepth"] == reopened["saveCount"] == 0 and path.read_bytes() == expected,
+            f"Link reopen failed: {reopened}")
+    report["native_markdown_link"] = dict(window=window, saves=state["saveCount"], reopened=True,
+                                          utf16_selection=[state["mdAnchor"], state["mdHead"]],
+                                          sha256=sha256_file(path))
+
     path, state, window = launch("md-modal")
     require(state["dirty"] and state["saveCount"] == state["savedGen"] == 0
             and state["undoDepth"] == state["contentGen"] == 1 and state["mdAnchor"] == 2

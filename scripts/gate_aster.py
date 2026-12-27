@@ -118,6 +118,7 @@ def native_report(binaries):
             "missing or stale native evidence")
     package_release.check_native_word(native)
     package_release.check_sheet_format(native)
+    package_release.check_markdown_link(native)
     return native
 
 
@@ -178,7 +179,7 @@ def probe(group, lock, binaries):
                 gaps.append(f'{summary["mismatches"]} mismatched journey assertions')
         with independent_check(gaps, "native"):
             native = native_report(binaries)
-            items["native"] = {k: native[k] for k in ("native_markdown", "native_markdown_modal",
+            items["native"] = {k: native[k] for k in ("native_markdown", "native_markdown_modal", "native_markdown_link",
                                                        "word_narrow_zoom", "word_narrow_find", "sheet_format_dialog")}
         with independent_check(gaps, "bombadil"):
             package_release.check_bombadil_report(report("bombadil"))

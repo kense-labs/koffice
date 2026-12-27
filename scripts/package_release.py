@@ -63,6 +63,16 @@ def check_collaboration_reports(collaboration: dict, native: dict) -> None:
         raise SystemExit("Missing native formatting, fill or restore evidence")
 
 
+def check_markdown_link(native):
+    from hashlib import sha256
+    link = native.get("native_markdown_link")
+    if (not isinstance(link, dict) or type(link.get("window")) is not int or link["window"] <= 0
+            or type(link.get("saves")) is not int or link["saves"] != 1 or link.get("reopened") is not True
+            or json.dumps(link.get("utf16_selection")) != "[1, 7]"
+            or link.get("sha256") != sha256("[合同📋审阅](acb)".encode()).hexdigest()):
+        raise SystemExit("Missing native Markdown link edit, focus return or reopen evidence")
+
+
 def check_sheet_format(native):
     samples = native.get("sheet_format_dialog")
     if not isinstance(samples, list) or len(samples) != 3:
@@ -137,6 +147,7 @@ def check_release_reports() -> None:
     native = reports["native-e2e"]
     check_native_word(native)
     check_sheet_format(native)
+    check_markdown_link(native)
     formatting = native.get("native_markdown", {})
     modal = native.get("native_markdown_modal", {})
     if (native.get("driver_builder") != sha256_file(ROOT / "scripts/gate_native_e2e.py")
