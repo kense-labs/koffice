@@ -2306,6 +2306,12 @@ fn exec_script_json(ws: DesktopWorkspace&, script_json: const u8[:],
         guard step else { return fail(ws,"invalid_script"); }
         if !desktop_script::valid(step,choices[..]) { return fail(ws,"invalid_script_action"); }
         let action,_ = json::as_string(json::member(step,"action"));
+        // Check the area after field validation, before any step can save.
+        if action == "select_range" || action == "fill_range" {
+            let rows,_ = json::as_i64(json::member(step,"rows"));
+            let cols,_ = json::as_i64(json::member(step,"cols"));
+            if !desktop_script::range_area_ok(rows*cols) { return fail(ws,"invalid_range"); }
+        }
         let merging = action == "merge_pdf";
         var new_export = false;
         if merging || action == "export_pdf" || action == "recover_copy" {

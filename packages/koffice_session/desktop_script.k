@@ -182,13 +182,16 @@ fn valid(step: json::Node&, choices: const Step[:]) -> bool {
         // more object members than the number matched here.
         if fields(step,choice.required[..],true,seen) && fields(step,choice.optional[..],false,seen) &&
            seen == count {
-            // Keep shape validation separate from spreadsheet bounds.  A
-            // syntactically valid range may still exceed the write limit and
-            // must reach write_range so callers receive `invalid_range`.
-            // Rejecting the product here would turn that domain error into
-            // the less useful `invalid_script_action`.
             return true;
         }
     }
     return false;
+}
+
+// Both dimensions have passed rangeExtent validation (1..1024).
+fn range_area_ok(cells: i64) -> bool
+    ensures bounded_area: !result || (cells > 0 && cells <= 1024)
+    ensures legal_area: cells < 1 || cells > 1024 || result
+{
+    return cells >= 1 && cells <= 1024;
 }

@@ -136,6 +136,7 @@ class DesktopArguments(unittest.TestCase):
                 '{"action":"open_dialog","kind":0}', '{"action":"open_dialog","kind":7}',
                 '{"action":"open_pane","pane":4}', '{"action":"open_pane","pane":4294967295}',
                 '{"action":"select_range","rows":0,"cols":1}',
+                '{"action":"select_range","rows":32,"cols":33}',
                 '{"action":"fill_range","rows":1024,"cols":2,"text":"too many"}',
                 '{"action":"input","type":"key","key":"s","mods":17}',
                 '{"action":"input","type":"key","key":"s","mods":129}',
@@ -166,6 +167,8 @@ class DesktopArguments(unittest.TestCase):
                 self.assertEqual(error["code"], "use.office.script_failed")
                 self.assertEqual(error["details"]["stepIndex"], 2)
                 self.assertEqual(error["details"]["phase"], "validation")
+                if '"rows":32,' in invalid or '"rows":1024,' in invalid:
+                    self.assertEqual(error["details"]["reason"], "invalid_range")
                 self.assertEqual(source.read_bytes(), original)
         for raw in [b"{}", b"[] trailing", b"[nul", b'["\\uE', b'[{"action":"save"},]', b'[1.0e']:
             with self.subTest(raw=raw):
