@@ -107,6 +107,54 @@ def check_navigation(sdk, doc, locked, editor, viewer, restricted, render):
     return transitions
 
 
+def check_page_review(sdk, data):
+    """Capture the target at proposal time, then change pages during assigned review."""
+    call, read = sdk.call, sdk.read
+    doc = call("session_open", sdk.runtime, b"pdf", data, 0)
+    reviewer = b"contract-reviewer"
+    check(doc > 0 and call("session_bind_review", doc, b"org", b"contract", reviewer) == 0, "bind review")
+    view = call("editor_create", doc, 0)
+    check(view > 0 and call("editor_attach", view, 1280, 400) == 0, "attach review editor")
+
+    def next_page(index):
+        check(call("editor_pointer", view, doc, 0, 1046, 18, 0) == 0, "review navigation")
+        target = json.loads(read("editor_selection", view))
+        check(target == dict(editor=view, session=doc, revision=0, pageIndex=index, pageCount=3), target)
+        return target
+
+    target = next_page(1)
+    command = dict(action="rotate_pdf", page=target["pageIndex"], delta=90)
+    proposal = call("ai_propose", doc, target["revision"], b"assistant", json.dumps([command]).encode(), 60000)
+    check(proposal > 0, "propose rotation")
+    review = json.loads(read("ai_preview", doc, proposal))
+    preview = read("ai_preview_bytes", doc, proposal)
+    expected = [(420, 0, ["Page 1"]), (421, 180, ["Page 2"]), (422, 180, ["Page 3"])]
+    check(review["operations"] == [command] and review["reviewer"] == reviewer.decode()
+          and review["baseRevision"] == 0 and not review["approved"] and inspect(preview) == expected,
+          "review targeted the wrong page")
+    current = next_page(2)
+    digest = review["reviewDigest"].encode()
+    check(call("ai_review_decide", doc, proposal, b"assistant", digest, 1) == REJECTED
+          and call("ai_apply", doc, proposal) == -12 and read("session_export", doc, 0) == data
+          and json.loads(read("ai_preview", doc, proposal)) == review, "navigation or self-approval changed proposal")
+    check(call("ai_review_decide", doc, proposal, reviewer, digest, 1) == 0
+          and call("ai_apply", doc, proposal) == 1 and call("ai_apply", doc, proposal) == STALE,
+          "approval must apply exactly once")
+    saved = read("session_export", doc, 1)
+    check(saved == preview and inspect(saved) == expected
+          and json.loads(read("editor_selection", view)) == dict(current, revision=1),
+          "approval moved the view or rotated the wrong page")
+    check(call("session_undo", doc, 1) == 2 and read("session_export", doc, 2) == data
+          and call("session_redo", doc, 2) == 3 and read("session_export", doc, 3) == saved,
+          "reviewed rotation history")
+    check(call("editor_detach", view) == 0 and call("editor_destroy", view) == 0
+          and call("session_close", doc, 1) == 0, "review cleanup")
+    reopened = call("session_open", sdk.runtime, b"pdf", saved, 1)
+    check(reopened > 0 and inspect(read("session_export", reopened, 0)) == expected
+          and call("session_close", reopened, 0) == 0, "reopen reviewed PDF")
+    return dict(target=target["pageIndex"], viewed=current["pageIndex"], rotations=[p[1] for p in inspect(saved)])
+
+
 def run(root):
     sdk = Library(root)
     call, read = sdk.call, sdk.read
@@ -126,6 +174,7 @@ def run(root):
               "truncated PDF opened")
         for refusal in (REJECTED, CANCELLED):
             check_save_retry(sdk, data, rotate, refusal)
+        page_review = check_page_review(sdk, data)
         doc, locked = [call("session_open", sdk.runtime, b"pdf", data, flag) for flag in (0, 1)]
         check(min(doc, locked) > 0, "open PDF sessions")
         editor, viewer, restricted = [call("editor_create", s, flag) for s, flag in
@@ -175,6 +224,7 @@ def run(root):
         sdk.lib.k_exit()
     check(status == 0, "destroy SDK runtime")
     return dict(ok=True, widths=[640, 1280], navigationWidths=[640, 899, 900, 1280], pageChanges=transitions,
+                pageReview=page_review,
                 viewer=True, readonly=True, writableRestored=True, sourceRetry=True, saveRetries=2)
 
 

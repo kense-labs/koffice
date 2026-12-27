@@ -15,6 +15,12 @@
 | 功能验证 | [桌面与 SDK 操作](bombadil.md)及[双会话状态转换](../verification/bombadil/sdk.ts) | 前者覆盖编辑、协作、文件、原生事件、接口和提案。后者逐步比较两个会话与独立历史模型，并核对回放 |
 | 形式化验证 | [生命周期](../verification/tla/SdkLifecycle.tla)、[文档事务](../verification/tla/SdkTransactions.tla)、[审批](../verification/tla/SdkProposal.tla)、[指定审批人与房间提交](../verification/tla/SdkAssignedReview.tla)和[回执查询](../verification/tla/SdkRoomReceipt.tla) | 有界模型和反例检查覆盖句柄失效、只读隔离、批次原子性、导出保存、历史分支、审批绑定和权限失效。实现的一致性还需程序测试 |
 
+## PDF 翻页与指定审批
+
+宿主在用户发起旋转时读取 [PDF 视图回执](../sdk/README.md)，将同一份回执中的 `session` 和 `revision` 传给 `ai_propose`，将零基 `pageIndex` 写入 `rotate_pdf.page`。省略 `page` 会默认旋转第一页。批准时使用审核过的提案 ID 和摘要，保留审批期间用户切换到的新页。
+
+[SDK 回归](../scripts/test_sdk_pdf_viewer.py)先在第 2 页发起 90 度旋转，再翻至第 3 页。测试确认提案人无权自批，未批准时无法落地。指定审核人批准后，导出内容须与预览逐字节一致，重复应用须被拒绝。原始三页角度为 0、90、180 度，重开后应为 0、180、180 度。测试也检查了撤销、重做、批注归属与视图位置。该场景通过宿主 C 接口执行，模型端的 MCP 只提供提案与预览能力。
+
 ## 纯 K 宿主的指定审批
 
 运行 `python3 -B scripts/test_sdk_assigned_review.py`，或随 `just gate-sdk` 复验。[宿主测试](../verification/abi/assigned_review.k)在仓库外使用搬移后的 SDK，离线编译并运行。它只使用公开接口，从预览 JSON 读取审批信息，无需访问运行时内部字段。

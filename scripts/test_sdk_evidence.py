@@ -50,6 +50,11 @@ class Evidence(unittest.TestCase):
                     altered[section][key] = False
                 with self.assertRaises(RuntimeError):
                     check_report(altered)
+        for key, wrong in (("target", 2), ("viewed", 1), ("rotations", [0, 90, 270])):
+            altered = deepcopy(good)
+            altered["pdf_viewer"]["pageReview"][key] = wrong
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                check_report(altered)
         for sequence in ([1], good["pdf_viewer"]["pageChanges"][:-1],
                          [True] + good["pdf_viewer"]["pageChanges"][1:]):
             altered = deepcopy(good)

@@ -19,6 +19,7 @@ OUT = ROOT / "target/verification/sdk"
 PREVIOUS = ROOT / "verification/abi"
 CONSUMER = ROOT / "scripts/native/sdk_consumer.c"
 PDF_EXPECTED = dict(ok=True, widths=[640, 1280], navigationWidths=[640, 899, 900, 1280],
+                    pageReview=dict(target=1, viewed=2, rotations=[0, 180, 180]),
                     pageChanges=([1, 2, 1, 0] * 4 + [1, 0]) * 2 + [1], viewer=True,
                     readonly=True, writableRestored=True, sourceRetry=True, saveRetries=2)
 SERVER_EXPECTED = dict(tls=True, batch_recovered=True, rejected_weak_deployment=True, readonly_status=True,
