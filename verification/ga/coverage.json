@@ -38,6 +38,32 @@
       "scenario.pdf-journeys.blank-page-insertion-and-undo",
       "wps.pdf-edit"
     ],
+    "scripts/test_word_desktop_proofing.py": [
+      "scenario.controls-journeys.proofing-pointer-close",
+      "scenario.controls-journeys.proofing-keyboard-without-query",
+      "scenario.controls-journeys.proofing-custom-draft-and-tab",
+      "scenario.controls-journeys.narrow-proofing-layout"
+    ],
+    "scripts/test_word_desktop_styles.py": [
+      "wps.writer-structure"
+    ],
+    "scripts/test_word_desktop_breaks.py": [
+      "wps.writer-structure"
+    ],
+    "scripts/test_sheet_derived.py": [
+      "wps.calc-analysis"
+    ],
+    "scripts/test_notes_desktop.py": [
+      "wps.slides-author"
+    ],
+    "scripts/test_aster_markdown_interactions.py": [
+      "scenario.markdown-journeys.shortcuts-stay-inside-editor",
+      "scenario.markdown-journeys.table-history-keeps-cell-selection",
+      "scenario.markdown-journeys.split-task-checkbox-history"
+    ],
+    "scripts/test_markdown_table_navigation.py": [
+      "scenario.markdown-journeys.table-history-keeps-cell-selection"
+    ],
     "scripts/test_controlled_drafts.py": ["wps.collaboration", "enterprise.convergence", "enterprise.customer-contract", "enterprise.customer-report"],
     "scripts/test_sdk_selection.py": ["sdk.embedded", "wps.calc-grid"],
     "tests/test_aster_cli_values.py": ["cli.copy-sheet", "cli.set"],
