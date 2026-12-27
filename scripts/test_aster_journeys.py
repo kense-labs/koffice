@@ -62,6 +62,20 @@ class AsterJourneys(unittest.TestCase):
         observed["exact-editor-patch"]["languages"]["latin"] = "en-GB"
         self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["exact-editor-patch"])
 
+    def test_pdf_phone_rejects_clipping_and_does_not_claim_auto_save(self):
+        row = self.rows["narrow-search-and-save-failure-feedback"]
+        data = {"search-result-inside-toolbar": True, "search-result-in-viewport": True,
+                "failure-visible": "Save failed", "failure-inside-toolbar": True, "failure-in-viewport": True}
+        probe = j.evaluate(row, data)["probe"]
+        self.assertEqual(probe["channel"], "desktop_raster")
+        self.assertEqual(probe["unmapped"], ["toolbar-inside-dialog", "automatic-failure-visible"])
+        self.assertEqual(probe["mismatches"], [])
+        for key in data:
+            wrong = {**data, key: "Saved" if key == "failure-visible" else False}
+            self.assertEqual(j.evaluate(row, wrong)["probe"]["mismatches"], [key])
+        with self.assertRaises(ValueError):
+            j.evaluate(row, {**data, "automatic-failure-visible": "Save failed"})
+
     def test_pdf_retry_does_not_claim_visible_controls(self):
         row = self.rows["rotation-save-rejection-recovery"]
         data = {"saved-status": "Saved", "correct-pages": "420,421,422", "source-loaded-twice": "2"}

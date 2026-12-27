@@ -16,7 +16,7 @@ import generate_fixtures as fixtures
 from gate_collaboration import verify_notes
 from sdk_build import LIBRARY, SDK
 from sdk_walk import Library
-from toolchain import ASTER_ROOT, ROOT, dump_json, sha256_file
+from toolchain import ASTER_ROOT, ROOT, dump_json, k_compiler, sha256_file, tool_env
 
 BASELINE = ROOT / "verification/baseline/office.json"
 APP = ROOT / "target/bin/koffice"
@@ -33,8 +33,11 @@ def require(ok, msg):
         raise ValueError(msg)
 
 
+PHONE_PROBE = ROOT / "verification/aster/pdf_narrow.k"
+
+
 def inputs():
-    paths = [BASELINE, APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
+    paths = [BASELINE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
@@ -376,6 +379,26 @@ def run_word_host():
         lib.lib.k_exit()
 
 
+def pdf_phone(row, directory):
+    from aster_pdf_journeys import reference_pdf
+    phone = next(s["acl"] for s in row["steps"] if s["id"] == "phone")
+    require("width = 375 height = 812" in " ".join(phone.split()) and value(row, "query") == "Alpha",
+            "Narrow PDF input changed")
+    path = directory / "feedback.pdf"
+    source, _ = reference_pdf(row, path)
+    exe = directory / "phone"
+    subprocess.run([k_compiler(), "build", PHONE_PROBE, "--offline", "--locked", "--debug", "-o", exe],
+                   cwd=ROOT, check=True, env=tool_env(), timeout=300, stdout=sys.stderr)
+    observed = subprocess.check_output([exe, path], cwd=ROOT, env=tool_env(), text=True, timeout=60)
+    count, status, retry = observed.strip().split("|")
+    require(count == "1 / 3" and retry == "retry" and path.read_bytes() == source,
+            "Missing search count, retry or unchanged reference")
+    # The K probe checks all ink pixels of uncut reference labels against
+    # the rendered toolbar before emitting either observation.
+    return {"search-result-inside-toolbar": True, "search-result-in-viewport": True,
+            "failure-visible": status, "failure-inside-toolbar": True, "failure-in-viewport": True}
+
+
 def pdf_events(row, directory):
     from aster_pdf_journeys import project
     return project(row, directory, desktop, reopen, require)
@@ -447,6 +470,8 @@ PROBES = {
     "proofing-keyboard-without-query": (proofing_events, "input-collapsed exact-editor-patch"),
     "proofing-custom-draft-and-tab": (proofing_events, "input-collapsed exact-editor-patch"),
     "narrow-proofing-layout": (proofing_events, "input-collapsed apply-reachable"),
+    "narrow-search-and-save-failure-feedback": (
+        pdf_phone, "search-result-inside-toolbar search-result-in-viewport failure-visible failure-inside-toolbar failure-in-viewport"),
     "text-edit-after-toolbar-focus": (pdf_events, "actual-annotation-contents"),
     "source-failure-retry": (pdf_host, "retried-source"),
     "read-only-pdf": (pdf_host, "no-host-write"),
@@ -502,6 +527,11 @@ def expected(row, key):
         require(f"{predicate} = role(" in acl, f"Missing {predicate} assertion")
         return True
     if row["suite"].startswith("pdf-"):
+        if row["name"] == "narrow-search-and-save-failure-feedback" and key != "failure-visible":
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            predicate = 'layout = "inside"' if key.endswith("toolbar") else "viewport_coverage_at_least = 100"
+            require(predicate in acl, f"Changed PDF layout assertion {key}")
+            return True
         scalar = value(row, key)
         if key in {"physical-extracted-page", "both-physical-output-files", "actual-annotation-contents", "text-survives-reopen", "annotation-retained",
                    "current-draft-saved", "continued-text-saved", "one-undo-reverts-one-change",
@@ -538,6 +568,8 @@ def expected(row, key):
 def evaluate(row, observed):
     item = PROBES.get(row["name"])
     channel = "uncovered" if not item else ("sdk_c_abi" if item[0] in (word, pdf_host) else "desktop_script")
+    if item and item[0] == pdf_phone:
+        channel = "desktop_raster"
     keys = item[1].split() if item else []
     require(set(observed) == set(keys) <= set(row["assertions"]), f"Invalid probe IDs {row['id']}")
     targets = {k: expected(row, k) for k in keys}
