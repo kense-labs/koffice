@@ -53,6 +53,12 @@
 2. `autoFocus`、`className`、`style`、`fileActions`、`saveStatus`、系统主题跟随和输入法由宿主管理。`preview` 使用查看器并按权限设置会话只读。`theme`、`locale`、`defaultRibbonCollapsed` 分别映射到明暗、中文或英文、紧凑模式。宿主把 `editor_render` 输出的 RGBA8 显示到窗口并在尺寸变化后重新绘制。
 3. 本地写入传入当前版本。成功后读取事件和新快照，按需要重新导出。异步任务在结束或取消后释放。关闭时先结清保存票据和任务，再释放视图、会话、房间和运行时。对未保存草稿须显式选择保留或丢弃。
 
+纯 K 宿主若需要在首次打开 XLSX 时将缺失的数值公式缓存同步到受控内容，可先用 `import koffice_xlsx;` 调用 [`xlsx_ops::derive_on_open`](../packages/koffice_xlsx/recalculate.k)，再将选定的字节交给 `session_open`。参见[可编译的宿主示例](../verification/aster/derived.k)。
+
+- 有可补算的单元格时，同步回调一次并提供整个 XLSX 快照。需要留存时在回调内复制字节，返回 `true` 表示接收。返回值为补算单元格数和空错误串。由宿主决定何时持久化，导入本身不会写盘或添加撤销记录。
+- 已有缓存、手动计算模式或没有可补算的数值时，返回零和空错误串，不触发回调，继续使用原始字节。共享、数组和非数值公式不在此补算范围内。
+- 返回 `false` 时调用方收到零和 `use.office.derived_change_rejected`，可用原始字节重试。错误串非空时不要采用本次快照。此接口不增加 C ABI 入口。
+
 | React 回调或扩展点 | Vue 事件和自定义元素事件（适用时） | 迁移方式 |
 | --- | --- | --- |
 | `onReady`、`onEditorReady` | 无统一事件 | 以打开、挂载和首次渲染成功为宿主就绪条件。无编辑器内部对象回传 |

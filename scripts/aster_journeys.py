@@ -33,6 +33,7 @@ def require(ok, msg):
         raise ValueError(msg)
 
 
+DERIVED_PROBE = ROOT / "verification/aster/derived.k"
 PROOFING_PROBE = ROOT / "verification/aster/proofing.k"
 PHONE_PROBE = ROOT / "verification/aster/pdf_narrow.k"
 PROMPT_PROBE = ROOT / "verification/aster/prompt.k"
@@ -40,7 +41,7 @@ MOTION_PROBE = ROOT / "verification/aster/sheet_motion.k"
 
 
 def inputs():
-    paths = [BASELINE, MOTION_PROBE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
+    paths = [BASELINE, DERIVED_PROBE, MOTION_PROBE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
@@ -244,15 +245,38 @@ def check_isolated_sheet_save(state, hidden, visible, original):
             and hidden == original and visible != original, "Saving B failed to isolate A")
 
 
+def derived_import(row, directory):
+    original = directory / "original.xlsx"
+    snapshot = directory / "received.xlsx"
+    workbook(original)
+    before = original.read_bytes()
+    initial = sheet_summary(original)
+    require(initial["formulaValue"] is None and not snapshot.exists(), "Expected a missing cache")
+    host = build_probe(DERIVED_PROBE, directory)
+    subprocess.run([host, original, snapshot], cwd=ROOT, env=tool_env(), check=True, timeout=60)
+    require(original.read_bytes() == before, "Derived callback modified original file")
+    observed = xml(snapshot, SHEET).findtext(".//{*}c[@r='F4']/{*}v")
+    require(observed and sheet_summary(snapshot) == {**initial, "formulaValue": float(observed)},
+            "Callback lost formula, title, merged cells or sheet identity")
+    opened = reopen(snapshot)
+    saved = desktop([snapshot], [SAVE])
+    require(saved["saveCount"] == 1 and not saved["dirty"], "Host snapshot save failed")
+    reopen(snapshot)
+    # Retain the independent desktop missing-cache path as a cross-check.
+    direct = desktop([original], [SAVE])
+    reopen(original)
+    sheet = sheet_summary(snapshot)
+    require(sheet == sheet_summary(original) and direct["saveCount"] == 1 and not direct["dirty"],
+            "Desktop cache and imported snapshot disagree")
+    return {"controlled-result": observed,
+            "no-initial-history": opened["undoDepth"] == saved["undoDepth"] == direct["undoDepth"] == 0,
+            "formula-preserved": sheet["formula"],
+            "result-preserved": xml(snapshot, SHEET).findtext(".//{*}c[@r='F4']/{*}v")}
+
+
 def spreadsheet(row, directory):
     a, b = directory / "A.xlsx", directory / "B.xlsx"
     workbook(a)
-    if row["suite"] == "spreadsheet-derived-journeys":
-        state = desktop([a], [SAVE])
-        reopen(a)
-        sheet = sheet_summary(a)
-        return {"no-initial-history": state["undoDepth"] == 0, "formula-preserved": sheet["formula"],
-                "result-preserved": None if sheet["formulaValue"] is None else str(sheet["formulaValue"])}
     if row["suite"] == "editors-journeys":
         result = {}
         for step, cleared, assertion in (("edit-cell", "cell-cleared", "xlsx-text-preserved"),
@@ -695,7 +719,7 @@ PROBES = {
     "presentation-names-notes-pptx": (
         presentation, "cover-name-preserved second-name-preserved third-name-preserved notes-preserved"),
     "recalculated-results-reach-the-existing-change-callback": (
-        spreadsheet, "no-initial-history result-preserved formula-preserved"),
+        derived_import, "controlled-result no-initial-history result-preserved formula-preserved"),
     "word-tracking-off-and-real-file-reopen": (word, "file-one file-two"),
     "word-hidden-tab-and-refused-save-recovery": (
         word, "one-attempt still-one-write draft-remains-dirty disk-unchanged draft-saved three-attempts"),
@@ -829,6 +853,8 @@ def evaluate(row, observed):
     if item and (item[0] in (pdf_phone, prompt_escape, format_motion) or row["name"] == "spreadsheet-remains-editable-after-xlsx"
                  or item[0] == proofing_events and row["name"] != "picker-search-and-nested-escape"):
         channel = "desktop_raster"
+    if item and item[0] == derived_import:
+        channel = "k_host_and_desktop"
     keys = item[1].split() if item else []
     require(set(observed) == set(keys) <= set(row["assertions"]), f"Invalid probe IDs {row['id']}")
     targets = {k: expected(row, k) for k in keys}

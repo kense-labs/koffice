@@ -14,6 +14,16 @@ class AsterJourneys(unittest.TestCase):
         rows, cls.revision = j.reference()
         cls.rows = {r["name"]: r for r in rows}
 
+    def test_callback_value_is_independent_of_exported_cache(self):
+        row = self.rows["recalculated-results-reach-the-existing-change-callback"]
+        data = {key: j.expected(row, key) for key in j.PROBES[row["name"]][1].split()}
+        self.assertEqual(j.evaluate(row, data)["probe"]["channel"], "k_host_and_desktop")
+        for key in ("controlled-result", "result-preserved"):
+            changed = {**data, key: "0.6666666666666667"}
+            self.assertEqual(j.evaluate(row, changed)["probe"]["mismatches"], [key])
+            with self.assertRaises(ValueError):
+                j.evaluate(row, {k: v for k, v in data.items() if k != key})
+
     def test_motion_does_not_claim_native_preferences(self):
         for name, sample, preference in (
                 ("dialog-motion-lifetime", "160|200|9|1|1|1", "normal-motion"),
