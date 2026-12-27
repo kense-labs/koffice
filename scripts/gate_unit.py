@@ -37,6 +37,9 @@ def _run_one_file(snapshot: Path, compiler: Path, env: dict, out_dir: Path, rel_
 def main() -> None:
     out = ROOT / "target/verification/unit"
     out.mkdir(parents=True, exist_ok=True)
+    # A failed or interrupted run must not leave a previous success eligible for release.
+    for name in ("report.json", "tests.json"):
+        (out / name).unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(dir=out, prefix="suite-") as tmp:
         snapshot = Path(tmp)
         for name in ("k.kcl", "k.lock"):
@@ -69,7 +72,11 @@ def run_suite(snapshot: Path) -> None:
                 declared.append(f"{rel}::{fn}")
 
     t0 = time.monotonic()
-    max_workers = min(len(rel_files), max(1, min(8, os.cpu_count() or 4)))
+    limit = int(os.environ.get("KOFFICE_UNIT_WORKERS", "8"))
+    if not 1 <= limit <= 8:
+        raise ValueError("KOFFICE_UNIT_WORKERS must be between 1 and 8")
+    max_workers = min(len(rel_files), limit, os.cpu_count() or 4)
+    failures = []
     all_tests = []
     total_passed = 0
     total_failed = 0
@@ -78,16 +85,24 @@ def run_suite(snapshot: Path) -> None:
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
         futs = {pool.submit(_run_one_file, snapshot, compiler, env, out, rel): rel for rel in rel_files}
-        for fut in concurrent.futures.as_completed(futs):
-            res = fut.result()
-            if res.get("ok") is not True:
-                raise RuntimeError(f"Unit test failure in {futs[fut]}: {res}")
+        for index, fut in enumerate(concurrent.futures.as_completed(futs), 1):
+            try:
+                res = fut.result()
+                if res.get("ok") is not True:
+                    raise RuntimeError(f"Unit test failure in {futs[fut]}: {res}")
+            except Exception as exc:
+                print(f"Unit file failed: {futs[fut]}: {exc}", flush=True)
+                failures.append(exc)
+                continue
             total_passed += res["passed"]
             total_failed += res["failed"]
             total_skipped += res["skipped"]
             total_filtered += res["filtered_out"]
             all_tests.extend(res["tests"])
+            print(f"[{index}/{len(futs)}] {futs[fut]} ({total_passed} passed)", flush=True)
 
+    if failures:
+        raise failures[0]
     wall_ms = int((time.monotonic() - t0) * 1000)
     names = [row["name"].replace("\\", "/") for row in all_tests]
     combined = {

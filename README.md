@@ -68,7 +68,7 @@ target/bin/koffice --open target/notes.md --headless-capture target/notes.png
 | `just gate-sdk` | 在仓库外搬移、离线编译和运行 K、C、AppKit 宿主，覆盖旧头文件与宿主、新的合同和报表审批、MCP、TLS 房间、丢失回执与保存中断 |
 | `just gate-bombadil-formats` | 交错维护五个格式各异的 C 会话，核对审批、提交、撤销、重做、重开、文件内容和跨会话隔离 |
 | `just gate-bombadil-sdk` | 通过共享库持续操作两份独立文档，生成并回放一万步，验证版本、权限、历史、审批、内容和会话隔离 |
-| `just gate-unit` | 同一源码快照的 K 原生测试，跳过、遗漏或筛除测试都会失败 |
+| `just gate-unit` | 同一源码快照的 K 原生测试，跳过、遗漏或筛除测试都会失败。可用 `KOFFICE_UNIT_WORKERS=5 just gate-unit` 限制并发数（1–8，默认上限 8）。每次启动清除旧单测报告，单项超时仍为 600 秒 |
 | `just gate-ab-cli-mcp` | Aster 与 KOffice 按 ABBA 顺序对比选定操作，交叉读取 OOXML 变更和 Yjs 更新 |
 | `just gate-e2e` | 文件验证及损坏样本、11 条桌面流程、WebSocket 同步、签名与加密回归、GPU 探测 |
 | `just gate-native-e2e` | 生产版窗口启动和关闭、AppKit 事件、DOCX 批注与字符格式重开、XLSX 选区填充、房间恢复和双窗口 PPTX 备注自动同步 |
