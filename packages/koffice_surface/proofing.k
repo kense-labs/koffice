@@ -8,12 +8,16 @@ import koffice_raster;
 const DIALOG: i64 = 7;
 const CANCEL: i64 = -1;
 const APPLY: i64 = 1;
+const STYLE_FOCUS: i64 = 1;
+const APPLY_FOCUS: i64 = 2;
+const CANCEL_FOCUS: i64 = 3;
 const TAGS: const u8[:][12] = ["en-US","en-GB","zh-CN","zh-TW","ja-JP","ko-KR",
     "ar-SA","he-IL","fr-FR","de-DE","es-ES","x-none"];
 
 struct Draft {
     text: u8[..35] = "",
     mixed: bool = false,
+    inherit_style: bool = false,
     selected: bool = true,
     expanded: bool = true,
     composing: bool = false,
@@ -58,7 +62,25 @@ fn trigger(width: i64, height: i64, ev: const kgpui_input::UiEvent&) -> bool {
     return ev.kind == kgpui_input::EVT_MOUSE_DOWN && ev.x >= x && ev.x < x+98 && ev.y >= y && ev.y < y+20;
 }
 
+fn next_focus(focus: i64, backwards: bool) -> i64
+    ensures in_range: result >= 0 && result <= 3
+    ensures tab_from_field: focus != 0 || backwards || result == 1
+    ensures forward: backwards || focus < 0 || focus >= 3 || result == focus+1
+    ensures reverse: !backwards || focus <= 0 || focus > 3 || result == focus-1
+    ensures wrap: backwards || focus != 3 || result == 0
+    ensures back_wrap: !backwards || focus != 0 || result == 3
+{
+    if focus < 0 || focus > 3 { return 0; }
+    if backwards { return if focus == 0 { 3 } else { focus-1 }; }
+    return if focus == 3 { 0 } else { focus+1 };
+}
+
+fn follow_style(d: Draft&) {
+    d = Draft { inherit_style:true, expanded:false, index:-1, .. };
+}
+
 fn choose(d: Draft&) {
+    d.inherit_style = false;
     d.text.clear();
     d.text.append(TAGS[d.index]);
     d.mixed = false;
@@ -81,7 +103,9 @@ fn event(d: Draft&, box: Layout, ev: const kgpui_input::UiEvent&) -> i64 {
             if ev.x >= right-102 && ev.x < right-16 && !d.unsupported { return APPLY; }
         }
         if ev.x < box.x+16 || ev.x >= right-16 || d.unsupported { return 0; }
-        if ev.y >= box.y+66 && ev.y < box.y+96 {
+        if ev.x >= right-102 && ev.y >= box.y+35 && ev.y < box.y+61 {
+            follow_style(d);
+        } else if ev.y >= box.y+66 && ev.y < box.y+96 {
             d.focus = 0;
             d.selected = true;
             d.expanded = !d.expanded;
@@ -101,9 +125,10 @@ fn event(d: Draft&, box: Layout, ev: const kgpui_input::UiEvent&) -> i64 {
             d.expanded = false;
         } else if key == "Tab" {
             d.expanded = false;
-            if !d.unsupported { d.focus = (d.focus+(if (ev.mods & kgpui_input::MOD_SHIFT) != 0 { 2 } else { 1 }))%3; }
+            if !d.unsupported { d.focus = next_focus(d.focus,(ev.mods & kgpui_input::MOD_SHIFT) != 0); }
         } else if key == "Enter" || key == "Return" || (key == " " && d.focus != 0) {
-            if d.focus == 2 { return CANCEL; }
+            if d.focus == CANCEL_FOCUS { return CANCEL; }
+            if d.focus == STYLE_FOCUS { follow_style(d); return 0; }
             if d.expanded {
                 if d.index >= 0 { choose(d); }
                 d.expanded = false;
@@ -118,6 +143,7 @@ fn event(d: Draft&, box: Layout, ev: const kgpui_input::UiEvent&) -> i64 {
             } else if (key == "a" || key == "A") && (ev.mods & (kgpui_input::MOD_CTRL | kgpui_input::MOD_CMD)) != 0 {
                 d.selected = true;
             } else if key == "Backspace" || key == "Delete" {
+                d.inherit_style = false;
                 if d.selected { d.text.clear(); }
                 else if d.text.len > 0 { d.text.pop(); }
                 d.index = -1;
@@ -128,6 +154,7 @@ fn event(d: Draft&, box: Layout, ev: const kgpui_input::UiEvent&) -> i64 {
             }
         }
     } else if d.focus == 0 && (ev.kind == kgpui_input::EVT_TEXT_INPUT || ev.kind == kgpui_input::EVT_IME_COMMIT) {
+        d.inherit_style = false;
         d.expanded = false;
         d.index = -1;
         d.mixed = false;
@@ -148,7 +175,14 @@ fn render(c: raster::Canvas&, box: Layout, d: Draft, p: kgpui_theme::Palette, en
     raster::fill_rounded_rect(c,box.x,y,box.width,h,8,p.panel);
     raster::stroke_rect(c,box.x,y,box.width,h,1,p.line_strong);
     raster::draw_text(c,x,y+14,if en { "Set proofing language" } else { "设置校对语言" },15,p.ink);
-    raster::draw_text(c,x,y+42,if en { "Latin text in selection" } else { "选区的拉丁文字校对语言" },12,p.muted);
+    let caption = if en { if width < 240 { "Latin" } else { "Latin text in selection" } }
+        else if width < 240 { "拉丁文字" } else { "选区的拉丁文字校对语言" };
+    raster::draw_text(c,x,y+42,caption,12,p.muted);
+    let style_label = if en { "From style" } else { "跟随样式" };
+    raster::fill_rounded_rect(c,right-102,y+35,86,26,5,p.panel_strong);
+    if d.focus == STYLE_FOCUS { raster::stroke_rect(c,right-104,y+33,90,30,1,p.blue); }
+    raster::draw_text(c,right-59-raster::measure_canvas_text(c,style_label,12)/2,y+40,style_label,12,
+        if d.unsupported { p.muted } else { p.ink });
     raster::fill_rect(c,x,y+66,width,30,p.panel_strong);
     raster::stroke_rect(c,x,y+66,width,30,1,if d.focus == 0 { p.blue } else { p.line });
     let value = if d.text.len > 0 { d.text[..] } else if d.mixed { if en { "Mixed" } else { "多种语言" } }
@@ -183,7 +217,7 @@ fn render(c: raster::Canvas&, box: Layout, d: Draft, p: kgpui_theme::Palette, en
         let label = if i == 0 { if en { "Apply" } else { "应用" } } else if en { "Cancel" } else { "取消" };
         let color = if i == 0 && !d.unsupported { p.blue } else { p.panel_strong };
         raster::fill_rounded_rect(c,left,box.buttons,86,30,5,color);
-        if d.focus == i+1 { raster::stroke_rect(c,left-2,box.buttons-2,90,34,1,p.blue); }
+        if d.focus == i+APPLY_FOCUS { raster::stroke_rect(c,left-2,box.buttons-2,90,34,1,p.blue); }
         raster::draw_text(c,left+43-raster::measure_canvas_text(c,label,12)/2,box.buttons+7,label,12,
             if i == 0 && !d.unsupported { raster::hex(0xffffff) } else { p.ink });
     }

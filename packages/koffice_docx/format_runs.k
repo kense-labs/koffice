@@ -238,6 +238,7 @@ fn set_property(src: const u8[:], style: i64, enabled: bool, out: u8[>..]&,
 
 fn put_property(src: const u8[:], target: const u8[:], value: const u8[:], include_double: bool, out: u8[>..]&,
                 bindings: const u8[:] = "", prefix: const u8[:] = "w:") -> bool {
+    let clear_latin = target == "w:lang" && value.len == 0;
     var attributes: u8[>..] = [];
     if target == "w:rFonts" {
         for key in split("w:ascii w:hAnsi w:eastAsia w:cs",' ') {
@@ -310,6 +311,10 @@ fn put_property(src: const u8[:], target: const u8[:], value: const u8[:], inclu
             if bindings.len > 0 {
                 if !switch_attributes(src[pos..],attrs,bindings,value,val_key,attributes) { return false; }
             }
+            if clear_latin {
+                if val_key.len == 0 { return false; }
+                attributes.clear();
+            }
             replace_start = t.data_start;
             replace_end = t.data_start + t.data_len;
             var cursor = 0;
@@ -335,6 +340,7 @@ fn put_property(src: const u8[:], target: const u8[:], value: const u8[:], inclu
         }
         if t.kind == xml::TOK_START_ELEM { depth++; }
     }
+    if clear_latin && replace_start < 0 { return false; }
     if replace_start >= 0 {
         // Keep the existing attributes ahead of w:val for lossless property edits.
         format(out,src[..replace_start],preserved[..],attributes[..],src[replace_end..]);
@@ -476,7 +482,7 @@ fn split_run(src: const u8[:], lo: i64, hi: i64, style: i64, enabled: bool,
     ooxml::inherit_word_attrs(scope,src);
     if props.len > 0 { ooxml::inherit_word_attrs(scope,src[start..end]); }
     let prefix = xml_dom::tag_prefix(if props.len == 0 { src } else { src[start..end] });
-    if language.len > 0 {
+    if style == 0 {
         if !put_property(src[start..end],"w:lang",language,false,styled,scope[..],prefix) { return false; }
     } else if !set_property(src[start..end],style,enabled,styled,scope[..],prefix) { return false; }
     let closing = rfind(src,"</");
@@ -530,10 +536,21 @@ fn apply(book: opc::Book&, paragraph: i64, first: i64, count: i64, style: i64, e
     return edit_selection(book,paragraph,first,count,style,enabled,"",ignored) >= 0;
 }
 
-// Style zero inspects the direct Latin language when no new tag is supplied.
+// Clearing the Latin override is explicit. An empty inspection must never remove a tag.
+fn change_latin(has_direct: bool, has_tag: bool, same: bool, inherit_style: bool) -> bool
+    ensures inspect_only: inherit_style || has_tag || !result
+    ensures clear_override: !inherit_style || result == has_direct
+    ensures same_tag: inherit_style || !same || !result
+    ensures new_tag: inherit_style || !has_tag || same || result
+{
+    if inherit_style { return has_direct; }
+    return has_tag && !same;
+}
+
 // The same run boundaries and protected ranges govern reading and editing.
 fn edit_selection(book: opc::Book&, paragraph: i64, first: i64, count: i64, style: i64, enabled: bool,
-                  language: const u8[:], selection: LanguageSelection&) -> i64 {
+                  language: const u8[:], selection: LanguageSelection&, inherit_style: bool = false) -> i64 {
+    if inherit_style && (style != 0 || language.len != 0) { return -1; }
     if paragraph < 1 || first < 0 || count <= 0 { return -1; }
     let src = opc::read(book,"word/document.xml");
     var paragraphs: xml_dom::Span[>..] = [];
@@ -562,7 +579,7 @@ fn edit_selection(book: opc::Book&, paragraph: i64, first: i64, count: i64, styl
             if run.invalid_language { return -1; }
             if !selection.found { selection.value.append(run.language[..]); selection.found = true; }
             else if selection.value[..] != run.language[..] { selection.mixed = true; }
-            if language.len == 0 || run.language[..] == language { continue; }
+            if !change_latin(run.language.len > 0,language.len > 0,run.language[..] == language,inherit_style) { continue; }
         } else if ((run.flags & mask) != 0) == enabled { continue; }
         changed.append(frag[copied..run.start]);
         let added = if run.link >= 0 { ooxml::inherit_word_attrs(bindings,frag[run.link..]) } else { 0 };

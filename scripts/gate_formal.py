@@ -163,6 +163,8 @@ def run_k_json(cmd: list, timeout: int = 300) -> dict:
 
 DESKTOP_ENTRY = "packages/koffice_surface/workspace.k"
 DESKTOP_CONTRACTS = {
+    "docx_format::change_latin": ("koffice_docx/format_runs.k", "inspect_only clear_override same_tag new_tag"),
+    "word_proofing::next_focus": ("koffice_surface/proofing.k", "in_range tab_from_field forward reverse wrap back_wrap"),
     "koffice_surface::pdf_step_page": ("koffice_surface/pdf_surface.k", "in_range advance retreat stop_first stop_last"),
     "koffice_surface::word_font_origin": ("koffice_surface/office_ribbon.k", "compact accessible full"),
     "pdf::pdf_byte_channel": ("koffice_pdf/vector_render.k", "byte_range unchanged saturates"),

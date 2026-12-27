@@ -78,3 +78,46 @@ fn test_proofing_reaches_all_choices_in_a_small_window() {
     key.mods = kgpui_input::MOD_SHIFT;
     assert(word_proofing::event(d,box,key) == 0 && d.focus == 0);
 }
+
+fn test_proofing_style_is_explicit_and_reversible() {
+    let box = word_proofing::layout(320,720);
+    var d = word_proofing::Draft { mixed:true, .. };
+    let hit = kgpui_input::UiEvent { kind:kgpui_input::EVT_MOUSE_DOWN, x:250, y:box.y+48, .. };
+    assert(word_proofing::event(d,box,hit) == 0 && d.inherit_style && !d.mixed && !d.expanded);
+    var key = kgpui_input::UiEvent { kind:kgpui_input::EVT_KEY_DOWN, .. };
+    key.key.append("Tab");
+    for i in 4 {
+        assert(word_proofing::event(d,box,key) == 0 && d.focus == (i+1)%4);
+    }
+    key.key.clear();
+    key.key.append("Enter");
+    assert(word_proofing::event(d,box,key) == word_proofing::APPLY);
+    var input = kgpui_input::UiEvent { kind:kgpui_input::EVT_TEXT_INPUT, .. };
+    input.text.append("pt-BR");
+    assert(word_proofing::event(d,box,input) == 0 && !d.inherit_style && d.text[..] == "pt-BR");
+    d.focus = word_proofing::STYLE_FOCUS;
+    assert(word_proofing::event(d,box,key) == 0 && d.inherit_style && d.text.len == 0);
+    key.key.clear();
+    key.key.append("Backspace");
+    assert(word_proofing::event(d,box,key) == 0 && !d.inherit_style);
+}
+
+fn test_inherit_latin_preserves_other_languages_and_skips_unset_runs() {
+    var book = opc::Book { .. };
+    var bytes: u8[>..] = [];
+    assert(markup::create_blank_docx(bytes) && opc::open(bytes[..],book));
+    let source = str("<w:document xmlns:w=\"",markup::WORD_NS,"\"><w:body><w:p>",
+        "<w:r><w:rPr><w:lang w:val=\"en-US\" w:eastAsia=\"zh-CN\" w:bidi=\"ar-SA\"/></w:rPr><w:t>ABC</w:t></w:r>",
+        "<w:r><w:t>DEF</w:t></w:r></w:p></w:body></w:document>");
+    assert(opc::set_part(book,"word/document.xml",source[..]));
+    var state = docx_format::LanguageSelection { .. };
+    assert(docx_format::edit_selection(book,1,1,4,0,false,"",state) == 0 && state.mixed);
+    assert(opc::read(book,"word/document.xml") == source[..]);
+    assert(docx_format::edit_selection(book,1,1,4,0,false,"",state,true) == 1);
+    let changed = opc::read(book,"word/document.xml");
+    assert(find(changed,"w:val=\"en-US\"") >= 0 && find(changed,"<w:t>A</w:t>") >= 0);
+    assert(find(changed,"<w:lang w:eastAsia=\"zh-CN\" w:bidi=\"ar-SA\"/></w:rPr><w:t>BC</w:t>") >= 0);
+    assert(find(changed,"<w:r><w:t>DEF</w:t></w:r>") >= 0);
+    var after = docx_format::LanguageSelection { .. };
+    assert(docx_format::edit_selection(book,1,1,4,0,false,"",after,true) == 0 && !after.mixed && after.value.len == 0);
+}

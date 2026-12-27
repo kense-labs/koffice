@@ -130,7 +130,7 @@ just enterprise-release
 | `enterprise.private-deployment` | `private_cloud`、`offline` 两个环境均通过 `installed`、`upgraded`、`rolled_back`。离线环境 `external_network=false` |
 | `enterprise.support` | `open_p0` 和 `open_p1` 为零。数组 `pilots` 至少包含三个不同的 `host_sha256`。每个宿主 `consecutive_days` ≥ 30，`sessions` 为正整数，以 `crashes` 计的无崩溃会话比例 ≥ 99.95% |
 
-`just gate-formal` 对生产入口 `packages/koffice_surface/workspace.k` 执行 `k verify --solver builtin --stats --no-cache --json`。除策略模块外，按函数和子句核对校对选区、缩放命中、工具栏滚动与窄窗格式按钮、轮廓扫描范围、PDF 颜色分量和翻页边界、脚本选区面积的 29 项后置条件。原始证明写入 `target/verification/formal/desktop-proof.json`。GA 和预览打包均核对证明清单、源码与锁文件摘要。内置证明只覆盖已声明的契约，界面事件、文件保存和并发时序仍由独立测试与模型检查覆盖。
+`just gate-formal` 对生产入口 `packages/koffice_surface/workspace.k` 执行 `k verify --solver builtin --stats --no-cache --json`。除策略模块外，按函数和子句核对校对选区、语言继承与焦点顺序、缩放命中、工具栏滚动与窄窗格式按钮、轮廓扫描范围、PDF 颜色分量和翻页边界、脚本选区面积的 39 项后置条件。原始证明写入 `target/verification/formal/desktop-proof.json`。GA 和预览打包均核对证明清单、源码与锁文件摘要。内置证明只覆盖已声明的契约，界面事件、文件保存和并发时序仍由独立测试与模型检查覆盖。
 
 在试点现场运行 `python3 -B scripts/enterprise_support.py counts.json` 可预检支持指标。输入只含整数 `open_p0`、`open_p1` 和数组 `daily`。每天每个宿主一条记录，字段为 `host_sha256`、`day`（本地日期 YYYY-MM-DD）、`sessions`、`crashes`。零会话日也要记录。工具逐宿主检查整个上报区间，拒绝日期断档、重复、未来日期和异常计数，使用总崩溃会话数与总会话数计算比例。输出仅供现场核对。宿主独立性、上报完整性、实际支持演练和签发仍须单独核实。仓库测试只使用合成数据。
 

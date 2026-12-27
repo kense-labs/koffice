@@ -10,7 +10,7 @@ path	koffice_formula	packages/koffice_formula			69d91f8845aa745adfaff2b6c0d355cf
 path	koffice_layout	packages/koffice_layout			b7b5ca171dc06b6f4aa9b2484a2d71216abf6cd8aedef0bd31367aad09e98b9f	
 path	koffice_geometry	packages/koffice_geometry			a08dae0afe893028d2e2f31eb7a348abf9690b57716da59d752b392cbed3479a	
 path	koffice_crypto	packages/koffice_crypto			2f2ce31e957c418103603146f40d07c6d74d585e1b1f99224ff107733e483aa3	
-path	koffice_docx	packages/koffice_docx			91f02565217bebe766e1c8fcb19d251fe0ca9ac477d29211853366939dedf682	
+path	koffice_docx	packages/koffice_docx			11c41e33715fa0018ff332598a79d987d9e4d072177145fdc4379785fb0e27d0	
 path	koffice_xlsx	packages/koffice_xlsx			8274e5106d0b47440794028831b5e70c0e9d112d3bee87182733a7be1aafac2c	
 path	koffice_pptx	packages/koffice_pptx			7524e1ea45fb38c2277de391a6e5367f9cc3aa0417ffcd017dba2e2d73459a71	
 path	koffice_pdf	packages/koffice_pdf			a96744e81090d99646572a03d95ef03221b74d388916a3dcba41bddfd3b7b6a1	
@@ -20,7 +20,7 @@ path	koffice_i18n	packages/koffice_i18n			9dbc271a09c8873ec9d87cb7c201762eb7f2e8
 path	koffice_raster	packages/koffice_raster			238e8548f519f59bc72a5f4bc5b96ce5040949729ca4802eb410a41042bb7caa	
 path	kgpui	packages/kgpui			bdc9c48c209c69016f22e45a5caee8dd69fd38d06e76d5737f56b1d24adf60c7	
 path	koffice_ui	packages/koffice_ui			24b99e2e4b877c9fbcf63630e45bcef562e7c91f74632efdfdaa5c898c6f1403	
-path	koffice_surface	packages/koffice_surface			97a9d0ba315bdd2bd448e5618717ae150d5a03719947c6511ba14a284de9f7d6	
+path	koffice_surface	packages/koffice_surface			7001027163782bf155a972c40413b0dc9f8de35ad216e1454b32c01bfc3a62dd	
 path	koffice_session	packages/koffice_session			cbab755c13614c8648a15700004e26aca5f29053ce43b0c0649739e9a27c280a	
 path	koffice_sdk	packages/koffice_sdk			47f18eb9ba59f5eaff47d05637e1735444783c2e15ea1beeb18bc22d31484fd2	
 path	koffice_abi	packages/koffice_abi			f5f958f6c7278ad4996b3f0b99d958b3294ef14a5df1dd31facbe41f3101e8fc	
@@ -48,4 +48,4 @@ edge	0	21	run
 edge	0	22	run	
 edge	0	23	run	
 edge	0	24	run	
-checksum	317131f5cdcf2932825fe430bb396682f715ceac4349a51e8067a71933de190f
+checksum	d79c78723a9177b1f003825db41e026370fcd767e3e57741bae34f1dfd2e1e34

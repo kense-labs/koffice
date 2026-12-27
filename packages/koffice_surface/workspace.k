@@ -906,7 +906,7 @@ fn set_heading(ws: DesktopWorkspace&,
 
 fn set_proofing_language(ws: DesktopWorkspace&,
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
-    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, language: const u8[:]) -> bool {
+    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, language: const u8[:], inherit_style: bool = false) -> bool {
     if !policy::tab_index_valid(ws.active_tab,ws.tabs.len) { return false; }
     let t = ws.tabs[ws.active_tab];
     if t.surface != kgpui_theme::SURFACE_DOCUMENT || t.text_format != 0 || ws.session.port != 0 ||
@@ -915,7 +915,9 @@ fn set_proofing_language(ws: DesktopWorkspace&,
         return fail(ws,"invalid_proofing_selection");
     }
     var patch = docx_format::RunPatch { .. };
-    if !docx_format::set_language(patch,language) { return fail(ws,"invalid_proofing_language"); }
+    if (inherit_style && language.len != 0) || (!inherit_style && !docx_format::set_language(patch,language)) {
+        return fail(ws,"invalid_proofing_language");
+    }
     return commit_local(ws,doc,sheet,calc,deck,md,pdoc,Edit {
         kind: EDIT_PROOFING, row: t.caret_paragraph, col: min(t.anchor_byte,t.caret_byte),
         delta: abs(t.caret_byte-t.anchor_byte), ..
@@ -932,7 +934,7 @@ fn open_proofing(ws: DesktopWorkspace&) -> bool {
        docx_format::edit_selection(book,t.caret_paragraph,min(t.anchor_byte,t.caret_byte),
             abs(t.caret_byte-t.anchor_byte),0,false,"",state) < 0 {
         draft.unsupported = true;
-        draft.focus = 2;
+        draft.focus = word_proofing::CANCEL_FOCUS;
         draft.expanded = false;
     } else if state.mixed { draft.mixed = true; }
     else {
@@ -961,7 +963,7 @@ fn proofing_input(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     if action == 0 { return true; }
     var draft = ws.tabs[index].proofing;
     var patch = docx_format::RunPatch { .. };
-    if action == word_proofing::APPLY && (draft.invalid || !docx_format::set_language(patch,draft.text[..])) {
+    if action == word_proofing::APPLY && (draft.invalid || (!draft.inherit_style && !docx_format::set_language(patch,draft.text[..]))) {
         ws.tabs[index].proofing.expanded = false;
         ws.tabs[index].proofing.invalid = true;
         ws.tabs[index].proofing.focus = 0;
@@ -972,9 +974,9 @@ fn proofing_input(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     ws.tabs[index].overlay.active_dialog = ui_dialogs::DIALOG_NONE;
     ws.tabs[index].ribbon.dialog_open = false;
     if action == word_proofing::CANCEL { return true; }
-    if !set_proofing_language(ws,doc,sheet,calc,deck,md,pdoc,draft.text[..]) {
+    if !set_proofing_language(ws,doc,sheet,calc,deck,md,pdoc,draft.text[..],draft.inherit_style) {
         draft.unsupported = true;
-        draft.focus = 2;
+        draft.focus = word_proofing::CANCEL_FOCUS;
         draft.expanded = false;
         ws.tabs[index].proofing = draft;
         ws.tabs[index].overlay.active_dialog = word_proofing::DIALOG;
@@ -1470,7 +1472,7 @@ fn mutate_docx(book: opc::Book&, ed: Edit, text: const u8[:]) -> i64 {
     }
     if ed.kind == EDIT_PROOFING {
         var state = docx_format::LanguageSelection { .. };
-        return docx_format::edit_selection(book,ed.row,ed.col,ed.delta,0,false,text,state);
+        return docx_format::edit_selection(book,ed.row,ed.col,ed.delta,0,false,text,state,text.len == 0);
     }
     if ed.kind == EDIT_HEADING { return docx_heading::apply(book,ed.row,ed.delta); }
     if ed.kind >= EDIT_SPLIT_PARAGRAPH && ed.kind <= EDIT_JOIN_NEXT {
