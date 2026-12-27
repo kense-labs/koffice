@@ -572,18 +572,18 @@ PROBES = {
     "narrow-search-and-save-failure-feedback": (
         pdf_phone, "search-result-inside-toolbar search-result-in-viewport failure-visible failure-inside-toolbar failure-in-viewport"),
     "text-edit-after-toolbar-focus": (pdf_events, "actual-annotation-contents"),
-    "source-failure-retry": (pdf_host, "retried-source"),
+    "source-failure-retry": (pdf_host, "all-pages retried-source"),
     "read-only-pdf": (pdf_host, "no-save-action no-organizer no-annotation-tool navigation-allowed no-host-write"),
     "rotation-save-refused-recovery": (pdf_host, "saved-status"),
     "rotation-save-rejection-recovery": (pdf_host, "undo-available saved-status correct-pages source-loaded-twice"),
-    "page-extraction-file-fidelity": (pdf_events, "physical-extracted-page original-source-untouched"),
+    "page-extraction-file-fidelity": (pdf_events, "physical-extracted-page original-source-untouched all-original-pages"),
     "page-splitting-file-fidelity": (pdf_events, "both-physical-output-files source-untouched"),
     "merge-file-upload-and-undo": (pdf_events, "merged-page-rotation-preserved original-rotations"),
-    "navigation-save-reopen": (pdf_events, "page-two source-widths"),
+    "navigation-save-reopen": (pdf_events, "page-two source-widths all-pages"),
     "rotation-undo-redo-file-fidelity": (pdf_events, "page-order-and-sizes three-real-saves"),
     "page-reorder-file-fidelity": (pdf_events, "rotations-follow-pages two-saves"),
     "page-deletion-and-undo": (pdf_events, "surviving-rotations all-rotations-restored"),
-    "blank-page-insertion-and-undo": (pdf_events, "rotations-preserved original-rotations"),
+    "blank-page-insertion-and-undo": (pdf_events, "rotations-preserved four-pages original-rotations"),
     "search-navigation-and-clear": (pdf_events, "second-page first-page last-page query-cleared search-focus-returned results-disabled no-write"),
     "new-text-annotation-save-reopen": (pdf_events, "actual-annotation-contents second-save text-survives-reopen"),
     "backspace-edits-text": (pdf_events, "annotation-retained"),
@@ -655,6 +655,9 @@ def expected(row, key):
         return True
     if row["suite"].startswith("pdf-"):
         predicates = {
+            "all-pages": 'visible = role("button", "Page 3")',
+            "all-original-pages": 'visible = role("button", "Page 3")',
+            "four-pages": 'visible = role("button", "Page 4")',
             "search-focus-returned": """focused = css("input[type='search'][aria-label='Search in PDF']")""",
             "results-disabled": 'disabled = role("button", "Next search result")',
             "undo-available": 'enabled = role("button", "Undo")',

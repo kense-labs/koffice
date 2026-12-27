@@ -133,6 +133,35 @@ class AsterJourneys(unittest.TestCase):
         with self.assertRaises(ValueError):
             j.evaluate(row, {**data, "automatic-failure-visible": "Save failed"})
 
+    def test_missing_or_wrong_pdf_controls_cannot_pass_on_page_count(self):
+        from PIL import Image
+        from aster_pdf_journeys import rail_frame
+        frame = Image.new("RGB", (1280, 900), "white")
+        for i in range(3):
+            y = 54+182*i
+            frame.paste("gray", (14+i, y+6, 16+i, y+14))
+            frame.paste("gray", (36, y+6, 156, y+7))
+            frame.paste("gray", (36, y+165, 156, y+166))
+        frame.paste("black", (10, 54, 162, 56))
+        frame.paste("black", (10, 54, 12, 226))
+        rail_frame(frame, 3, 1, j.require)
+        for pages, selected in ((3, 3), (4, 1)):
+            with self.assertRaises(ValueError):
+                rail_frame(frame, pages, selected, j.require)
+        for area in ((13, 422, 34, 441), (36, 424, 156, 425), (10, 54, 162, 56)):
+            broken = frame.copy()
+            broken.paste("white", area)
+            with self.assertRaises(ValueError):
+                rail_frame(broken, 3, 1, j.require)
+
+    def test_pdf_rail_does_not_establish_retry_or_host_load_count(self):
+        for name, missing in (("source-failure-retry", "retry-available"),
+                              ("navigation-save-reopen", "loaded-twice")):
+            row = self.rows[name]
+            data = {key: j.expected(row, key) for key in j.PROBES[name][1].split()}
+            self.assertEqual(j.evaluate(row, data)["probe"]["unmapped"], [missing])
+            self.assertEqual(j.evaluate(row, {**data, "all-pages": False})["probe"]["mismatches"], ["all-pages"])
+
     def test_search_focus_and_disabled_next_are_separate_from_clearing(self):
         row = self.rows["search-navigation-and-clear"]
         data = {key: j.expected(row, key) for key in j.PROBES[row["name"]][1].split()}

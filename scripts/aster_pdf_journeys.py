@@ -46,6 +46,49 @@ def next_arrow(frame):
                 if tile.getpixel((x, y)) != background}
 
 
+def rail_frame(image, pages, selected, require):
+    """Inspect card borders, labels and preview outlines at 1280x900 and 1x."""
+    require(image.size == (1280, 900) and pages in (3, 4) and 1 <= selected <= pages, "Unexpected PDF rail")
+    rgb = image.convert("RGB")
+    panel = rgb.getpixel((5, 50))
+    labels = set()
+    for i in range(pages):
+        y = 54 + 182*i
+        # A selected card has a dark outer outline. Compare against the
+        # unselected panel using both the top and left edges.
+        edge = [rgb.getpixel((x, y)) for x in range(22, 150)]
+        edge.extend(rgb.getpixel((10, pos)) for pos in range(y+12, y+160))
+        if i+1 == selected:
+            require(all(max(pixel) < 100 for pixel in edge), "Missing PDF selection outline")
+        else:
+            require(all(pixel == panel for pixel in edge), "Unexpected PDF selection outline")
+        # Check that the sidebar really has ink in both the number and
+        # preview regions. Counting document pages alone cannot show this.
+        label = rgb.crop((13, y+4, 34, y+23))
+        ink = tuple((x, row) for x in range(label.width) for row in range(label.height)
+                    if max(label.getpixel((x, row))) < 200)
+        require(len(ink) >= 5 and ink not in labels, "Missing or duplicate page label")
+        labels.add(ink)
+        line = rgb.getpixel((76, y+6))
+        require(line != rgb.getpixel((76, y+9)) and line == rgb.getpixel((76, y+165)),
+                "Missing thumbnail frame")
+    require(rgb.getpixel((76, 54+182*pages+6)) == panel, "Unexpected extra PDF page")
+
+
+def desktop_rail(path, pages, desktop, require):
+    from PIL import Image
+    original = path.read_bytes()
+    capture = path.with_suffix(".png")
+    for page, events in ((1, []), (pages, [click(60, 74+182*(pages-1))])):
+        state = desktop([path], events, capture=capture)
+        require(state["pdfPages"] == pages and state["pdfPage"] == page and not state["pdfOrganizer"]
+                and state["undoDepth"] == state["saveCount"] == 0 and not state["dirty"]
+                and path.read_bytes() == original, "Thumbnail navigation or reopen failed")
+        with Image.open(capture) as image:
+            rail_frame(image, pages, page, require)
+    return True
+
+
 def project(row, directory, desktop, reopen, require):
     name = row["name"]
     path = directory / "quality.pdf"
@@ -69,7 +112,8 @@ def project(row, directory, desktop, reopen, require):
         state = run([click(1040), save])
         require(state["saveCount"] == 1 and path.read_bytes() == source and
                 reopen(path)["pdfPages"] == 3, "Page navigation changed source")
-        return {"page-two": str(state["pdfPage"]), "source-widths": sequence("width")}
+        return {"page-two": str(state["pdfPage"]), "source-widths": sequence("width"),
+                "all-pages": desktop_rail(path, 3, desktop, require)}
     if name == "rotation-undo-redo-file-fidelity":
         rotate = [organize, click(630, 180), save]
         run(rotate)
@@ -94,13 +138,20 @@ def project(row, directory, desktop, reopen, require):
         return {"surviving-rotations": remaining, "all-rotations-restored": sequence("rotation")}
     if name == "blank-page-insertion-and-undo":
         insert = [organize, click(640, 222), save]
-        run(insert)
+        from PIL import Image
+        frame = directory / "insert.png"
+        inserted = run(insert, capture=frame)
+        require(inserted["pdfPage"] == 2 and inserted["pdfPages"] == 4 and not inserted["pdfOrganizer"],
+                "Inserted page did not become visible")
+        with Image.open(frame) as image:
+            rail_frame(image, 4, 2, require)
         pages = structure()
         require(len(pages) == 4 and round(pages[1]["width"]) == 595 and round(pages[1]["height"]) == 842,
                 "Unexpected blank page count or size")
         rotations = sequence("rotation")
+        visible = desktop_rail(path, 4, desktop, require)
         run(insert + [undo, save])
-        return {"rotations-preserved": rotations, "original-rotations": sequence("rotation")}
+        return {"rotations-preserved": rotations, "four-pages": visible, "original-rotations": sequence("rotation")}
     if name == "search-navigation-and-clear":
         query = next(s["acl"] for s in row["steps"] if s["id"] == "query")
         require('value = "Alpha"' in query, "Changed search fixture")
@@ -135,13 +186,23 @@ def project(row, directory, desktop, reopen, require):
 
     if name in {"page-extraction-file-fidelity", "page-splitting-file-fidelity"}:
         split = name == "page-splitting-file-fidelity"
-        state = run([dict(action="split_pdf_after_page" if split else "extract_pdf_page")])
+        frame = None if split else directory / "extraction.png"
+        state = run([dict(action="split_pdf_after_page" if split else "extract_pdf_page")], capture=frame)
+        if not split:
+            from PIL import Image
+            require(state["pdfPage"] == 1 and state["pdfPages"] == 3 and not state["pdfOrganizer"],
+                    "Extraction changed the active source")
+            with Image.open(frame) as image:
+                rail_frame(image, 3, 1, require)
         require(path.read_bytes() == source and reopen(path)["pdfPages"] == 3, "Source changed on export")
         files = sorted(directory.glob("quality-*.pdf"))
         require(len(files) == (2 if split else 1), "Wrong number of exported files")
         outputs = [dict(name=file.name, pages=structure(file)) for file in files]
-        return {"both-physical-output-files" if split else "physical-extracted-page": outputs,
-                "source-untouched" if split else "original-source-untouched": str(state["saveCount"])}
+        result = {"both-physical-output-files" if split else "physical-extracted-page": outputs,
+                  "source-untouched" if split else "original-source-untouched": str(state["saveCount"])}
+        if not split:
+            result["all-original-pages"] = desktop_rail(path, 3, desktop, require)
+        return result
     if name == "merge-file-upload-and-undo":
         incoming = directory / "merge.pdf"
         raw = reference_file(row, "public/merge.pdf")
@@ -182,6 +243,32 @@ def project(row, directory, desktop, reopen, require):
         run(place + [undo, redo, save])
         return {"text-history-preserves-annotation": structure()}
     raise ValueError(name)
+
+
+def recovered_rail(lib, doc, require):
+    """Inspect the same recovered SDK session, without silently opening a fresh document."""
+    import ctypes
+    from PIL import Image
+    from sdk_walk import SDK, Slice
+
+    call = lib.call
+    require(call("runtime_fonts", lib.runtime, bytes(SDK / "assets/fonts")) == 0, "PDF recovery fonts")
+    editor = call("editor_create", doc, 0)
+    require(editor > 0 and call("editor_attach", editor, 1280, 900) == 0, "Recovered editor")
+    initial = lib.read("session_snapshot", doc)
+    size = 1280 * 900 * 4
+    buf = ctypes.create_string_buffer(size)
+    for page in (1, 3):
+        if page == 3:
+            require(call("editor_pointer", editor, doc, 0, 60, 438, 0) == 0, "Third thumbnail not reachable")
+        selected = json.loads(lib.read("editor_selection", editor))
+        require(selected == dict(editor=editor, session=doc, pageIndex=page-1, pageCount=3, revision=0),
+                "Unexpected recovered PDF selection")
+        require(call("editor_render", editor, Slice(ctypes.addressof(buf), size)) == size, "Missing recovery frame")
+        rail_frame(Image.frombytes("RGBA", (1280, 900), buf.raw), 3, page, require)
+    require(lib.read("session_snapshot", doc) == initial and call("editor_detach", editor) == 0
+            and call("editor_destroy", editor) == 0, "Recovery navigation changed document or leaked editor")
+    return True
 
 
 def readonly_controls(lib, doc, require):
@@ -252,12 +339,14 @@ def host_project(row, directory, lib, require):
             controls = readonly_controls(lib, doc, require)
             require(call("session_execute", doc, 0, rotate) == -4 and
                     call("storage_begin", doc, 0, b"original") == -4, "Read-only write accepted")
+        else:
+            controls = {"all-pages": recovered_rail(lib, doc, require)}
         data = read("session_export", doc, 0)
         require(data == source and call("session_close", doc, 0) == 0, "Changed initial PDF")
         if name == "source-failure-retry":
             path.write_bytes(data)
             require([p["rotation"] for p in structure()] == [0, 90, 180], "Corrupt recovered source")
-            return {"retried-source": str(len(loads))}
+            return {**controls, "retried-source": str(len(loads))}
         writes = 0
         while call("event_poll", lib.runtime, Slice(None, 0)) > 0:
             event = json.loads(read("event_poll", lib.runtime))
