@@ -163,6 +163,7 @@ def run_k_json(cmd: list, timeout: int = 300) -> dict:
 
 DESKTOP_ENTRY = "packages/koffice_surface/workspace.k"
 DESKTOP_CONTRACTS = {
+    "xlsx_ops::derived_delivery_count": ("koffice_xlsx/recalculate.k", "nonnegative suppressed complete"),
     "markdown::session_save_ready": ("koffice_markdown/markdown.k", "mode_valid no_preedit no_reentry available"),
     "markdown::history_retained": ("koffice_markdown/markdown.k", "room keep_all evict_oldest"),
     "koffice_workspace::cell_replace_fits": ("koffice_surface/workspace_cell.k", "ordered bounded capacity caret_fits accepts"),

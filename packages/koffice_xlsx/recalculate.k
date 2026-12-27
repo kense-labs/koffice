@@ -21,6 +21,43 @@ fn recalculate_book(book: opc::Book&, missing_only: bool = false) -> i64, bool {
     return count,error.len == 0;
 }
 
+// The host owns the original bytes. Only publish a complete derived workbook,
+// never a partial update, a manual calculation or a no-op import.
+fn derived_delivery_count(written: i64, accepted: bool) -> i64
+    ensures nonnegative: result >= 0
+    ensures suppressed: (result == 0) == (!accepted || written <= 0)
+    ensures complete: result == 0 || result == written
+{
+    if !accepted || written <= 0 { return 0; }
+    return written;
+}
+
+// Synchronous controlled import. The callback may copy the borrowed snapshot
+// into its own model. No disk persistence or undo entry is implied by acceptance.
+fn derive_on_open<F>(source: const u8[:]) -> i64,const u8[:] {
+    var book = opc::Book { .. };
+    if !opc::open(source,book) { return 0,CALC_FAILED; }
+    let workbook = opc::read(book,"xl/workbook.xml");
+    let _,unique = ooxml::workbook_child(workbook,"calcPr");
+    if workbook.len == 0 || !unique || !xml_dom::validate(workbook) { return 0,CALC_FAILED; }
+    if manual_calculation(workbook) {
+        var sheets = ooxml::SheetList { .. };
+        if !ooxml::list_sheets(book,sheets) || sheets.items.len == 0 { return 0,CALC_FAILED; }
+        return 0,"";
+    }
+    let written,valid = recalculate_book(book,true);
+    if !valid { return 0,CALC_FAILED; }
+    if written == 0 { return 0,""; }
+    var snapshot: u8[>..] = [];
+    var check = opc::Book { .. };
+    if !opc::save_book(book,snapshot) || !opc::open(snapshot[..],check) { return 0,CALC_FAILED; }
+    let bytes: const u8[:] = snapshot[..];
+    let accepted = F(bytes);
+    let count = derived_delivery_count(written,accepted);
+    if count == 0 { return 0,"use.office.derived_change_rejected"; }
+    return count,"";
+}
+
 fn calculate_report(book: opc::Book&, report: u8[>..]&) -> const u8[:] {
     report.clear();
     let _,error = calculate_book(book,false,true,report);
