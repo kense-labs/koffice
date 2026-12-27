@@ -55,11 +55,13 @@ class AsterJourneys(unittest.TestCase):
 
     def test_proofing_patch_is_checked_independently_of_focus(self):
         row = self.rows["proofing-custom-draft-and-tab"]
-        observed = {"input-collapsed": True, "menu-closed": True, "draft-preserved": "pt-BR",
+        observed = {"input-collapsed": True, "menu-closed": True, "draft-preserved": "pt-BR", "next-control-focus": True,
                     "exact-editor-patch": {"languages": {"latin": "pt-BR"}}}
         probe = j.evaluate(row, observed)["probe"]
         self.assertEqual(probe["mismatches"], [])
-        self.assertIn("next-control-focus", probe["unmapped"])
+        self.assertEqual(probe["unmapped"], [])
+        wrong = {**observed, "next-control-focus": False}
+        self.assertEqual(j.evaluate(row, wrong)["probe"]["mismatches"], ["next-control-focus"])
         observed["exact-editor-patch"]["languages"]["latin"] = "en-GB"
         self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["exact-editor-patch"])
 

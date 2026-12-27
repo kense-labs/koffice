@@ -533,6 +533,8 @@ def proofing_events(row, directory, *, exe=None):
         result["draft-preserved" if name == "proofing-custom-draft-and-tab" else "value-preserved"] = draft
         if name == "proofing-pointer-close":
             result["input-focus"] = focus == "0"
+        if name == "proofing-custom-draft-and-tab":
+            result["next-control-focus"] = focus == "1"
     state = drive(APP, path, [select, trigger, *edit, apply, SAVE], width=width)
     require(state["dialog"] == 0 and state["saveCount"] == state["undoDepth"] == 1
             and not state["dirty"] and reopen(path)["undoDepth"] == 0, "Language commit or reopen")
@@ -562,7 +564,7 @@ PROBES = {
     "picker-search-and-nested-escape": (proofing_events, "dialog-retained dialog-closed"),
     "proofing-pointer-close": (proofing_events, "input-collapsed menu-stays-closed value-preserved input-focus exact-editor-patch"),
     "proofing-keyboard-without-query": (proofing_events, "input-collapsed menu-closed value-preserved exact-editor-patch"),
-    "proofing-custom-draft-and-tab": (proofing_events, "input-collapsed menu-closed draft-preserved exact-editor-patch"),
+    "proofing-custom-draft-and-tab": (proofing_events, "input-collapsed menu-closed draft-preserved next-control-focus exact-editor-patch"),
     "narrow-proofing-layout": (proofing_events, "input-collapsed dialog-fits input-reachable menu-stays-closed apply-reachable"),
     "narrow-search-and-save-failure-feedback": (
         pdf_phone, "search-result-inside-toolbar search-result-in-viewport failure-visible failure-inside-toolbar failure-in-viewport"),
@@ -630,6 +632,10 @@ def expected(row, key):
             title = re.search(r'visible = role\("dialog", "([^"]+)"\)', acl)
             require(title, "Missing localized title")
             return title[1]
+        if key == "next-control-focus":
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            require('focused = role("button", "拉丁文字跟随样式")' in acl, "Changed proofing focus target")
+            return True
         if key in {"draft-preserved", "value-preserved"}:
             return value(row, key)
         if key in {"menu-closed", "menu-stays-closed"}:

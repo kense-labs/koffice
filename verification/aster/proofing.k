@@ -53,18 +53,30 @@ fn main() {
         let title = "Set proofing language";
         var reference = raster::Canvas { .. };
         assert(kgpui_window::attach_fonts(reference,fonts));
-        assert(raster::init(reference,box.width,40,palette.panel));
+        assert(raster::init(reference,box.width,65,palette.panel));
         raster::draw_text(reference,16,14,title,15,palette.ink);
+        // The new button overlaps the bottom of the previous title-only crop.
+        // Keep comparing the entire crop and include the button and its label.
+        raster::fill_rounded_rect(reference,box.width-102,35,86,26,5,palette.panel_strong);
+        let button = "From style";
+        raster::draw_text(reference,box.width-59-raster::measure_canvas_text(reference,button,12)/2,
+                          40,button,12,palette.ink);
         var ink = 0;
-        for y in 34 {
+        var button_ink = 0;
+        for y in 58 {
             for x in box.width-24 {
+                if y+5 >= 39 && x+12 < box.width-104 { continue; }
                 let want = raster::get_pixel(reference,x+12,y+5);
                 let got = raster::get_pixel(frame,box.x+x+12,box.y+y+5);
                 assert(got.r == want.r && got.g == want.g && got.b == want.b && got.a == want.a);
-                if want.r != palette.panel.r || want.g != palette.panel.g || want.b != palette.panel.b { ink++; }
+                if y+5 < 35 && (want.r != palette.panel.r || want.g != palette.panel.g || want.b != palette.panel.b) { ink++; }
+                if y+5 >= 40 && y+5 < 55 && x+12 >= box.width-96 && x+12 < box.width-22 &&
+                    (want.r != palette.panel_strong.r || want.g != palette.panel_strong.g || want.b != palette.panel_strong.b) {
+                    button_ink++;
+                }
             }
         }
-        assert(ink > 100);
+        assert(ink > 100 && button_ink > 25);
         print(title);
         return;
     }
@@ -96,6 +108,18 @@ fn main() {
             let pixel = raster::get_pixel(frame,box.x+16+dx,box.y+100+dy);
             assert(pixel.r == palette.panel.r && pixel.g == palette.panel.g && pixel.b == palette.panel.b);
         }
+    }
+    if draft.focus == word_proofing::STYLE_FOCUS {
+        // Confirm that the focused control has a visible focus ring and
+        // activates inheritance without implicitly committing the selection.
+        for dx in 90 {
+            let pixel = raster::get_pixel(frame,right-104+dx,box.y+33);
+            assert(pixel.r == palette.blue.r && pixel.g == palette.blue.g && pixel.b == palette.blue.b);
+        }
+        let enter = """[{"action":"input","type":"key","key":"Enter"}]""";
+        assert(koffice_workspace::exec_script_json(ws,enter,doc,sheet,calc,deck,md,pdf_doc,cm));
+        assert(ws.tabs[0].proofing.inherit_style && ws.tabs[0].proofing.text.len == 0);
+        assert(ws.tabs[0].overlay.active_dialog == word_proofing::DIALOG && !ws.tabs[0].dirty);
     }
     print(draft.text[..],"|",draft.focus,"|closed|13");
 }
