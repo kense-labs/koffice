@@ -866,6 +866,8 @@ root struct MarkdownSession {
     ime_composing: bool = false,
     ime_preedit: u8[..256] = "",
     content: u8[>..] = [],
+    saved_content: u8[>..] = [],
+    saving: bool = false,
     // Undo/Redo arena + bounded descriptor stacks
     hist_pool: u8[>..] = [],
     undo_stack: HistorySlot[..64] = [],
@@ -882,29 +884,102 @@ fn session_init(s: MarkdownSession&, initial: const u8[:]) {
     s.ime_preedit.clear();
     s.content.clear();
     s.content.append(initial);
+    s.saved_content.clear();
+    s.saved_content.append(initial);
+    s.saving = false;
     s.hist_pool.clear();
     s.undo_stack.clear();
     s.redo_stack.clear();
 }
 
-fn session_push_snapshot(s: MarkdownSession&, data: const u8[:], is_redo: bool) {
-    let off = s.hist_pool.len;
-    s.hist_pool.append(data);
-    let slot = HistorySlot { off: off, len: data.len };
-    if is_redo {
-        if s.redo_stack.len < MAX_HISTORY { s.redo_stack.push(slot); }
-    } else {
-        if s.undo_stack.len < MAX_HISTORY { s.undo_stack.push(slot); }
+fn session_save_ready(mode: i64, composing: bool, saving: bool) -> bool
+    ensures mode_valid: !result || (mode >= 0 && mode <= 2)
+    ensures no_preedit: !result || !composing
+    ensures no_reentry: !result || !saving
+    ensures available: mode < 0 || mode > 2 || composing || saving || result
+{
+    return mode >= MODE_VISUAL && mode <= MODE_SPLIT && !composing && !saving;
+}
+
+// The host acknowledges durable storage synchronously. The callback may edit
+// the live session, so its borrowed bytes must come from a separate snapshot.
+fn session_save<F>(s: MarkdownSession&) -> bool {
+    if !session_save_ready(s.mode,s.ime_composing,s.saving) { return false; }
+    let valid,_ = validate_markdown_bytes(s.content[..]);
+    if !valid { return false; }
+    var snapshot: u8[>..] = [];
+    snapshot.append(s.content[..]);
+    s.saving = true;
+    defer s.saving = false;
+    let payload: const u8[:] = snapshot[..];
+    let accepted = F(payload);
+    // A host may have opened a different document while persisting the old one.
+    if !accepted || !s.saving { return false; }
+    s.saved_content.clear();
+    s.saved_content.append(snapshot[..]);
+    s.dirty = s.content[..] != s.saved_content[..];
+    return true;
+}
+
+fn history_retained(count: i64) -> i64
+    requires bounded: count >= 0 && count <= 64
+    ensures room: result >= 0 && result+1 <= 64
+    ensures keep_all: count == 64 || result == count
+    ensures evict_oldest: count != 64 || result == 63
+{
+    if count == MAX_HISTORY { return MAX_HISTORY-1; }
+    return count;
+}
+
+// Undo and redo share the byte arena. Repack both sides only when abandoned
+// snapshots occupy at least half the pool, avoiding a full copy on each edit.
+fn session_compact_history(s: MarkdownSession&) {
+    if s.hist_pool.len < 65536 { return; }
+    var live = 0;
+    for slot in s.undo_stack { live += slot.len; }
+    for slot in s.redo_stack { live += slot.len; }
+    if live > s.hist_pool.len/2 { return; }
+    var pool: u8[>..] = [];
+    for i in s.undo_stack.len {
+        let slot = s.undo_stack[i];
+        s.undo_stack[i].off = pool.len;
+        pool.append(s.hist_pool[slot.off..slot.off+slot.len]);
     }
+    for i in s.redo_stack.len {
+        let slot = s.redo_stack[i];
+        s.redo_stack[i].off = pool.len;
+        pool.append(s.hist_pool[slot.off..slot.off+slot.len]);
+    }
+    s.hist_pool.clear();
+    s.hist_pool.append(pool[..]);
+}
+
+fn session_push_snapshot(s: MarkdownSession&, data: const u8[:], is_redo: bool) {
+    let count = if is_redo { s.redo_stack.len } else { s.undo_stack.len };
+    let keep = history_retained(count);
+    if keep != count {
+        if is_redo {
+            for i in keep { s.redo_stack[i] = s.redo_stack[i+1]; }
+            s.redo_stack.pop();
+        } else {
+            for i in keep { s.undo_stack[i] = s.undo_stack[i+1]; }
+            s.undo_stack.pop();
+        }
+    }
+    session_compact_history(s);
+    let slot = HistorySlot { off: s.hist_pool.len, len: data.len };
+    s.hist_pool.append(data);
+    if is_redo { s.redo_stack.push(slot); }
+    else { s.undo_stack.push(slot); }
 }
 
 fn session_set_content(s: MarkdownSession&, next: const u8[:]) {
     if next == s.content[..] { return; }
-    session_push_snapshot(s, s.content[..], false);
     s.redo_stack.clear();
+    session_push_snapshot(s, s.content[..], false);
     s.content.clear();
     s.content.append(next);
-    s.dirty = true;
+    s.dirty = s.content[..] != s.saved_content[..];
 }
 
 fn session_undo(s: MarkdownSession&) -> bool {
@@ -914,7 +989,7 @@ fn session_undo(s: MarkdownSession&) -> bool {
     s.undo_stack.pop();
     s.content.clear();
     s.content.append(s.hist_pool[slot.off..slot.off + slot.len]);
-    s.dirty = true;
+    s.dirty = s.content[..] != s.saved_content[..];
     return true;
 }
 
@@ -925,7 +1000,7 @@ fn session_redo(s: MarkdownSession&) -> bool {
     s.redo_stack.pop();
     s.content.clear();
     s.content.append(s.hist_pool[slot.off..slot.off + slot.len]);
-    s.dirty = true;
+    s.dirty = s.content[..] != s.saved_content[..];
     return true;
 }
 

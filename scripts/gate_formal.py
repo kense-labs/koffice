@@ -163,6 +163,8 @@ def run_k_json(cmd: list, timeout: int = 300) -> dict:
 
 DESKTOP_ENTRY = "packages/koffice_surface/workspace.k"
 DESKTOP_CONTRACTS = {
+    "markdown::session_save_ready": ("koffice_markdown/markdown.k", "mode_valid no_preedit no_reentry available"),
+    "markdown::history_retained": ("koffice_markdown/markdown.k", "room keep_all evict_oldest"),
     "koffice_workspace::cell_replace_fits": ("koffice_surface/workspace_cell.k", "ordered bounded capacity caret_fits accepts"),
     "docx_format::change_latin": ("koffice_docx/format_runs.k", "inspect_only clear_override same_tag new_tag"),
     "word_proofing::next_focus": ("koffice_surface/proofing.k", "in_range tab_from_field forward reverse wrap back_wrap"),
