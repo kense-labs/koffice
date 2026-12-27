@@ -16,8 +16,9 @@ fn test_notes_edges_match_hit_bounds_and_focus_at_each_density() {
     for width in widths {
         for i in 2 {
             let spec = koffice_surface::PresentationSurfaceSpec {
-                width: width, height: 765, ribbon_collapsed: i == 1, zoom_pct: 77,
-                theme_mode: if i == 0 { kgpui_theme::THEME_LIGHT } else { kgpui_theme::THEME_DARK }, ..
+                width: width, height: 765,
+                theme_mode: if i == 0 { kgpui_theme::THEME_LIGHT } else { kgpui_theme::THEME_DARK },
+                ribbon_collapsed: i == 1, zoom_pct: 77, ..
             };
             let g = koffice_surface::slide_geometry(spec,deck);
             let x = g.notes_left+g.notes_width/2;
