@@ -34,4 +34,4 @@
 | `target/bin/koffice` | `78bc6b250f1b4a33458fb1508e0494fdf66d986b088f1ca1f4340ff83d791d5c` |
 | `target/verification/native-e2e/appkit-driver` | `9497a7e38c75f4c6023aac0d2f40e391d470d98f124b3b2cb55d6a8b015ceb77` |
 
-额外的 `--debug` 诊断在 `outline_raster.k:300` 报告小数到整数的有损转换。标准构建完成上述窗口验收。完整 K 单元套件未生成可核对的报告，不能据此签发发布结论。
+额外的 `--debug` 诊断在 `outline_raster.k:300` 报告小数到整数的有损转换。标准构建完成上述窗口验收。2026-12-28 已在修正后的冻结快照上跑完 711 条 K 单测，详见[复验记录](RECHECK.md)。
