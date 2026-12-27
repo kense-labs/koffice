@@ -294,24 +294,28 @@ def desktop(folder, case):
                        "saveCount", "contentGen", "dirty") if k in state}, file=text)
 
 
-def evaluate(case, probe):
+def observe_engine(case, probe, folder):
     fills = case["fills"]
     args = fills if case["dialog"] else [fills[-1] if fills else "", ""]
+    raw = subprocess.check_output([probe, case["initial"], case["command"], *args, case["mode"],
+                                   fills[0] if len(fills)==2 and not case["dialog"] else ""],
+                                  cwd=folder, timeout=15)
+    *history, result = [json.loads(v) for v in raw.splitlines()]
+    require(history[0] == case["initial"], "SDK did not open the requested input")
+    stored = folder / "host.md"
+    result["saved"] = [stored.read_bytes().decode("utf-8")] if stored.is_file() else []
+    require(case["command"] == "save" or (result["callbackCount"] == 0 and not result["saved"]),
+            "Unexpected engine save")
+    return dict(**result, history=history, comparison=compare(case, history, result))
+
+
+def evaluate(case, probe):
     with tempfile.TemporaryDirectory(dir=probe.parent) as work:
         folder = Path(work)
-        raw = subprocess.check_output([probe, case["initial"], case["command"], *args, case["mode"],
-                                       fills[0] if len(fills)==2 and not case["dialog"] else ""],
-                                      cwd=folder, timeout=15)
-        *history, result = [json.loads(v) for v in raw.splitlines()]
-        require(history[0] == case["initial"], "SDK did not open the requested input")
-        stored = folder / "host.md"
-        result["saved"] = [stored.read_bytes().decode("utf-8")] if stored.is_file() else []
-        require(case["command"] == "save" or (result["callbackCount"] == 0 and not result["saved"]),
-                "Unexpected engine save")
-        comparison = compare(case, history, result)
+        engine = observe_engine(case, probe, folder)
         observed = desktop(folder, case)
-    gaps = remaining_gaps(case, observed["trigger"], comparison)
-    return dict(**case, engine=dict(**result, history=history, comparison=comparison),
+    gaps = remaining_gaps(case, observed["trigger"], engine["comparison"])
+    return dict(**case, engine=engine,
                 desktop=observed, gaps=gaps, scenario_passed=not gaps)
 
 

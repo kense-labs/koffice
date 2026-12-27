@@ -4,6 +4,9 @@ import { eventually, next, now, type Formula } from "@antithesishq/bombadil";
 import { actions, extract } from "@antithesishq/bombadil/external";
 
 type Observation = {
+  host: {callbackCount: number; mode: number; saved: string[]; history: string[];
+         accepted: boolean; dirtyBefore: boolean; dirtyAfter: boolean; saving: boolean;
+         undoDepth: number; redoDepth: number} | null;
   exit: number; trigger: string; file: string; actions: unknown[];
   state: {mdMode: number; mdPromptOpen: boolean; dirty: boolean; contentGen: number;
           saveCount: number; mdBytes: number};
@@ -28,7 +31,14 @@ function matches(): Formula {
       if (d.mdPromptOpen || d.dirty || d.mdMode !== e.mode || d.contentGen !== e.generation ||
           d.saveCount !== (e.trigger === "dismissed" ? 0 : 1)) return false;
       if (e.text !== null && o.file !== e.text) return false;
-      if (e.saved !== null && o.file !== e.saved) return false;
+      if (e.saved !== null) {
+        const h = o.host;
+        if (!h || o.file !== e.saved || h.mode !== e.mode || h.callbackCount !== 1 ||
+            h.saved.length !== 1 || h.saved[0] !== e.saved || h.history.length !== 3 ||
+            h.history[1] !== e.saved || h.history[2] !== e.saved || h.accepted !== true ||
+            h.dirtyBefore !== true || h.dirtyAfter !== false || h.saving !== false ||
+            h.undoDepth !== 1 || h.redoDepth !== 0) return false;
+      } else if (o.host !== null) return false;
       if (e.trigger === "table_serialized" && !o.file.includes("| --- | --- | --- |")) return false;
       if (e.trigger === "rule_serialized" && o.file.trim() !== "---") return false;
     }

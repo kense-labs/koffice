@@ -16,9 +16,20 @@ class MarkdownEvidence(unittest.TestCase):
 
     def test_each_trace_recomputes(self):
         md.check_report(self.report)
-        for name in ("negative", "walk", "replay"):
+        for name in md.PHASES:
             path = md.OUT / self.report["traces"][name]["file"]
             self.assertEqual(md.audit(self.tool, path, self.cases), self.report[name])
+
+    def test_host_callback_and_negative_control_must_be_observed(self):
+        for phase in ("walk", "duplicate"):
+            rows = md.read_trace(self.tool, md.OUT / self.report["traces"][phase]["file"])
+            index = next(i for i, row in enumerate(rows) if i and row["state"]["expected"]["saved"] is not None)
+            for field, invalid in (("saved", ["Other"]), ("dirtyAfter", True), ("mode", -1),
+                                   ("callbackCount", 1 if phase == "duplicate" else 2)):
+                changed = deepcopy(rows)
+                changed[index]["state"]["observed"]["host"][field] = invalid
+                with patch.object(md, "read_trace", return_value=changed), self.assertRaises(RuntimeError):
+                    md.audit(self.tool, md.OUT / self.report["traces"][phase]["file"], self.cases)
 
     def test_duplicate_id_preserves_count_but_fails_coverage(self):
         changed = deepcopy(self.report)
