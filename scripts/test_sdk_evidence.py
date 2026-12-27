@@ -50,7 +50,13 @@ class Evidence(unittest.TestCase):
                     altered[section][key] = False
                 with self.assertRaises(RuntimeError):
                     check_report(altered)
-        for key in ("k_host", "c_host", "mcp", "persistence", "embedded", "save_recovery", "review", "previous_abi", "preview2_abi", "preview4_abi", "preview5_abi", "selection", "direct_edit", "runtime", "server"):
+        for sequence in ([1], good["pdf_viewer"]["pageChanges"][:-1],
+                         [True] + good["pdf_viewer"]["pageChanges"][1:]):
+            altered = deepcopy(good)
+            altered["pdf_viewer"]["pageChanges"] = sequence
+            with self.assertRaises(RuntimeError):
+                check_report(altered)
+        for key in ("pdf_viewer", "k_host", "c_host", "mcp", "persistence", "embedded", "save_recovery", "review", "previous_abi", "preview2_abi", "preview4_abi", "preview5_abi", "selection", "direct_edit", "runtime", "server"):
             with self.subTest(key=key), self.assertRaises(RuntimeError):
                 check_report({**good, key: False})
         for kind in ("docx", "xlsx"):

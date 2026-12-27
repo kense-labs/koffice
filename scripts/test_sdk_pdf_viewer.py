@@ -39,6 +39,74 @@ def check_save_retry(sdk, data, rotate, refusal):
           call("session_close", reopened, 0) == 0, "reopen saved PDF")
 
 
+def check_navigation(sdk, doc, locked, editor, viewer, restricted, render):
+    call, read = sdk.call, sdk.read
+
+    transitions = []
+
+    def drain():
+        events = []
+        while call("event_poll", sdk.runtime, Slice(None, 0)) > 0:
+            events.append(json.loads(read("event_poll", sdk.runtime)))
+        return events
+
+    def page(handle, session, index):
+        selection = json.loads(read("editor_selection", handle))
+        check(selection == dict(editor=handle, session=session, revision=0, pageIndex=index, pageCount=3),
+              f"incorrect view-local page: {selection}")
+
+    def click(handle, session, x, y, index, changed=True):
+        check(call("editor_pointer", handle, session, 0, x, y, 0) == 0, "page input rejected")
+        page(handle, session, index)
+        events = drain()
+        if not changed:
+            check(not events, f"unexpected event at page boundary: {events}")
+            return
+        check(len(events) == 1, f"wrong event count: {events}")
+        event = events[0]
+        transitions.append(event["pageIndex"])
+        check(event["type"] == "PageChanged" and event["editor"] == handle and event["session"] == session
+              and event["revision"] == 0 and event["dirty"] is False and event["pageIndex"] == index
+              and event["pageCount"] == 3 and "sheet" not in event, f"wrong PDF event: {event}")
+
+    snapshots = [read("session_snapshot", s) for s in (doc, locked)]
+    initial = render(editor, 1280)
+    drain()
+    for handle, session in ((viewer, doc), (restricted, locked)):
+        for width in (640, 899, 900, 1280):
+            check(call("editor_resize", handle, width, 400) == 0, "resize PDF")
+            back, forward = (width-120, width-14) if width < 900 else (width-336, width-234)
+            page(handle, session, 0)
+            first = render(handle, width)
+            for x, y, extend in ((-1, 18, 0), (width, 18, 0), (forward, 35, 0), (forward, 18, 1),
+                                 (10, 18, 0), (width-1, 399, 0)):
+                check(call("editor_pointer", handle, session, 0, x, y, extend) == -2, "invalid navigation")
+            check(call("editor_pointer", handle, session, 1, forward, 18, 0) == STALE and not drain(),
+                  "stale input changed the view")
+            click(handle, session, back, 18, 0, False)
+            click(handle, session, forward, 18, 1)
+            check(first[width*40*4:] != render(handle, width)[width*40*4:], "page body did not change")
+            click(handle, session, forward, 18, 2)
+            click(handle, session, forward, 18, 2, False)
+            click(handle, session, back, 18, 1)
+            click(handle, session, back, 18, 0)
+            check(render(handle, width) == first, "first page did not round-trip")
+            page(editor, doc, 0)
+            check(render(editor, 1280) == initial, "other editor moved")
+        check(call("editor_resize", handle, 1280, 800) == 0, "thumbnail view")
+        click(handle, session, 40, 250, 1)
+        click(handle, session, 40, 250, 1, False)
+        check(call("editor_pointer", handle, session, 0, 40, 230, 0) == -2, "thumbnail gutter accepted")
+        click(handle, session, 40, 60, 0)
+    click(viewer, doc, 1046, 18, 1)
+    check(call("editor_set_session", viewer, locked) == 0, "switch PDF")
+    page(viewer, locked, 0)
+    check(call("editor_pointer", viewer, doc, 0, 1046, 18, 0) == STALE and not drain(), "old tab input accepted")
+    check(call("editor_set_session", viewer, doc) == 0, "restore PDF")
+    check(snapshots == [read("session_snapshot", s) for s in (doc, locked)], "navigation changed history")
+    return transitions
+
+
 def run(root):
     sdk = Library(root)
     call, read = sdk.call, sdk.read
@@ -87,11 +155,14 @@ def run(root):
             check(call("session_readonly", doc, 0) == 0 and render(editor, width) == writable
                   and render(viewer, width) == protected, "restored access changed viewer rights")
 
+        transitions = check_navigation(sdk, doc, locked, editor, viewer, restricted, render)
         check(call("editor_dispatch", viewer, doc, 0, rotate) == READ_ONLY and
               call("editor_dispatch", restricted, locked, 0, rotate) == READ_ONLY, "viewer accepted edit")
         check(read("session_export", locked, 0) == data and
               call("session_acknowledge_save", locked, 0) == READ_ONLY, "read-only export contract")
         check(call("editor_dispatch", editor, doc, 0, rotate) == 1, "restored editor rejected rotation")
+        check(call("editor_pointer", viewer, doc, 0, 1046, 18, 0) == STALE,
+              "old revision accepted after rotation")
         pages = inspect(read("session_export", doc, 1))
         check(pages == [(420, 90, ["Page 1"]), (421, 90, ["Page 2"]), (422, 180, ["Page 3"])],
               "rotation changed content or annotation ownership")
@@ -103,7 +174,8 @@ def run(root):
         status = call("runtime_destroy", sdk.runtime)
         sdk.lib.k_exit()
     check(status == 0, "destroy SDK runtime")
-    return dict(ok=True, widths=[640, 1280], viewer=True, readonly=True, writableRestored=True, sourceRetry=True, saveRetries=2)
+    return dict(ok=True, widths=[640, 1280], navigationWidths=[640, 899, 900, 1280], pageChanges=transitions,
+                viewer=True, readonly=True, writableRestored=True, sourceRetry=True, saveRetries=2)
 
 
 if __name__ == "__main__":

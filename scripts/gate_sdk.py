@@ -18,6 +18,9 @@ from toolchain import ROOT, dump_json, k_compiler, require_current_build, sha256
 OUT = ROOT / "target/verification/sdk"
 PREVIOUS = ROOT / "verification/abi"
 CONSUMER = ROOT / "scripts/native/sdk_consumer.c"
+PDF_EXPECTED = dict(ok=True, widths=[640, 1280], navigationWidths=[640, 899, 900, 1280],
+                    pageChanges=([1, 2, 1, 0] * 4 + [1, 0]) * 2 + [1], viewer=True,
+                    readonly=True, writableRestored=True, sourceRetry=True, saveRetries=2)
 SERVER_EXPECTED = dict(tls=True, batch_recovered=True, rejected_weak_deployment=True, readonly_status=True,
                        live_acl=True, revision=1)
 SMOKE = {"ok": True, "rejected": True, "approved": True, "frameChanged": True, "revision": 1}
@@ -31,6 +34,7 @@ def inputs():
         files.extend(sorted((PREVIOUS / version).glob("*")))
     files.extend(ROOT / f"scripts/{s}.py" for s in (
         "sdk_cases", "test_sdk_mcp", "generate_fixtures", "test_sdk_rooms", "test_sdk_review",
+        "test_sdk_pdf_viewer", "test_pdf_desktop", "aster_journeys",
         "sdk_walk", "gate_collaboration", "test_sdk_embedded", "test_sdk_runtime", "test_sdk_server", "test_sdk_selection", "sdk_contract"))
     files.extend(row[1] for row in cases())
     return {str(f.relative_to(ROOT)): sha256_file(f) for f in files}
@@ -143,6 +147,7 @@ def check_report(report):
     check(report["ok"] is True and report["gate"] == "sdk"
           and report.get("preview2_abi") == 43 and report.get("preview4_abi") == 53
           and report.get("preview5_abi") == 56 and report.get("selection") == EXPECTED_SELECTION
+          and json.dumps(report.get("pdf_viewer"), sort_keys=True) == json.dumps(PDF_EXPECTED, sort_keys=True)
           and report.get("runtime") == EXPECTED_RUNTIME
           and report.get("direct_edit") == EXPECTED_EMBEDDED and report.get("server") == SERVER_EXPECTED
           and report.get("previous_abi") == 34 and report.get("save_recovery") is True
@@ -174,6 +179,7 @@ def gate():
         report["preview4_abi"] = check_preview(root, env, 4, 53)
         report["preview5_abi"] = check_preview(root, env, 5, 56)
         for section, script, options in (("selection", "test_sdk_selection", []),
+                                         ("pdf_viewer", "test_sdk_pdf_viewer", []),
                                          ("runtime", "test_sdk_runtime", []),
                                          ("server", "test_sdk_server", ["--server", root / SERVER])):
             output = subprocess.check_output([sys.executable, "-B", ROOT / f"scripts/{script}.py",
