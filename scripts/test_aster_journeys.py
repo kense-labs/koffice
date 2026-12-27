@@ -35,6 +35,24 @@ class AsterJourneys(unittest.TestCase):
             altered = j.evaluate(row, {**data, key: "old"})["probe"]
             self.assertEqual(altered["mismatches"], [key])
 
+    def test_b_save_must_keep_a_dirty_unwritten_and_undoable(self):
+        state = dict(activeTab=0, saveCount=1, tabs=[dict(dirty=False, undoDepth=0, redoDepth=0),
+                                                    dict(dirty=True, undoDepth=1, redoDepth=0)])
+        check = j.check_isolated_sheet_save
+        check(state, b"old", b"updated", b"old")
+        for hidden, visible in ((b"updated", b"updated"), (b"old", b"old")):
+            with self.assertRaises(ValueError):
+                check(state, hidden, visible, b"old")
+        for key, value in (("activeTab", 1), ("saveCount", 0), ("saveCount", 2)):
+            with self.assertRaises(ValueError):
+                check({**state, key: value}, b"old", b"updated", b"old")
+        for i in (0, 1):
+            for key in ("dirty", "undoDepth", "redoDepth"):
+                invalid = deepcopy(state)
+                invalid["tabs"][i][key] = 1 - state["tabs"][i][key]
+                with self.assertRaises(ValueError):
+                    check(invalid, b"old", b"updated", b"old")
+
     def test_original_workbook_has_formula_and_no_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / "input.xlsx"

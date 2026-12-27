@@ -234,6 +234,15 @@ def edit_formula_entry(row, path, step, cleared, result):
     require(state["saveCount"] == state["undoDepth"] == 1 and not state["dirty"], "sheet save failed")
 
 
+def check_isolated_sheet_save(state, hidden, visible, original):
+    # saveCount records successful saves on the active tab, not host write attempts.
+    require(state["activeTab"] == 0 and state["saveCount"] == 1
+            and [t["dirty"] for t in state["tabs"]] == [False, True]
+            and [t["undoDepth"] for t in state["tabs"]] == [0, 1]
+            and [t["redoDepth"] for t in state["tabs"]] == [0, 0]
+            and hidden == original and visible != original, "Saving B failed to isolate A")
+
+
 def spreadsheet(row, directory):
     a, b = directory / "A.xlsx", directory / "B.xlsx"
     workbook(a)
@@ -254,21 +263,37 @@ def spreadsheet(row, directory):
         result["sheet-name-preserved"] = sheet["sheetNames"] == ["执行看板"]
         return result
     result = {"initial-file": sheet_summary(a), "no-initial-history": reopen(a)["undoDepth"] == 0}
-    edit = dict(action="set_cell", row=0, col=0, text=value(row, "edit"))
+    commands = {s["id"]: s["acl"] for s in row["steps"]}
+    for step, shortcut in (("select", "Meta+A"), ("commit", "Enter"), ("save-b", "Meta+s")):
+        require(f'key = "{shortcut}"' in commands[step], f"Changed spreadsheet shortcut {step}")
+    edit = [dict(action="input", type="click", x=210, y=125),
+            dict(action="input", type="key", key="a", mods=1),
+            *(dict(action="input", type="text", text=char) for char in value(row, "edit")),
+            dict(action="input", type="key", key="Enter")]
+    save_b = [*edit, dict(action="input", type="click", x=70, y=882),
+              dict(action="input", type="key", key="s", mods=1)]
+    original = a.read_bytes()
     shutil.copyfile(a, b)
     tabs, clean = tab_snapshot(a, b, [])
-    _, changed = tab_snapshot(a, b, [edit])
+    committed, changed = tab_snapshot(a, b, edit)
+    require([t["undoDepth"] for t in committed] == [0, 1] and a.read_bytes() == b.read_bytes() == original,
+            "Committing A changed B history or wrote either file")
+    state = desktop([b, a], save_b)
+    check_isolated_sheet_save(state, a.read_bytes(), b.read_bytes(), original)
+    result["b-unchanged"] = sheet_summary(b)
     result.update({"a-initial-label": tabs[1]["name"], "b-initial-label": tabs[0]["name"],
                    "a-initially-clean": clean[1], "b-initially-clean": clean[0],
                    "a-dirty": changed[1], "b-clean": changed[0]})
     for key, extra in (("a-file", []), ("undo-file", [UNDO, SAVE]), ("redo-file", [UNDO, SAVE, REDO, SAVE])):
         workbook(a)
         shutil.copyfile(a, b)
-        actions = [edit, dict(action="switch_tab", index=0), SAVE, dict(action="switch_tab", index=1), SAVE]
+        actions = [*save_b, dict(action="input", type="click", x=255, y=882), SAVE]
         state = desktop([b, a], actions + extra)
         require(state["saveCount"] == 1 + len(extra)//2 and not state["dirty"], "wrong A save count")
         result[key] = sheet_summary(a)
-        result["b-unchanged"] = sheet_summary(b)
+        require(state["activeTab"] == 1 and sheet_summary(b) == result["b-unchanged"]
+                and not state["tabs"][0]["dirty"] and state["tabs"][0]["undoDepth"] == 0,
+                "A history changed B")
     result["reopened-no-history"] = reopen(a)["undoDepth"] == 0
     result["reopened-cell"] = sheet_summary(a)["firstCell"]
     return result
