@@ -8,6 +8,36 @@
     "质量、形式化与发行": ["sdk.formal", "sdk.pure-k", "sdk.distribution", "enterprise.support"]
   },
   "partial_tests": {
+    "scripts/test_pdf_desktop.py": [
+      "scenario.pdf-journeys.rotation-undo-redo-file-fidelity",
+      "scenario.pdf-journeys.search-navigation-and-clear",
+      "scenario.pdf-journeys.page-reorder-file-fidelity",
+      "scenario.pdf-journeys.page-deletion-and-undo",
+      "scenario.pdf-journeys.new-text-annotation-save-reopen",
+      "scenario.pdf-keyboard-regressions.backspace-edits-text",
+      "scenario.pdf-keyboard-regressions.keyboard-save-keeps-text-editing",
+      "scenario.pdf-keyboard-regressions.text-undo-redo-preserves-annotation",
+      "scenario.pdf-keyboard-regressions.saving-does-not-add-undo-step",
+      "scenario.pdf-text-edit-regressions.text-edit-after-toolbar-focus",
+      "wps.pdf-edit"
+    ],
+    "scripts/test_pdf_pages.py": [
+      "scenario.pdf-journeys.page-reorder-file-fidelity",
+      "scenario.pdf-journeys.page-deletion-and-undo"
+    ],
+    "scripts/test_pdf_extract.py": [
+      "scenario.pdf-journeys.page-extraction-file-fidelity",
+      "scenario.pdf-journeys.page-splitting-file-fidelity",
+      "wps.pdf-tools"
+    ],
+    "scripts/test_pdf_merge.py": [
+      "scenario.pdf-journeys.merge-file-upload-and-undo",
+      "wps.pdf-tools"
+    ],
+    "scripts/test_pdf_insert.py": [
+      "scenario.pdf-journeys.blank-page-insertion-and-undo",
+      "wps.pdf-edit"
+    ],
     "scripts/test_controlled_drafts.py": ["wps.collaboration", "enterprise.convergence", "enterprise.customer-contract", "enterprise.customer-report"],
     "scripts/test_sdk_selection.py": ["sdk.embedded", "wps.calc-grid"],
     "tests/test_aster_cli_values.py": ["cli.copy-sheet", "cli.set"],
