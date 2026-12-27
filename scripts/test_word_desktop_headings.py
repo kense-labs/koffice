@@ -84,14 +84,17 @@ def audit(ref, root):
                 write(path, base)
                 state = desktop([path], end + [dict(right, x=width-88)], width=width)
                 require(state["dialog"] == 1 and not state["dirty"], f"Find at {width}px")
-                # Return to the left edge and compare Bold against its keyboard shortcut.
-                state = desktop([path], [SELECT] + end + [left]*6 + [dict(right, x=247, y=80), SAVE],
-                                width=width)
-                require(state["dialog"] == 0 and state["undoDepth"] == 1, f"Bold at {width}px")
-                bold = entries(path)
-                write(path, base)
-                desktop([path], [SELECT, key("b", 1), SAVE])
-                require(bold == entries(path) and bold[DOC] != plain, f"wrong style at {width}px")
+                # Return to the left edge and compare each target with
+                # the package produced by the corresponding shortcut.
+                for x, letter, mods in ((176, "b", 1), (204, "i", 1), (232, "u", 1), (260, "x", 5)):
+                    write(path, base)
+                    actions = [SELECT] + end + [left]*6 + [dict(right, x=x, y=80), SAVE]
+                    state = desktop([path], actions, width=width)
+                    require(state["dialog"] == 0 and state["undoDepth"] == 1, f"{letter} at {width}px")
+                    result = entries(path)
+                    write(path, base)
+                    desktop([path], [SELECT, key(letter, mods), SAVE])
+                    require(result == entries(path) and result[DOC] != plain, f"wrong {letter} at {width}px")
         check(base, [key(str(level), 9)], level, (1, 0), expected=styled)
         check(base, [key(str(level), 10), UNDO], 0, (0, 1), expected=base)
         check(base, [key(str(level), 10), UNDO, REDO], level, (1, 0), expected=styled)

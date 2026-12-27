@@ -159,6 +159,17 @@ fn word_ribbon_shift(width: i64, scroll: i64) -> i64 {
     return if limit == 0 { 0 } else { RIBBON_GUTTER - clamp(scroll,0,limit) };
 }
 
+// Compact clipboard icons free enough room for all four formatting
+// targets before the right scroll gutter even at the 320 px minimum.
+fn word_font_origin(width: i64) -> i64
+    ensures compact: width < 320 || width > 700 || result == 132
+    ensures accessible: width < 320 || width > 700 || result+31+117 <= width-31
+    ensures full: (width >= 320 && width <= 700) || result == 203
+{
+    if width >= 320 && width <= 700 { return 132; }
+    return 203;
+}
+
 fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, collapsed: bool, english: bool,
                       enabled: bool[8] = [true; 8], heading: i64 = 0, scroll: i64 = 0) {
     let p = kgpui_theme::palette(theme, surface);
@@ -204,11 +215,29 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
     }
     if calc { return; }
     let dx = word_ribbon_shift(w,scroll);
-    ribbon_button(c, dx + 40, -1, if english { "Copy style" } else { "复制格式" }, p);
-    ribbon_button(c, dx + 98, raster::ICON_SAVE, if english { "Paste style" } else { "粘贴格式" }, p);
-    ribbon_button(c, dx + 156, raster::ICON_HIGHLIGHT, if english { "Painter" } else { "格式刷" }, p);
-    ribbon_input(c, dx + 203, 42, 126, 24, if english { "Default font" } else { "默认字体" }, p);
-    ribbon_input(c, dx + 331, 42, 64, 24, "10.5", p);
+    let origin = word_font_origin(w);
+    let compact = origin < 203;
+    if compact {
+        for i in 2 {
+            let x = dx + 28 + i*38;
+            let d = if i == 0 { -1 } else { 1 };
+            let ink = if i == 0 { p.muted } else { p.line_strong };
+            raster::stroke_rect(c,x-6,63,11,13,1,ink);
+            raster::fill_rect(c,x-3,61,5,4,p.panel);
+            raster::stroke_rect(c,x-3,61,5,4,1,ink);
+            raster::fill_rect(c,x-4,67,9,6,p.panel);
+            raster::draw_line(c,x-3*d,69,x+5*d,69,ink);
+            raster::draw_line(c,x+2*d,66,x+5*d,69,ink);
+            raster::draw_line(c,x+2*d,72,x+5*d,69,ink);
+        }
+        raster::draw_icon(c,raster::ICON_HIGHLIGHT,dx+97,62,14,p.muted);
+    } else {
+        ribbon_button(c, dx + 40, -1, if english { "Copy style" } else { "复制格式" }, p);
+        ribbon_button(c, dx + 98, raster::ICON_SAVE, if english { "Paste style" } else { "粘贴格式" }, p);
+        ribbon_button(c, dx + 156, raster::ICON_HIGHLIGHT, if english { "Painter" } else { "格式刷" }, p);
+    }
+    ribbon_input(c, dx + origin, 42, 126, 24, if english { "Default font" } else { "默认字体" }, p);
+    ribbon_input(c, dx + origin+128, 42, 64, 24, "10.5", p);
     ribbon_input(c, dx + 738, 42, 96, 24, if english { "Line spacing" } else { "默认行距" }, p);
     let styles: const u8[:][4] = if english { ["Normal","Heading 1","Heading 2","Heading 3"] } else { ["正文","标题 1","标题 2","标题 3"] };
     let active = dx + STYLE_X+clamp(heading,0,3)*STYLE_STEP;
@@ -219,9 +248,9 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
     ribbon_caption(c, dx + 982, 95, if english { "Styles" } else { "样式" }, 9, p.muted);
     ribbon_caption(c, dx + 1163, 95, if english { "Editing" } else { "编辑" }, 9, p.muted);
     raster::fill_rect(c, dx + 1122, 41, 1, 65, p.line);
-    let fx = dx + 210;
+    let fx = dx + origin + 7;
     let fy = 74;
-    let cuts: i64[3] = [193,564,843];
+    let cuts: i64[3] = if compact { [127,488,843] } else { [193,564,843] };
     for cut in cuts { raster::fill_rect(c, dx + cut, 41, 1, 65, p.line); }
     ribbon_caption(c, dx + (cuts[0] + 10) / 2, 95, if english { "Clipboard" } else { "剪贴板" }, 9, p.muted);
     ribbon_caption(c, dx + (cuts[0] + cuts[1]) / 2, 95, if english { "Font" } else { "字体" }, 9, p.muted);

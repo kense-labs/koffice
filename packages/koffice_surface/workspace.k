@@ -2912,8 +2912,9 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         let level = koffice_surface::heading_event(tool,rt.ribbon.collapsed);
         if level >= 0 { return set_heading(ws,doc,sheet,calc,deck,md,pdoc,cm,level); }
         if ev.kind == kgpui_input::EVT_MOUSE_DOWN {
-            if !rt.ribbon.collapsed && ev.y >= 68 && ev.y < 93 && tool.x >= 202 && tool.x < 320 {
-                let style = min(4,(tool.x-202)/28+1);
+            let style_x = koffice_surface::word_font_origin(ws.width)-1;
+            if !rt.ribbon.collapsed && ev.y >= 68 && ev.y < 93 && tool.x >= style_x && tool.x < style_x+118 {
+                let style = min(4,(tool.x-style_x)/28+1);
                 return format_selection(ws,doc,sheet,calc,deck,md,pdoc,style,true,false);
             }
             let spec = koffice_surface::DocumentSurfaceSpec { width: ws.width, height: height,
