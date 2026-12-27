@@ -44,7 +44,6 @@ def exercise(app, aster, root):
     choose = click(640, 274)
     apply = click(780, 550)
     keyboard = [key("ArrowDown"), key("Enter"), key("Enter")]
-    narrow = [click(56, 709), click(180, 274), click(340, 550)]
     custom = [open_button, text("pt-BR"), key("Tab"), key("Enter")]
 
     def attempt(name, steps, *, source=xml, selection=select, byte_range=None, **kwargs):
@@ -83,7 +82,20 @@ def exercise(app, aster, root):
 
     check("pointer", [open_button, choose, apply], "en-GB")
     check("custom", custom, "pt-BR", locale="en-US")
-    check("narrow", narrow, "en-GB", width=420, dpr=2)
+    for width in (320, 375, 420):
+        trigger = click(56, 709)
+        path = root / f"controls-{width}.docx"
+        write(path, {**original, DOC: xml})
+        baseline = path.read_bytes()
+        for dpr in (1, 2):
+            for prefix in ([], [select]):
+                for button, zoom in ((trigger, 90), (click(width-148, 706), 80), (click(width-22, 706), 100)):
+                    state = desktop(app, path, [*prefix, button], width=width, dpr=dpr)
+                    assert bool(state["dialog"]) == (bool(prefix) and button == trigger), (width, dpr, state)
+                    assert state["zoomPct"] == zoom and state["undoDepth"] == state["saveCount"] == 0
+                    assert not state["dirty"] and path.read_bytes() == baseline
+            narrow = [trigger, click(width//2, 274), click(width-80, 550)]
+            check(f"narrow-{width}-{dpr}", narrow, "en-GB", width=width, dpr=dpr)
     check("no-latin", custom, "pt-BR", source=xml.replace(b' w:val="en-US"', b""))
     body = xml.replace(b"DEF", "合同A".encode(), 1)
     path, state, saved = attempt("unicode", [*custom, SAVE], source=body, selection=dict(select, start=6, end=4),
