@@ -88,6 +88,11 @@
     "tests/presentation_panels_test.k": [
       "wps.slides-author"
     ],
+    "tests/workspace_pdf_toolbar_test.k": [
+      "scenario.pdf-journeys.narrow-search-and-save-failure-feedback",
+      "scenario.pdf-journeys.rotation-save-refused-recovery",
+      "wps.pdf-edit"
+    ],
     "scripts/test_controlled_drafts.py": ["wps.collaboration", "enterprise.convergence", "enterprise.customer-contract", "enterprise.customer-report"],
     "scripts/test_sdk_selection.py": ["sdk.embedded", "wps.calc-grid"],
     "tests/test_aster_cli_values.py": ["cli.copy-sheet", "cli.set"],
