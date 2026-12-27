@@ -68,6 +68,7 @@
       "wps.slides-author"
     ],
     "scripts/test_aster_markdown_interactions.py": [
+      "scenario.controls-journeys.prompt-escape-stays-closed",
       "scenario.markdown-journeys.shortcuts-stay-inside-editor",
       "scenario.markdown-journeys.table-history-keeps-cell-selection",
       "scenario.markdown-journeys.split-task-checkbox-history"

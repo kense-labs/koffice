@@ -108,6 +108,15 @@ def exercise(app, root):
     check("Alpha", outside + [click(45, 110), key("a"), key("b")], "**Alpha**", (1, 0))
     check("Alpha", [click(619), key("b"), key("k"), key("s"), key("Escape", 0)],
           "Alpha", (0, 0), save=False)
+    # Confirm a real prompt first so a missing shortcut cannot look like cancellation.
+    prompt = [SOURCE, key("a"), key("k"), text("discard-me")]
+    path.write_text("Alpha", encoding="utf-8")
+    opened = desktop(app, path, prompt)
+    if not opened["mdPromptOpen"] or opened["dirty"] or path.read_bytes() != b"Alpha":
+        raise AssertionError(opened)
+    dismissed = prompt + [key("Escape", 0)]
+    check("Alpha", dismissed, "Alpha", (0, 0), save=False)
+    check("Alpha", dismissed + [key("b")], "**Alpha**", (1, 0))
     return count
 
 
