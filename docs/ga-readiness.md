@@ -130,6 +130,8 @@ just enterprise-release
 | `enterprise.private-deployment` | `private_cloud`、`offline` 两个环境均通过 `installed`、`upgraded`、`rolled_back`。离线环境 `external_network=false` |
 | `enterprise.support` | `open_p0` 和 `open_p1` 为零。数组 `pilots` 至少包含三个不同的 `host_sha256`。每个宿主 `consecutive_days` ≥ 30，`sessions` 为正整数，以 `crashes` 计的无崩溃会话比例 ≥ 99.95% |
 
+在试点现场运行 `python3 -B scripts/enterprise_support.py counts.json` 可预检支持指标。输入只含整数 `open_p0`、`open_p1` 和数组 `daily`。每天每个宿主一条记录，字段为 `host_sha256`、`day`（本地日期 YYYY-MM-DD）、`sessions`、`crashes`。零会话日也要记录。工具逐宿主检查整个上报区间，拒绝日期断档、重复、未来日期和异常计数，使用总崩溃会话数与总会话数计算比例。输出仅供现场核对。宿主独立性、上报完整性、实际支持演练和签发仍须单独核实。仓库测试只使用合成数据。
+
 原生回放为每种格式附带 `observations/sdk.native/<format>-walk.jsonl` 与 `<format>-replay.jsonl`，首项观测中该格式的 `walk_sha256` 和 `replay_sha256` 分别绑定原始文件。每行一项，记录 `phase`（walk 或 replay）、从 1 连续递增的 `seq`、`format`、`scope`、`candidate`、`artifact`、`action`、参数对象 `args` 和归一化状态摘要 `state_sha256`。逐行移除 `phase` 后计算 `canonical`，按顺序拼接每个摘要所代表的 32 个字节，再取 SHA-256 得到对应序列的 `digest` 或 `replay_digest`。受控原生驱动负责从实际 Bombadil 轨迹生成两份记录，留存原始轨迹供审查。
 
 Linux x64 在 Ubuntu LTS 上分别验收 X11 和 Wayland。首项观测的 `target` 为 `linux-x64`，`sessions` 恰好包含 `x11` 和 `wayland`。每个会话分别提供 64 位小写十六进制字符串 `session_id`、无符号 64 位整数 `seed` 和五格式的 `formats`。每种格式每个会话至少 100,000 步并完整回放。两会话的 ID 和种子各自不同。

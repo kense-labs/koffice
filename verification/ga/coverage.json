@@ -139,6 +139,7 @@
     "scripts/test_sdk_review.py": ["sdk.ai", "enterprise.customer-contract", "enterprise.customer-report"],
     "scripts/test_sdk_embedded.py": ["sdk.embedded", "sdk.ai", "sdk.storage"],
     "scripts/test_sdk_server.py": ["enterprise.private-deployment", "enterprise.persistence"],
+    "scripts/test_enterprise_support.py": ["enterprise.support"],
     "scripts/test_enterprise_postgres.py": ["enterprise.persistence"],
     "scripts/test_aster_word_parts.py": ["wps.writer-publish"],
     "scripts/gate_collaboration.py": ["wps.collaboration", "wps.writer-review", "enterprise.persistence", "enterprise.convergence", "enterprise.resilience"],

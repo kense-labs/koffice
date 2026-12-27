@@ -180,6 +180,7 @@ ga-readiness:
 
 # Keep enterprise acceptance independent of the developer preview channel
 gate-ga:
+    python3 -B scripts/test_enterprise_support.py
     python3 -B scripts/test_onsite_corpus.py
     python3 scripts/test_ga.py
     python3 scripts/gate_ga.py
