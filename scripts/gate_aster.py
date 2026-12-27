@@ -117,6 +117,7 @@ def native_report(binaries):
             and native["driver_source_sha256"] == sha256_file(ROOT / "scripts/native/workspace_events.m"),
             "missing or stale native evidence")
     package_release.check_native_word(native)
+    package_release.check_sheet_format(native)
     return native
 
 
@@ -178,7 +179,7 @@ def probe(group, lock, binaries):
         with independent_check(gaps, "native"):
             native = native_report(binaries)
             items["native"] = {k: native[k] for k in ("native_markdown", "native_markdown_modal",
-                                                       "word_narrow_zoom", "word_narrow_find")}
+                                                       "word_narrow_zoom", "word_narrow_find", "sheet_format_dialog")}
         with independent_check(gaps, "bombadil"):
             package_release.check_bombadil_report(report("bombadil"))
             items["bombadil"] = "walk and replay"

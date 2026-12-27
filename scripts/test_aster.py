@@ -83,6 +83,17 @@ class ReplacementChecks(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "inconsistent observation"):
                     a.markdown_summary(dict(data, rows=[{**row, **bad}]))
 
+    def test_native_sheet_dialog_requires_focus_return_and_system_preference(self):
+        for reduced in (False, True):
+            samples = [dict(phase=phase, dialog=dialog, reduced=reduced)
+                       for phase, dialog in (("open", 5), ("close", 0), ("return", 5))]
+            a.package_release.check_sheet_format(dict(sheet_format_dialog=samples))
+            for bad in (None, [], samples[:2], samples[::-1], [*samples[:2], dict(samples[2], dialog=0)],
+                        [samples[0], dict(samples[1], dialog=False), samples[2]],
+                        [dict(samples[0], reduced=1), *samples[1:]]):
+                with self.assertRaises(SystemExit):
+                    a.package_release.check_sheet_format(dict(sheet_format_dialog=bad))
+
     def test_native_word_requires_both_directions_and_find_at_all_widths(self):
         native = dict(word_narrow_zoom=[], word_narrow_find=[])
         for width in (320, 375, 420):

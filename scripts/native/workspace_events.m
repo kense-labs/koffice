@@ -68,6 +68,29 @@ static void exercise(NSWindow *window) {
     }
     const NSEventModifierFlags cmd = NSEventModifierFlagCommand;
     NSString *scenario = NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"];
+    if ([scenario hasPrefix:@"sheet-format-"]) {
+        // Separate run-loop turns let the application present each state.
+        BOOL close = ![scenario isEqualToString:@"sheet-format-open"];
+        BOOL reopen = [scenario isEqualToString:@"sheet-format-return"];
+        click(window, 970, 96);
+        fprintf(stderr, "KOFFICE_FORMAT open %ld reduce=%d\n", (long)window.windowNumber,
+                (int)NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion);
+        if (close) {
+            [NSTimer scheduledTimerWithTimeInterval:0.35 repeats:NO block:^(NSTimer *timer) {
+                if (!window.isKeyWindow || window.firstResponder != window.contentView) return;
+                click(window, 790, 163);
+                fprintf(stderr, "KOFFICE_FORMAT close %ld\n", (long)window.windowNumber);
+                if (reopen) {
+                    [NSTimer scheduledTimerWithTimeInterval:0.35 repeats:NO block:^(NSTimer *next) {
+                        if (!window.isKeyWindow || window.firstResponder != window.contentView) return;
+                        key(window, @"\r", 36, 0);
+                        fprintf(stderr, "KOFFICE_FORMAT return %ld\n", (long)window.windowNumber);
+                    }];
+                }
+            }];
+        }
+        return;
+    }
     if ([scenario isEqualToString:@"word-view"]) {
         CGFloat width = window.contentView.bounds.size.width;
         int pages = width == 320 ? 3 : width == 375 ? 2 : 0;

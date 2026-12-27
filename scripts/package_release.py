@@ -63,6 +63,16 @@ def check_collaboration_reports(collaboration: dict, native: dict) -> None:
         raise SystemExit("Missing native formatting, fill or restore evidence")
 
 
+def check_sheet_format(native):
+    samples = native.get("sheet_format_dialog")
+    if not isinstance(samples, list) or len(samples) != 3:
+        raise SystemExit("Missing sheet dialog evidence")
+    for row, (phase, dialog) in zip(samples, (("open", 5), ("close", 0), ("return", 5))):
+        if (not isinstance(row, dict) or row.get("phase") != phase or type(row.get("dialog")) is not int
+                or row["dialog"] != dialog or type(row.get("reduced")) is not bool):
+            raise SystemExit("Invalid sheet dialog focus or preference evidence")
+
+
 def check_native_word(native):
     zoom, find = native.get("word_narrow_zoom"), native.get("word_narrow_find")
     widths = (320, 375, 420)
@@ -126,6 +136,7 @@ def check_release_reports() -> None:
 
     native = reports["native-e2e"]
     check_native_word(native)
+    check_sheet_format(native)
     formatting = native.get("native_markdown", {})
     modal = native.get("native_markdown_modal", {})
     if (native.get("driver_builder") != sha256_file(ROOT / "scripts/gate_native_e2e.py")

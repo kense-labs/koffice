@@ -114,6 +114,31 @@ def check_review_xml(path, initial_text):
             "Resolved status or reply linkage did not persist")
 
 
+def check_sheet_format(driver, stage, env, report):
+    path = stage / "format.xlsx"
+    shutil.copyfile(ROOT / "verification/fixtures/xlsx/sheet_01.xlsx", path)
+    original = sha256_file(path)
+    samples = report["sheet_format_dialog"] = []
+    phases = ["open", "close", "return"]
+    for index, phase in enumerate(phases):
+        scenario = "sheet-format-" + phase
+        output = stage / (scenario + ".json")
+        launch = run_driver([driver, "--gui", "--gui-max-frames", "220", "--output-state", output,
+                             "--width", "1280", "--height", "468", "--locale", "zh-CN", "--open", path],
+                            stage, dict(env, KOFFICE_APPKIT_SCENARIO=scenario), 60)
+        window = re.search(r"KOFFICE_APPKIT_READY window=(\d+)", launch.stderr)[1]
+        markers = re.findall(r"KOFFICE_FORMAT (\w+) (\d+)", launch.stderr)
+        require(markers == [(step, window) for step in phases[:index+1]], f"{scenario} incomplete: {markers}")
+        preferences = re.findall(r"KOFFICE_FORMAT open \d+ reduce=([01])", launch.stderr)
+        require(len(preferences) == 1, "Missing AppKit motion setting")
+        state = json.loads(output.read_bytes())
+        require(state["ok"] and state["surface"] == "spreadsheet" and state["path"] == str(path)
+                and state["dialog"] == (0 if phase == "close" else 5)
+                and state["saveCount"] == state["undoDepth"] == 0 and not state["dirty"]
+                and original == sha256_file(path), f"{scenario} unexpected state: {state}")
+        samples.append(dict(phase=phase, dialog=state["dialog"], reduced=preferences[0] == "1"))
+
+
 def check_narrow_word(driver, stage, env, report):
     doc = stage / "narrow.docx"
     shutil.copyfile(ROOT / "verification/fixtures/docx/doc_01.docx", doc)
@@ -369,6 +394,7 @@ def check_window(stage, env, report):
         require(reopened["ok"] and not reopened["dirty"] and reopened["path"] == str(file),
                 f"Production reopen failed for {file.name}")
     check_narrow_word(driver, stage, env, report)
+    check_sheet_format(driver, stage, env, report)
     check_review_window(driver, stage, env, report)
     check_live_notes(driver, stage, env, report)
     check_native_edits(driver, stage, env, report)
