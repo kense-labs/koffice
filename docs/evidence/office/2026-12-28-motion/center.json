@@ -1,0 +1,7 @@
+[
+  {"action":"select_range","row":0,"col":0,"rows":2,"cols":3},
+  {"action":"open_dialog","kind":5},
+  {"action":"input","type":"key","key":"Tab","mods":0},
+  {"action":"input","type":"key","key":"Enter","mods":0},
+  {"action":"save"}
+]

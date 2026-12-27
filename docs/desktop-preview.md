@@ -24,6 +24,8 @@ bin/koffice --open work/doc_01.docx --open work/sheet_01.xlsx --gui
 
 在本地 DOCX 的一段文字中点击，再用功能区的正文、标题 1、标题 2、标题 3 按钮设置整段样式。可用 ⌘ 或 Ctrl 配合 Alt 和 1 至 3 应用标题，Ctrl+Shift+N 恢复正文。保存后重开，确认标题样式和段内文字都保留。
 
+窄窗中点击标签行右侧的箭头，可翻到“视图”或“审阅”。点击“视图”可缩小、恢复到 100% 或放大。“布局”支持适应宽度、整页与标尺。“引用”可在标题之间跳转。状态栏空间不足时用星号标记未保存的修改。
+
 在本地 DOCX 的同一段内选中一段文字，点击状态栏的“校对语言”。可以从列表中选取或输入 `pt-BR` 之类的标记，再点“应用”。选择“跟随样式”再点“应用”，可清除选区内直接指定的拉丁文字语言。只点“跟随样式”会修改草稿，按 Escape 可以取消。Tab 键依次切换到“跟随样式”“应用”“取消”，Shift+Tab 反向切换。一次撤销会恢复原值，东亚和复杂文字的独立设置保持不变。可通过[脚本](cli.md#设置所选文字的校对语言)处理同样的选区。
 
 打开 `work/sheet_01.xlsx` 并选中带数字格式的单元格。网格按单元格的格式显示常用小数、千分位、百分比、美元、科学计数法、日期和时间。公式栏及编辑操作使用原值或公式。日期支持 1900 和 1904 两种系统。复杂自定义格式、分数格式和越界日期回退为原值。部分字体和数字格式按钮目前仅供预览。
@@ -31,6 +33,19 @@ bin/koffice --open work/doc_01.docx --open work/sheet_01.xlsx --gui
 在本地 XLSX 工作簿中，点击公式栏内的文字定位光标，或选中单元格后按 Enter 从末尾编辑。按 ⌘A 或 Ctrl+A 全选格内文字。按住 Shift 再按方向键、Home 或 End 可扩展选区。输入文字会替换选区，Delete 或 Backspace 清除选区。按 Enter 提交并下移，Tab 提交并右移，Escape 放弃本次编辑。单次输入上限为 256 个 UTF-8 字节，包含保留的原文字。编辑期间的草稿不会逐键进入撤销历史。
 
 在本地 XLSX 工作簿里，选中单格，或按住 Shift 点击另一格选中矩形区域。点击“对齐”组的左对齐、水平居中、右对齐、顶端对齐、垂直居中或底端对齐按钮。每次修改整个选区可用一次撤销恢复，保存后重新打开可看到对齐效果。该操作暂不支持在线协作、受保护工作表或 CSV、TSV、XLS 和 ODS 文件。
+
+点击“对齐”组底部的下拉箭头，或在结束格内编辑后按 ⌘1 或 Ctrl+1，打开“设置单元格格式”。点击一个对齐方式立即应用。键盘操作时，Tab 和 Shift+Tab 可在六个对齐按钮和关闭按钮间循环，上下键切换水平与垂直两行，按 Enter 应用。按 Escape 可关闭对话框。通过下拉箭头打开时，关闭后焦点回到该入口，再按 Enter 可重新打开。此对话框目前只提供对齐方式。
+
+自动化示例用[五步脚本](evidence/office/2026-12-28-motion/center.json)将示例工作簿的 A1 到 C2 水平居中。脚本在副本上操作。输出状态应为 `dialog=0`、`undoDepth=1`、`saveCount=1` 和 `dirty=false`。从仓库根目录运行以下命令。
+
+```sh
+workbook_dir=$(mktemp -d)
+cp verification/fixtures/xlsx/sheet_01.xlsx "$workbook_dir/sheet.xlsx"
+target/bin/koffice --open "$workbook_dir/sheet.xlsx" \
+  --script docs/evidence/office/2026-12-28-motion/center.json \
+  --output-state "$workbook_dir/state.json"
+cat "$workbook_dir/state.json"
+```
 
 `work/list.xls` 和 `work/list.ods` 可试用单表文字和数值编辑。XLS 仅支持部分 BIFF8 文件，文字需等长替换。ODS 仅支持简单单元格。两者均不支持公式编辑。
 
