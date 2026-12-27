@@ -98,7 +98,11 @@ fn test_workspace_docx_review_native_input_save_reopen() {
     assert(doc.text_pool[..] == body && doc.blocks.len == 1);
     assert(koffice_workspace::dispatch_ui_event(ws, open, doc, sheet, calc, deck, md, pdoc, cm));
     assert(koffice_workspace::dispatch_ui_event(ws, card, doc, sheet, calc, deck, md, pdoc, cm));
-    assert(koffice_workspace::dispatch_ui_event(ws, resolve, doc, sheet, calc, deck, md, pdoc, cm));
+    // The second open file adds a bottom tab bar below the editor and status bar.
+    let height = koffice_workspace::editor_height(ws);
+    assert(height < ws.height && ws.tabs[1].review.active_id == id);
+    let reopen = kgpui_input::UiEvent { kind: kgpui_input::EVT_MOUSE_DOWN, x: 1130, y: height-50, .. };
+    assert(koffice_workspace::dispatch_ui_event(ws, reopen, doc, sheet, calc, deck, md, pdoc, cm));
     assert(!doc.comments[0].resolved && ws.tabs[1].dirty && ws.tabs[1].undo_depth == 1);
     assert(koffice_workspace::dispatch_ui_event(ws, close, doc, sheet, calc, deck, md, pdoc, cm));
     assert(ws.tabs[1].overlay.active_pane == ui_dialogs::PANE_NONE);
