@@ -82,14 +82,14 @@ def value(row, step):
     return json.loads(match[1])
 
 
-def desktop(paths, actions):
+def desktop(paths, actions, *, width=1280):
     root = paths[0].parent
     script = root / "inputs.json"
     script.write_text(json.dumps(actions, ensure_ascii=False), encoding="utf-8")
     args = [APP]
     for path in paths:
         args.extend(["--open", path])
-    run = subprocess.run([*args, "--script", script, "--width", "1280", "--height", "900"],
+    run = subprocess.run([*args, "--script", script, "--width", str(width), "--height", "900"],
                          cwd=root, capture_output=True, timeout=30)
     require(run.returncode == 0, f"desktop rejected {actions}: {run.stderr[:200]}")
     state = json.loads(run.stdout)

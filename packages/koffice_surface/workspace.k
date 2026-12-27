@@ -2374,7 +2374,7 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
     if t.surface == kgpui_theme::SURFACE_DOCUMENT {
         let spec = koffice_surface::DocumentSurfaceSpec {
             width: ws.width, height: height, theme_mode: ws.theme_mode,
-            ribbon_collapsed: t.ribbon.collapsed, show_ruler: false,
+            ribbon_collapsed: t.ribbon.collapsed, ribbon_scroll: t.ribbon.scroll_left, show_ruler: false,
             zoom_pct: t.zoom_pct, scroll_y: t.scroll_y, dirty: t.dirty, english: ws.locale == i18n::LOCALE_EN_US,
             show_review_pane: t.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS,
             proofing_enabled: ws.session.port == 0 && t.text_format == 0,
@@ -2756,7 +2756,12 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         if nw == ws.width && nh == ws.height { return false; }
         ws.width = nw;
         ws.height = nh;
-        for i in ws.tabs.len { ui_chrome::resize(ws.tabs[i].ribbon, nw); }
+        for i in ws.tabs.len {
+            ui_chrome::resize(ws.tabs[i].ribbon, nw);
+            if ws.tabs[i].surface == kgpui_theme::SURFACE_DOCUMENT {
+                ws.tabs[i].ribbon.scroll_left = clamp(ws.tabs[i].ribbon.scroll_left,0,koffice_surface::word_ribbon_limit(nw));
+            }
+        }
         if policy::tab_index_valid(ws.active_tab,ws.tabs.len) && ws.tabs[ws.active_tab].surface == kgpui_theme::SURFACE_PRESENTATION {
             let height = editor_height(ws);
             reveal_slide(ws.tabs[ws.active_tab],deck,nw,height);
@@ -2885,12 +2890,30 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
             }
         }
     }
+    var word_find = false;
     if rt.surface == kgpui_theme::SURFACE_DOCUMENT && !rt.ime_composing && !cm.open && rt.overlay.active_dialog == ui_dialogs::DIALOG_NONE {
-        let level = koffice_surface::heading_event(ev,rt.ribbon.collapsed);
+        var tool = ev;
+        if ev.kind == kgpui_input::EVT_MOUSE_DOWN && !rt.ribbon.collapsed && ev.y >= 36 && ev.y < 110 {
+            if ev.x < 0 || ev.x >= ws.width { return false; }
+            let gutter = koffice_surface::RIBBON_GUTTER;
+            let limit = koffice_surface::word_ribbon_limit(ws.width);
+            if limit > 0 && (ev.x < gutter || ev.x >= ws.width-gutter) {
+                let margin = koffice_surface::RIBBON_MARGIN;
+                let top = koffice_surface::RIBBON_TOP;
+                if ev.x >= margin && ev.x < ws.width-margin && ev.y >= top && ev.y < top+koffice_surface::RIBBON_HEIGHT {
+                    ws.tabs[ws.active_tab].ribbon.scroll_left = koffice_surface::word_ribbon_page(
+                        ws.width,clamp(rt.ribbon.scroll_left,0,limit),ev.x >= gutter);
+                }
+                return true;
+            }
+            tool.x -= koffice_surface::word_ribbon_shift(ws.width,rt.ribbon.scroll_left);
+            word_find = ev.y >= 41 && ev.y < 95 && tool.x >= 1131 && tool.x < 1163;
+        }
+        let level = koffice_surface::heading_event(tool,rt.ribbon.collapsed);
         if level >= 0 { return set_heading(ws,doc,sheet,calc,deck,md,pdoc,cm,level); }
         if ev.kind == kgpui_input::EVT_MOUSE_DOWN {
-            if !rt.ribbon.collapsed && ev.y >= 68 && ev.y < 93 && ev.x >= 202 && ev.x < 320 {
-                let style = min(4,(ev.x-202)/28+1);
+            if !rt.ribbon.collapsed && ev.y >= 68 && ev.y < 93 && tool.x >= 202 && tool.x < 320 {
+                let style = min(4,(tool.x-202)/28+1);
                 return format_selection(ws,doc,sheet,calc,deck,md,pdoc,style,true,false);
             }
             let spec = koffice_surface::DocumentSurfaceSpec { width: ws.width, height: height,
@@ -3095,7 +3118,7 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
                     let kind = if duplicate { EDIT_DUPLICATE_SLIDE } else { EDIT_DELETE_SLIDE };
                     return commit_local(ws,doc,sheet,calc,deck,md,pdoc,Edit { kind: kind, .. },"");
                 }
-            } else if t.surface == kgpui_theme::SURFACE_DOCUMENT && y >= 41 && y < 95 && !t.ribbon.collapsed && x >= 1131 && x < 1163 {
+            } else if word_find {
                 action = ui_shortcuts::CMD_FIND;
             } else if y >= lo.status_bar.y {
                 let zoom_action = if t.surface == kgpui_theme::SURFACE_SPREADSHEET {

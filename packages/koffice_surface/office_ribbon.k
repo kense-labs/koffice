@@ -2,6 +2,7 @@
 namespace koffice_surface;
 import std;
 import koffice_raster;
+import koffice_raster.shadow;
 import koffice_i18n;
 import kgpui;
 
@@ -84,8 +85,82 @@ fn heading_event(ev: const kgpui_input::UiEvent&, collapsed: bool) -> i64 {
     return -1;
 }
 
+const RIBBON_MARGIN: i64 = 4;
+const RIBBON_WIDTH: i64 = 27;
+const RIBBON_TOP: i64 = 41;
+const RIBBON_HEIGHT: i64 = 63;
+const RIBBON_GUTTER: i64 = RIBBON_MARGIN + RIBBON_WIDTH;
+
+// The panel has its own 94% alpha before the disabled control's group
+// opacity is applied. Keep the intermediate premultiplied channels wide.
+fn ribbon_button_channel(value: i64, opacity: i64) -> i64 {
+    let alpha = 240 * opacity / 255;
+    let source = (value * 240 + 127) / 255;
+    return source * opacity / 255 + (value * (255 - alpha) + 127) / 255;
+}
+
+fn ribbon_border_channel(accent: i64, line: i64) -> i64 {
+    return (accent * 18 + line * 82 + 50) / 100;
+}
+
+fn ribbon_scroll_button(c: raster::Canvas&, p: kgpui_theme::Palette, w: i64, forward: bool, enabled: bool) {
+    let x = if forward { w - RIBBON_GUTTER } else { RIBBON_MARGIN };
+    let y = RIBBON_TOP;
+    let bw = RIBBON_WIDTH;
+    let bh = RIBBON_HEIGHT;
+    let color = p.accent;
+    let line = p.line;
+    let opacity = if enabled { 255 } else { 97 };
+    let border = raster::rgba(ribbon_border_channel(color.r,line.r),ribbon_border_channel(color.g,line.g),
+                              ribbon_border_channel(color.b,line.b),opacity);
+    let panel = raster::rgb(ribbon_button_channel(p.panel.r,opacity),ribbon_button_channel(p.panel.g,opacity),
+                            ribbon_button_channel(p.panel.b,opacity));
+    raster::box_shadow_clipped(c,x,y,bw,bh,0,3,12,raster::rgba(20,27,43,(opacity + 5) / 10),0,36,w,110);
+    raster::fill_rounded_rect(c,x,y,bw,bh,7,border);
+    raster::fill_rounded_rect(c,x+1,y+1,bw-2,bh-2,6,panel);
+    let accent = raster::rgba(color.r,color.g,color.b,opacity);
+    let dir = if forward { 1 } else { -1 };
+    let cx = x + bw / 2;
+    let cy = y + bh / 2;
+    raster::draw_line(c,cx - dir * 2,cy - 4,cx + dir * 2,cy,accent);
+    raster::draw_line(c,cx + dir * 2,cy,cx - dir * 2,cy + 4,accent);
+}
+
+// The expanded Word panel spans 1204 px. Reserve both arrow gutters
+// only when the panel overflows. Keep one style tile visible across pages.
+fn word_ribbon_limit(width: i64) -> i64
+    ensures bounded: result >= 0 && result <= 946
+    ensures fits: (width >= 320 && width < 1204) || result == 0
+    ensures reaches_end: width < 320 || width >= 1204 || result == 1266 - width
+{
+    if width < 320 || width >= 1204 { return 0; }
+    return 1266 - width;
+}
+
+fn word_ribbon_page(width: i64, current: i64, forward: bool) -> i64
+    requires narrow: width >= 320 && width < 1204
+    requires visible: current >= 0 && current <= 1266-width
+    ensures in_range: result >= 0 && result <= 1266-width
+    ensures moves_right: !forward || current == 1266-width || result > current
+    ensures moves_left: forward || current == 0 || result < current
+    ensures overlap: result-current <= width-128 && current-result <= width-128
+{
+    let step = width-128;
+    if forward {
+        if current+step > 1266-width { return 1266-width; }
+        return current+step;
+    }
+    if current < step { return 0; }
+    return current-step;
+}
+
+fn word_ribbon_shift(width: i64, scroll: i64) -> i64 {
+    let limit = word_ribbon_limit(width);
+    return if limit == 0 { 0 } else { RIBBON_GUTTER - clamp(scroll,0,limit) };
+}
+
 fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, collapsed: bool, english: bool,
-                      enabled: bool[8] = [true; 8], heading: i64 = 0) {
+                      enabled: bool[8] = [true; 8], heading: i64 = 0, scroll: i64 = 0) {
     let p = kgpui_theme::palette(theme, surface);
     let slides = surface == kgpui_theme::SURFACE_PRESENTATION;
     let calc = surface == kgpui_theme::SURFACE_SPREADSHEET;
@@ -128,37 +203,45 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
         return;
     }
     if calc { return; }
-    ribbon_button(c, 40, -1, if english { "Copy style" } else { "复制格式" }, p);
-    ribbon_button(c, 98, raster::ICON_SAVE, if english { "Paste style" } else { "粘贴格式" }, p);
-    ribbon_button(c, 156, raster::ICON_HIGHLIGHT, if english { "Painter" } else { "格式刷" }, p);
-    ribbon_input(c, 203, 42, 126, 24, if english { "Default font" } else { "默认字体" }, p);
-    ribbon_input(c, 331, 42, 64, 24, "10.5", p);
-    ribbon_input(c, 738, 42, 96, 24, if english { "Line spacing" } else { "默认行距" }, p);
+    let dx = word_ribbon_shift(w,scroll);
+    ribbon_button(c, dx + 40, -1, if english { "Copy style" } else { "复制格式" }, p);
+    ribbon_button(c, dx + 98, raster::ICON_SAVE, if english { "Paste style" } else { "粘贴格式" }, p);
+    ribbon_button(c, dx + 156, raster::ICON_HIGHLIGHT, if english { "Painter" } else { "格式刷" }, p);
+    ribbon_input(c, dx + 203, 42, 126, 24, if english { "Default font" } else { "默认字体" }, p);
+    ribbon_input(c, dx + 331, 42, 64, 24, "10.5", p);
+    ribbon_input(c, dx + 738, 42, 96, 24, if english { "Line spacing" } else { "默认行距" }, p);
     let styles: const u8[:][4] = if english { ["Normal","Heading 1","Heading 2","Heading 3"] } else { ["正文","标题 1","标题 2","标题 3"] };
-    let active = STYLE_X+clamp(heading,0,3)*STYLE_STEP;
+    let active = dx + STYLE_X+clamp(heading,0,3)*STYLE_STEP;
     raster::fill_rounded_rect(c, active, 44, 64, 48, 7, accent);
     raster::fill_rounded_rect(c, active+1, 45, 62, 44, 6, p.panel_strong);
-    for i in 4 { raster::draw_text(c, STYLE_X+9+i*STYLE_STEP, 60, styles[i], 11, if i == heading { accent } else { p.ink }); }
-    raster::draw_icon(c, raster::ICON_SEARCH, 1140, 61, 14, p.muted);
-    ribbon_caption(c, 982, 95, if english { "Styles" } else { "样式" }, 9, p.muted);
-    ribbon_caption(c, 1163, 95, if english { "Editing" } else { "编辑" }, 9, p.muted);
-    raster::fill_rect(c, 1122, 41, 1, 65, p.line);
-    let fx = 210;
+    for i in 4 { raster::draw_text(c, dx + STYLE_X+9+i*STYLE_STEP, 60, styles[i], 11, if i == heading { accent } else { p.ink }); }
+    raster::draw_icon(c, raster::ICON_SEARCH, dx + 1140, 61, 14, p.muted);
+    ribbon_caption(c, dx + 982, 95, if english { "Styles" } else { "样式" }, 9, p.muted);
+    ribbon_caption(c, dx + 1163, 95, if english { "Editing" } else { "编辑" }, 9, p.muted);
+    raster::fill_rect(c, dx + 1122, 41, 1, 65, p.line);
+    let fx = dx + 210;
     let fy = 74;
     let cuts: i64[3] = [193,564,843];
-    for cut in cuts { raster::fill_rect(c, cut, 41, 1, 65, p.line); }
-    ribbon_caption(c, (cuts[0] + 10) / 2, 95, if english { "Clipboard" } else { "剪贴板" }, 9, p.muted);
-    ribbon_caption(c, (cuts[0] + cuts[1]) / 2, 95, if english { "Font" } else { "字体" }, 9, p.muted);
-    ribbon_caption(c, (cuts[1] + cuts[2]) / 2, 95, if english { "Alignment" } else { "段落" }, 9, p.muted);
+    for cut in cuts { raster::fill_rect(c, dx + cut, 41, 1, 65, p.line); }
+    ribbon_caption(c, dx + (cuts[0] + 10) / 2, 95, if english { "Clipboard" } else { "剪贴板" }, 9, p.muted);
+    ribbon_caption(c, dx + (cuts[0] + cuts[1]) / 2, 95, if english { "Font" } else { "字体" }, 9, p.muted);
+    ribbon_caption(c, dx + (cuts[1] + cuts[2]) / 2, 95, if english { "Alignment" } else { "段落" }, 9, p.muted);
     for i in 3 { raster::draw_icon(c, raster::ICON_BOLD + i, fx + i * 28, fy, 12, p.muted); }
     raster::draw_text(c, fx + 93, fy - 2, "S     A     x₂     x²", 12, p.muted);
     raster::draw_icon(c, raster::ICON_TABLE, fx + 186, fy, 12, p.muted);
     for i in 4 {
-        let ax = cuts[1] + 16 + i * 30;
+        let ax = dx + cuts[1] + 16 + i * 30;
         for j in 3 {
             let len = if j == 1 && i < 3 { 8 } else { 13 };
             raster::fill_rect(c, ax + (13 - len) * i / 2, fy + j * 5, len, 1, p.muted);
         }
+    }
+    let limit = word_ribbon_limit(w);
+    if limit > 0 {
+        raster::fill_rect(c,0,36,RIBBON_GUTTER,74,p.panel);
+        raster::fill_rect(c,w-RIBBON_GUTTER,36,RIBBON_GUTTER,74,p.panel);
+        ribbon_scroll_button(c,p,w,false,scroll > 0);
+        ribbon_scroll_button(c,p,w,true,scroll < limit);
     }
 }
 

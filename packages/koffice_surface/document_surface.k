@@ -25,6 +25,7 @@ struct DocumentSurfaceSpec {
     caret_paragraph: i64 = 0,
     caret_byte: i64 = 0,
     anchor_byte: i64 = 0,
+    ribbon_scroll: i64 = 0,
 }
 
 fn document_word_count(doc: const writer::WriterDocument&) -> i64 {
@@ -395,7 +396,7 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
     let heading = if spec.caret_paragraph > 0 && spec.caret_paragraph <= doc.blocks.len {
         doc.blocks[spec.caret_paragraph-1].heading_level
     } else { 0 };
-    draw_office_ribbon(c, spec.width, kgpui_theme::SURFACE_DOCUMENT, spec.theme_mode, spec.ribbon_collapsed, spec.english,[true; 8],heading);
+    draw_office_ribbon(c, spec.width, kgpui_theme::SURFACE_DOCUMENT, spec.theme_mode, spec.ribbon_collapsed, spec.english,[true; 8],heading,spec.ribbon_scroll);
     let sy = lo.status_bar.y;
     raster::fill_rect(c, 0, sy, spec.width, lo.status_bar.h, pal.panel);
     raster::fill_rect(c, 0, sy, spec.width, 1, pal.line);

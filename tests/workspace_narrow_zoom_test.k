@@ -46,3 +46,26 @@ fn test_word_narrow_status_zoom_accepts_real_clicks() {
         assert(ws.tabs[0].zoom_pct == 90);
     }
 }
+
+fn test_word_ribbon_pages_cover_every_heading_and_find() {
+    for index in 884 {
+        let width = 320+index;
+        let end = koffice_surface::word_ribbon_limit(width);
+        var offset = 0;
+        var seen = 0;
+        for step in 7 {
+            let dx = koffice_surface::word_ribbon_shift(width,offset);
+            for level in 4 {
+                let x = 853 + level*66 + dx;
+                if x >= 31 && x+64 <= width-31 { seen = seen | (1 << level); }
+            }
+            offset = koffice_surface::word_ribbon_page(width,offset,true);
+        }
+        assert(seen == 15 && offset == end);
+        assert(1147+koffice_surface::word_ribbon_shift(width,offset) == width-88);
+        for step in 7 { offset = koffice_surface::word_ribbon_page(width,offset,false); }
+        assert(offset == 0);
+    }
+    assert(koffice_surface::word_ribbon_shift(1204,946) == 0);
+    assert(koffice_surface::word_ribbon_shift(1280,946) == 0);
+}

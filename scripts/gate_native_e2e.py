@@ -114,25 +114,32 @@ def check_review_xml(path, initial_text):
             "Resolved status or reply linkage did not persist")
 
 
-def check_narrow_zoom(driver, stage, env, report):
+def check_narrow_word(driver, stage, env, report):
     doc = stage / "narrow.docx"
     shutil.copyfile(ROOT / "verification/fixtures/docx/doc_01.docx", doc)
     original = sha256_file(doc)
     results = report["word_narrow_zoom"] = []
+    searches = report["word_narrow_find"] = []
     for width in (320, 375, 420):
-        for scenario, expected in (("word-minus", 80), ("word-plus", 100)):
+        for scenario, expected in (("word-minus", 80), ("word-plus", 100), ("word-find", 90)):
             out = stage / f"{scenario}-{width}.json"
             launch = run_driver([driver, "--gui", "--gui-max-frames", "100", "--output-state", out,
                           "--width", str(width), "--height", "720", "--open", doc],
                          stage, dict(env, KOFFICE_APPKIT_SCENARIO=scenario), 60)
-            windows = re.findall(r"KOFFICE_APPKIT_ZOOM window=(\d+) width=(\d+)", launch.stderr)
+            find = scenario == "word-find"
+            marker = "FIND" if find else "ZOOM"
+            windows = re.findall(rf"KOFFICE_APPKIT_{marker} window=(\d+) width=(\d+)", launch.stderr)
             require(len(windows) == 1 and int(windows[0][0]) > 0 and int(windows[0][1]) == width,
                     f"{scenario} did not reach a {width}px key window: {windows}")
             state = json.loads(out.read_text(encoding="utf-8"))
             require(state["ok"] and state["surface"] == "document" and state["path"] == str(doc)
-                    and not state["dirty"] and state["zoomPct"] == expected and sha256_file(doc) == original,
+                    and state["dialog"] == int(find) and not state["dirty"]
+                    and state["zoomPct"] == expected and sha256_file(doc) == original,
                     f"{scenario} at {width}px: {state}")
-            results.append({"width": width, "action": scenario, "zoomPct": state["zoomPct"]})
+            if find:
+                searches.append({"width": width, "dialog": state["dialog"]})
+            else:
+                results.append({"width": width, "action": scenario, "zoomPct": state["zoomPct"]})
 
 
 def check_review_window(driver, stage, env, report):
@@ -361,7 +368,7 @@ def check_window(stage, env, report):
         reopened = json.loads(run([PRODUCTION, "--open", file], stage, env, 30).stdout)
         require(reopened["ok"] and not reopened["dirty"] and reopened["path"] == str(file),
                 f"Production reopen failed for {file.name}")
-    check_narrow_zoom(driver, stage, env, report)
+    check_narrow_word(driver, stage, env, report)
     check_review_window(driver, stage, env, report)
     check_live_notes(driver, stage, env, report)
     check_native_edits(driver, stage, env, report)

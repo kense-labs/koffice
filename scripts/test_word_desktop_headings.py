@@ -39,11 +39,11 @@ def audit(ref, root):
     path = root / "标题 headings.docx"
     checks = 0
 
-    def check(before, actions, level, history, *, other=None, expected=None):
+    def check(before, actions, level, history, *, other=None, expected=None, width=1280):
         nonlocal checks
         write(path, before)
         prefix = [dict(action="switch_tab", index=0)] if other else []
-        state = desktop([path, other] if other else [path], prefix + [SELECT] + actions + [SAVE])
+        state = desktop([path, other] if other else [path], prefix + [SELECT] + actions + [SAVE], width=width)
         require(not state["dirty"] and state["saveCount"] == 1, "save did not complete")
         require((state["paragraph"], state["anchorByte"], state["caretByte"]) == (1, 8, 1), "selection changed")
         require((state["undoDepth"], state["redoDepth"]) == history, "bad history")
@@ -72,6 +72,26 @@ def audit(ref, root):
 
     for level in (1, 2, 3):
         styled = check(base, [button(level)], level, (1, 0))
+        if level == 2:
+            for width in (320, 375, 420):
+                # Page past the right edge. The disabled arrow must consume
+                # clicks without editing the document or moving the selection.
+                right = dict(action="input", type="click", x=width-17, y=72)
+                left = dict(right, x=17)
+                end = [left] + [right]*6
+                check(base, end + [dict(button(2), x=width-218)], 2, (1, 0),
+                      width=width, expected=styled)
+                write(path, base)
+                state = desktop([path], end + [dict(right, x=width-88)], width=width)
+                require(state["dialog"] == 1 and not state["dirty"], f"Find at {width}px")
+                # Return to the left edge and compare Bold against its keyboard shortcut.
+                state = desktop([path], [SELECT] + end + [left]*6 + [dict(right, x=247, y=80), SAVE],
+                                width=width)
+                require(state["dialog"] == 0 and state["undoDepth"] == 1, f"Bold at {width}px")
+                bold = entries(path)
+                write(path, base)
+                desktop([path], [SELECT, key("b", 1), SAVE])
+                require(bold == entries(path) and bold[DOC] != plain, f"wrong style at {width}px")
         check(base, [key(str(level), 9)], level, (1, 0), expected=styled)
         check(base, [key(str(level), 10), UNDO], 0, (0, 1), expected=base)
         check(base, [key(str(level), 10), UNDO, REDO], level, (1, 0), expected=styled)

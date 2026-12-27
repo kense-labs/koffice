@@ -68,6 +68,14 @@ static void exercise(NSWindow *window) {
     }
     const NSEventModifierFlags cmd = NSEventModifierFlagCommand;
     NSString *scenario = NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"];
+    if ([scenario isEqualToString:@"word-find"]) {
+        CGFloat width = window.contentView.bounds.size.width;
+        for (int i = 0; i < 6; ++i) click(window, width - 17, 72);
+        click(window, width - 88, 72);
+        fprintf(stderr, "KOFFICE_APPKIT_FIND window=%ld width=%ld\n",
+                (long)window.windowNumber, (long)width);
+        return;
+    }
     if ([scenario isEqualToString:@"word-minus"] || [scenario isEqualToString:@"word-plus"]) {
         NSSize size = window.contentView.bounds.size;
         CGFloat x = size.width - ([scenario isEqualToString:@"word-minus"] ? 148 : 22);
