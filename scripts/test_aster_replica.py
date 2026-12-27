@@ -67,10 +67,10 @@ def exercise(cli, reference):
         stale.write_bytes(b"\x00")
         source = "中文🌍中文中文"
 
-        def guarded(peer, cmd, op, before, after, *args):
+        def guarded(peer, cmd, op, before, after, *args, inline=False):
             sv = read(peer, before)
             current.write_bytes(base64.b64decode(sv, validate=True))
-            use_file = cmd in ("mutate", "checkpoint")
+            use_file = cmd in ("mutate", "checkpoint") and not inline
             wrong = ["--if-state-vector-input", stale] if use_file else ["--if-state-vector", "AA=="]
             valid = ["--if-state-vector-input", current] if use_file else ["--if-state-vector", sv]
             original = snapshot(peer[1])
@@ -126,6 +126,13 @@ def exercise(cli, reference):
             totals["updates"] += 1
 
         for peer, client in peers:
+            # Both replicas have converged. Check the inline guard and payload
+            # independently of the file-based preconditions used above.
+            text = source + " / inline"
+            mutation = dict(type="markdown-replace", expectedMarkdown=source, markdown=text)
+            guarded(peer, "mutate", "inline-edit", source, text, "--mutation", json.dumps(mutation), inline=True)
+            guarded(peer, "checkpoint", "inline-checkpoint", text, text, inline=True)
+            change(peer, "restore", text, source)
             for cmd in ("checkpoint", "leave"):
                 receipt = guarded(peer, cmd, cmd, source, source)
                 state = inspect(peer, client, source)

@@ -1,6 +1,7 @@
 """Aster replacement checks. Local probes can block a release, never grant a receipt."""
 import argparse
 from collections import Counter
+import importlib
 import json
 import os
 from pathlib import Path
@@ -128,6 +129,13 @@ def probe(group, lock, binaries):
                        check=True, env=dict(os.environ, KOFFICE_CLI=str(cli)))
         items["inventory"] = cli_data
         items["native_cases"] = test_aster_cli_native.exercise(cli)
+        reference = baseline.aster_office_baseline()
+        items["paired_cases"] = {}
+        for file in aster_cli_contract.PAIRED_SAMPLES:
+            module = importlib.import_module(Path(file).stem)
+            items["paired_cases"][file] = module.exercise(cli, reference)
+        if items["paired_cases"]["scripts/test_aster_collab_options.py"]["presenceDirections"] != 2:
+            gaps.append("Missing bidirectional session presence observations")
         items["values"] = ga.parse(subprocess.check_output(
             [sys.executable, "-B", ROOT / "tests/test_aster_cli_values.py"], cwd=ROOT, timeout=120,
             env=dict(os.environ, KOFFICE_CLI=str(cli))))

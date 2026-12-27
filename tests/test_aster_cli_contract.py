@@ -89,9 +89,29 @@ class AsterContractTests(unittest.TestCase):
             self.assertIn("--threshold", self.commands[command]["independentSamples"])
             self.assertIn("--sqref", self.commands[command]["independentSamples"])
             self.assertIn("--formula2", self.commands[command]["independentSamples"])
-        self.assertEqual(self.commands["watch"]["status"], "unverified")
+        self.assertEqual(self.commands["watch"]["status"], "partial")
+        self.assertEqual(self.commands["collab watch"]["status"], "unverified")
         self.assertEqual(self.data["unknown"], [])
         self.assertEqual(self.data["summary"]["unknown"], len(self.data["unknown"]))
+
+    def test_paired_flags_require_their_own_registered_probe(self):
+        def covered(test, key):
+            rows = {k: dict(options=v["options"]) for k, v in self.commands.items()}
+            contract.attach_samples(rows, dict(partial_tests={test: [key]}, bindings={}))
+            return {k: set(v["sampleSources"][0]["options"]) for k, v in rows.items()
+                    if v.get("sampleSources")}
+
+        preview = "scripts/test_aster_preview_contract.py"
+        self.assertEqual(covered(preview, "cli.watch"),
+                         {"watch": {"--json", "--timeout-ms", "--poll-ms", "--port"}})
+        self.assertEqual(covered(preview, "wps.automation"), {})
+        replica = covered("scripts/test_aster_replica.py", "wps.collaboration")
+        self.assertEqual(replica["collab find"], {"--json", "--find", "--limit"})
+        self.assertNotIn("--if-state-vector-input", replica["collab apply"])
+        self.assertNotIn("collab session", replica)
+        self.assertNotIn("collab watch", replica)
+        self.assertEqual(covered("scripts/test_aster_skill_assets.py", "wps.automation")["skills get"],
+                         {"--json", "--full"})
 
     def test_dynamic_option_provenance(self):
         files = self.data["testFiles"]

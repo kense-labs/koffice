@@ -70,8 +70,8 @@ SAMPLE_OPTIONS = {
             "--period", "--color", "--bar-color", "--min", "--max", "--min-length", "--max-length",
             "--midpoint", "--mid-point", "--min-color", "--mid-color", "--max-color", "--show-value",
             "--icon-set", "--icons", "--reverse", "--threshold"], "recalculate": ["--output"],
-    "collab create": ["--artifact-id", "--kind", "--client-id", "--actor-id", "--actor-kind", "--mode", "--namespace"],
-    "collab join": ["--input", "--artifact-id", "--kind", "--client-id", "--actor-id", "--actor-kind", "--mode", "--namespace"],
+    "collab create": ["--operation-id", "--artifact-id", "--kind", "--client-id", "--actor-id", "--actor-kind", "--mode", "--namespace"],
+    "collab join": ["--operation-id", "--input", "--artifact-id", "--kind", "--client-id", "--actor-id", "--actor-kind", "--mode", "--namespace"],
     "collab inspect": [], "collab diff": ["--output", "--state-vector", "--state-vector-input"], "collab sync-step1": ["--output"],
     "collab encode-update": ["--input", "--output"], "collab handle-message": ["--input", "--output"],
 }
@@ -1162,6 +1162,9 @@ class Probe:
         values = '{"column":0,"criteria":{"type":"values","values":["Open","Closed"],"includeBlanks":true}}'
         limit = '{"column":2,"criteria":{"type":"greater-than","value":"100"}}'
         dynamic = '{"column":1,"criteria":{"type":"dynamic","kind":"this-month"}}'
+        error = self.run("add", BOOK, "/Sheet1", "--type", "auto-filter", "--range", "A1:C20",
+                         "--clear-filters", reject=True)
+        self.check("filter.clear_on_add", error["code"], "use.cli.invalid_usage")
         added = self.run("add", BOOK, "/Sheet1", "--type", "auto-filter", "--range", "A1:C20",
                          "--filter", values, "--filter", limit, "--output", book, dest=book)
         self.check("filter.add", [added["operation"], added["path"]], ["add-spreadsheet-auto-filter", path])

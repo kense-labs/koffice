@@ -37,6 +37,42 @@ SHEET_SAMPLES = {
 }
 
 
+# Commands with additional dual-CLI probes run by gate_aster. These samples
+# describe the specific arguments checked, never whole-command equivalence.
+IDENTITY = {"--actor-id", "--artifact-id", "--operation-id", "--mode", "--kind"}
+PAIRED_SAMPLES = {
+    "scripts/test_aster_preview_contract.py": {
+        "watch": ({"--port", "--poll-ms", "--timeout-ms"}, "长时监听、大文件与并发写入"),
+        "view": ({"--timeout-ms"}, "双端校验超时参数和错误，成功截图仅在 KOffice 端执行"),
+    },
+    "scripts/test_aster_discovery.py": {
+        name: (set(), "完整帮助文本、版本发布策略及别名")
+        for name in ("help", "version", "native help", "collab help", "skills help")
+    },
+    "scripts/test_aster_skill_assets.py": {
+        "skills " + verb: ({"--full"} if verb == "get" else set(), "安装损坏和平台差异")
+        for verb in ("get", "list", "path", "manifest")
+    },
+    "scripts/test_aster_replica.py": {
+        "collab read": (set(), "非 Markdown 副本"),
+        "collab find": ({"--find", "--limit"}, "跨段搜索及非 Markdown 副本"),
+        "collab mutate": (IDENTITY | {"--if-state-vector", "--if-state-vector-input", "--mutation",
+                                      "--mutation-input"}, "非 Markdown 变更和权限切换"),
+        "collab checkpoint": (IDENTITY | {"--if-state-vector", "--if-state-vector-input"}, "并发检查点"),
+        "collab apply": (IDENTITY | {"--input", "--if-state-vector"}, "乱序并发历史"),
+        "collab leave": (IDENTITY | {"--if-state-vector"}, "多客户端竞态"),
+    },
+    "scripts/test_aster_collab_options.py": {
+        "collab handle-message": (IDENTITY | {"--if-state-vector", "--if-state-vector-input"}, "异常消息及重连"),
+        "collab apply": (IDENTITY | {"--if-state-vector-input"}, "多文档及网络故障"),
+        "collab leave": (IDENTITY | {"--if-state-vector-input"}, "多方并发退出"),
+        "collab session": ({"--actor-name", "--actor-color", "--actor-avatar-url", "--poll-ms",
+                            "--timeout-ms"}, "Windows 会话及长连接重连"),
+    },
+}
+AUTOMATION = {"help", "version", "native help", "collab help"}
+
+
 def function(text, name):
     match = re.search(r"(?ms)^[^\n]*\bfn " + re.escape(name) + r"\s*\(.*?^\}", text)
     if not match:
@@ -297,10 +333,20 @@ def attach_samples(commands, coverage):
         (NATIVE_TEST, {cmd: (flags, "空副本以外的同步、权限、重试及完整响应字段" if cmd.startswith("collab ")
                             else "复杂文档、失败分支及完整响应字段") for cmd, flags in native.items()}),
     ]
+    # The add command must reject this update-only flag without any writes.
+    catalogs.append((NATIVE_TEST, {"add": ({"--clear-filters"}, "仅覆盖 add 拒绝清空筛选的分支")}))
+    catalogs.extend(PAIRED_SAMPLES.items())
     for file, catalog in catalogs:
-        literals = set(FLAG.findall((ROOT / file).read_text("utf-8")))
+        source = (ROOT / file).read_text("utf-8")
+        literals = set(FLAG.findall(source))
+        if file == "scripts/test_aster_replica.py" and "from test_aster_cell_styles import invoke" in source:
+            # The common JSON launcher supplies only the envelope flag here.
+            helper = (ROOT / "scripts/test_aster_cell_styles.py").read_text("utf-8")
+            literals.update({"--json"} & set(FLAG.findall(helper)))
         for name, (flags, remaining) in catalog.items():
             key = "wps.collaboration" if name.startswith("collab ") else "cli." + name
+            if name in AUTOMATION or name.startswith("skills "):
+                key = "wps.automation"
             assignment = registered(coverage, key, file)
             if not assignment:
                 continue
