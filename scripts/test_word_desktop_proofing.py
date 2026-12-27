@@ -118,6 +118,16 @@ def exercise(app, aster, root):
                         ("bad-tag", [open_button, text("en_US"), apply])):
         _, state, saved = attempt(name, steps)
         assert state["dialog"] != 0 and not state["dirty"] and state["undoDepth"] == 0 and saved == xml
+    # Collapse the nested list, click back into the field and commit a replacement.
+    field = click(640, 215)
+    check("field-focus", [open_button, escape, field, text("pt-BR"), key("Tab"), key("Enter")],
+          "pt-BR", locale="en-US")
+    for locale in ("zh-CN", "en-US"):
+        for name, dismiss in (("cancel", [text("pt-BR"), click(680, 550)]),
+                              ("nested-escape", [escape, escape])):
+            _, state, saved = attempt(f"{locale}-{name}", [open_button, *dismiss, SAVE], locale=locale)
+            assert state["dialog"] == 0 and not state["dirty"] and state["undoDepth"] == 0
+            assert state["saveCount"] == 1 and saved == xml
     existing = xml.replace(b'en-US', b'pt-BR')
     _, state, saved = attempt("no-suggestion", [open_button, key("Enter"), key("Enter"), SAVE],
                               source=existing, selection=middle)

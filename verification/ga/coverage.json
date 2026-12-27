@@ -47,6 +47,9 @@
       "wps.pdf-edit"
     ],
     "scripts/test_word_desktop_proofing.py": [
+      "scenario.controls-journeys.localized-dialog-close",
+      "scenario.controls-journeys.base-control-layout",
+      "scenario.controls-journeys.picker-search-and-nested-escape",
       "scenario.controls-journeys.proofing-pointer-close",
       "scenario.controls-journeys.proofing-keyboard-without-query",
       "scenario.controls-journeys.proofing-custom-draft-and-tab",
