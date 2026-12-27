@@ -1,0 +1,793 @@
+{
+  "diagnostic_only": true,
+  "revision": "a24ecc6ea3c68ee8abdc6d6ec0157ecd428ecd6e",
+  "matrix_sha256": "2dcb26a1872e6508842fc2d9617e4b4ebce5a5df9c07ca4df225eb824452ecae",
+  "inputs": {
+    "scripts/gate_bombadil_markdown.py": "3b9572e01224e2c440f5e2e9ca114106b81b997918ea09e39256a7d6b799052b",
+    "verification/bombadil/markdown.ts": "7fa630691983a5e910350f1f060e657c16c1104d8178e96a1ac54af66019caea",
+    "target/sdk/koffice/sdk.json": "fd34ea5fcf2731502e31af33a269d7a7201995157c41e06e79a734b83fa7c21d",
+    "target/bin/koffice": "bdb29054910e055f6af1ea8369e2fefd0aff558dd260095e7d253bd55a48d4d9",
+    "verification/baseline/office.json": "e05c422657b1f2775e015257cc0e3a2abfb76fca192d4ba56ddc571bada28134",
+    "scripts/enterprise_markdown.py": "20c475a6217812655888df507f015cde63b0d48ef577f7200f1fd718befc3b8f",
+    "scripts/gate_bombadil.py": "d9c48cc7e17191940f9835a709ed440611b91f346e9d5f09bac06abcd6cb6224",
+    "scripts/toolchain.py": "576700bb4955e846152081547c7e124d9b9a3cad1965074dd1c74efe8f91e401"
+  },
+  "summary": {
+    "engine": {
+      "text_match": 204,
+      "structure_match": 6,
+      "save_match": 6,
+      "url_match": 18
+    },
+    "desktop": {
+      "edited": 210,
+      "rule_serialized": 3,
+      "table_serialized": 3,
+      "dismissed": 18
+    },
+    "shortcut_probes": 132,
+    "shortcut_rejections": 0,
+    "scenarios": 234,
+    "complete": 0
+  },
+  "observations": [
+    {
+      "id": "scenario.markdown-matrix.visual-save-meta-s",
+      "mode": "visual",
+      "shortcut": "Meta+S",
+      "expected": {
+        "markdown": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "saved": [
+          "**Alpha**"
+        ],
+        "counts": {}
+      },
+      "engine": {
+        "accepted": true,
+        "hr": 0,
+        "table": 0,
+        "callbackCount": 1,
+        "mode": 0,
+        "dirtyBefore": true,
+        "dirtyAfter": false,
+        "saving": false,
+        "undoDepth": 1,
+        "redoDepth": 0,
+        "validUrl": false,
+        "alternateUrl": false,
+        "saved": [
+          "**Alpha**"
+        ],
+        "history": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "comparison": "save_match"
+      },
+      "desktop": {
+        "actions": [
+          {
+            "action": "input",
+            "type": "click",
+            "x": 1136,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "a",
+            "mods": 1
+          },
+          {
+            "action": "input",
+            "type": "click",
+            "x": 215,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "s",
+            "mods": 1
+          }
+        ],
+        "exit": 0,
+        "error": "",
+        "trigger": "edited",
+        "state": {
+          "mdBytes": 9,
+          "mdMode": 0,
+          "mdAnchor": 2,
+          "mdHead": 7,
+          "mdPromptOpen": false,
+          "saveCount": 1,
+          "contentGen": 1,
+          "dirty": false
+        },
+        "file": "**Alpha**"
+      },
+      "gaps": [
+        "native_selection_and_focus",
+        "visual_editor"
+      ],
+      "scenario_passed": false
+    },
+    {
+      "id": "scenario.markdown-matrix.visual-save-control-s",
+      "mode": "visual",
+      "shortcut": "Control+S",
+      "expected": {
+        "markdown": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "saved": [
+          "**Alpha**"
+        ],
+        "counts": {}
+      },
+      "engine": {
+        "accepted": true,
+        "hr": 0,
+        "table": 0,
+        "callbackCount": 1,
+        "mode": 0,
+        "dirtyBefore": true,
+        "dirtyAfter": false,
+        "saving": false,
+        "undoDepth": 1,
+        "redoDepth": 0,
+        "validUrl": false,
+        "alternateUrl": false,
+        "saved": [
+          "**Alpha**"
+        ],
+        "history": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "comparison": "save_match"
+      },
+      "desktop": {
+        "actions": [
+          {
+            "action": "input",
+            "type": "click",
+            "x": 1136,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "a",
+            "mods": 1
+          },
+          {
+            "action": "input",
+            "type": "click",
+            "x": 215,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "s",
+            "mods": 2
+          }
+        ],
+        "exit": 0,
+        "error": "",
+        "trigger": "edited",
+        "state": {
+          "mdBytes": 9,
+          "mdMode": 0,
+          "mdAnchor": 2,
+          "mdHead": 7,
+          "mdPromptOpen": false,
+          "saveCount": 1,
+          "contentGen": 1,
+          "dirty": false
+        },
+        "file": "**Alpha**"
+      },
+      "gaps": [
+        "native_selection_and_focus",
+        "visual_editor"
+      ],
+      "scenario_passed": false
+    },
+    {
+      "id": "scenario.markdown-matrix.source-save-meta-s",
+      "mode": "source",
+      "shortcut": "Meta+S",
+      "expected": {
+        "markdown": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "saved": [
+          "**Alpha**"
+        ],
+        "counts": {}
+      },
+      "engine": {
+        "accepted": true,
+        "hr": 0,
+        "table": 0,
+        "callbackCount": 1,
+        "mode": 1,
+        "dirtyBefore": true,
+        "dirtyAfter": false,
+        "saving": false,
+        "undoDepth": 1,
+        "redoDepth": 0,
+        "validUrl": false,
+        "alternateUrl": false,
+        "saved": [
+          "**Alpha**"
+        ],
+        "history": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "comparison": "save_match"
+      },
+      "desktop": {
+        "actions": [
+          {
+            "action": "input",
+            "type": "click",
+            "x": 1190,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "click",
+            "x": 215,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "s",
+            "mods": 1
+          }
+        ],
+        "exit": 0,
+        "error": "",
+        "trigger": "edited",
+        "state": {
+          "mdBytes": 9,
+          "mdMode": 1,
+          "mdAnchor": 2,
+          "mdHead": 7,
+          "mdPromptOpen": false,
+          "saveCount": 1,
+          "contentGen": 1,
+          "dirty": false
+        },
+        "file": "**Alpha**"
+      },
+      "gaps": [
+        "native_selection_and_focus"
+      ],
+      "scenario_passed": false
+    },
+    {
+      "id": "scenario.markdown-matrix.source-save-control-s",
+      "mode": "source",
+      "shortcut": "Control+S",
+      "expected": {
+        "markdown": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "saved": [
+          "**Alpha**"
+        ],
+        "counts": {}
+      },
+      "engine": {
+        "accepted": true,
+        "hr": 0,
+        "table": 0,
+        "callbackCount": 1,
+        "mode": 1,
+        "dirtyBefore": true,
+        "dirtyAfter": false,
+        "saving": false,
+        "undoDepth": 1,
+        "redoDepth": 0,
+        "validUrl": false,
+        "alternateUrl": false,
+        "saved": [
+          "**Alpha**"
+        ],
+        "history": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "comparison": "save_match"
+      },
+      "desktop": {
+        "actions": [
+          {
+            "action": "input",
+            "type": "click",
+            "x": 1190,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "click",
+            "x": 215,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "s",
+            "mods": 2
+          }
+        ],
+        "exit": 0,
+        "error": "",
+        "trigger": "edited",
+        "state": {
+          "mdBytes": 9,
+          "mdMode": 1,
+          "mdAnchor": 2,
+          "mdHead": 7,
+          "mdPromptOpen": false,
+          "saveCount": 1,
+          "contentGen": 1,
+          "dirty": false
+        },
+        "file": "**Alpha**"
+      },
+      "gaps": [
+        "native_selection_and_focus"
+      ],
+      "scenario_passed": false
+    },
+    {
+      "id": "scenario.markdown-matrix.split-save-meta-s",
+      "mode": "split",
+      "shortcut": "Meta+S",
+      "expected": {
+        "markdown": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "saved": [
+          "**Alpha**"
+        ],
+        "counts": {}
+      },
+      "engine": {
+        "accepted": true,
+        "hr": 0,
+        "table": 0,
+        "callbackCount": 1,
+        "mode": 2,
+        "dirtyBefore": true,
+        "dirtyAfter": false,
+        "saving": false,
+        "undoDepth": 1,
+        "redoDepth": 0,
+        "validUrl": false,
+        "alternateUrl": false,
+        "saved": [
+          "**Alpha**"
+        ],
+        "history": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "comparison": "save_match"
+      },
+      "desktop": {
+        "actions": [
+          {
+            "action": "input",
+            "type": "click",
+            "x": 1242,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "click",
+            "x": 215,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "s",
+            "mods": 1
+          }
+        ],
+        "exit": 0,
+        "error": "",
+        "trigger": "edited",
+        "state": {
+          "mdBytes": 9,
+          "mdMode": 2,
+          "mdAnchor": 2,
+          "mdHead": 7,
+          "mdPromptOpen": false,
+          "saveCount": 1,
+          "contentGen": 1,
+          "dirty": false
+        },
+        "file": "**Alpha**"
+      },
+      "gaps": [
+        "native_selection_and_focus"
+      ],
+      "scenario_passed": false
+    },
+    {
+      "id": "scenario.markdown-matrix.split-save-control-s",
+      "mode": "split",
+      "shortcut": "Control+S",
+      "expected": {
+        "markdown": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "saved": [
+          "**Alpha**"
+        ],
+        "counts": {}
+      },
+      "engine": {
+        "accepted": true,
+        "hr": 0,
+        "table": 0,
+        "callbackCount": 1,
+        "mode": 2,
+        "dirtyBefore": true,
+        "dirtyAfter": false,
+        "saving": false,
+        "undoDepth": 1,
+        "redoDepth": 0,
+        "validUrl": false,
+        "alternateUrl": false,
+        "saved": [
+          "**Alpha**"
+        ],
+        "history": [
+          "Alpha",
+          "**Alpha**",
+          "**Alpha**"
+        ],
+        "comparison": "save_match"
+      },
+      "desktop": {
+        "actions": [
+          {
+            "action": "input",
+            "type": "click",
+            "x": 1242,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowLeft",
+            "mods": 0
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "ArrowRight",
+            "mods": 4
+          },
+          {
+            "action": "input",
+            "type": "click",
+            "x": 215,
+            "y": 18
+          },
+          {
+            "action": "input",
+            "type": "key",
+            "key": "s",
+            "mods": 2
+          }
+        ],
+        "exit": 0,
+        "error": "",
+        "trigger": "edited",
+        "state": {
+          "mdBytes": 9,
+          "mdMode": 2,
+          "mdAnchor": 2,
+          "mdHead": 7,
+          "mdPromptOpen": false,
+          "saveCount": 1,
+          "contentGen": 1,
+          "dirty": false
+        },
+        "file": "**Alpha**"
+      },
+      "gaps": [
+        "native_selection_and_focus"
+      ],
+      "scenario_passed": false
+    }
+  ],
+  "walks": {
+    "negative": {
+      "steps": 1,
+      "host_saves": 0,
+      "digest": "54ee3ee2728c75ee20d365681b82efe081757dc441d8e05e3d696d91cfbd49c4",
+      "trace_sha256": "b1bf9a6f71a858742f147efffce7219a78e1057d3a55f5b67f6e4f6f4e3d7a8d",
+      "last": "scenario.markdown-matrix.source-italic-button"
+    },
+    "duplicate": {
+      "steps": 10,
+      "host_saves": 1,
+      "digest": "1486801447dcb321bdc93913033f5aee0c4811de0097cbbd3e496886a0837ac7",
+      "trace_sha256": "946bacd6d3dafc3e0dcb285c619abc95d1ebc99ed5ba3ceac7cff6d176b54041",
+      "last": "scenario.markdown-matrix.split-save-meta-s"
+    },
+    "walk": {
+      "steps": 234,
+      "host_saves": 6,
+      "digest": "abdb63544a7bf741afe0d04eb2e2a54dc87aa750c979793e5b18ee44cb13cf63",
+      "trace_sha256": "94e4e1d33b359442ca794325078f20c334a41f6b6adb4879a0e74057f6b851f2",
+      "last": "scenario.markdown-matrix.visual-bold-button"
+    },
+    "replay": {
+      "steps": 234,
+      "host_saves": 6,
+      "digest": "abdb63544a7bf741afe0d04eb2e2a54dc87aa750c979793e5b18ee44cb13cf63",
+      "trace_sha256": "fca5b3991a448a02f96be5c91f625b60368f749f661db450ca16b85a3c0d7bc0",
+      "last": "scenario.markdown-matrix.visual-bold-button"
+    }
+  }
+}
