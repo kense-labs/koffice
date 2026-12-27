@@ -51,6 +51,8 @@ fn run_interactive_gui_loop(
         return false;
     }
 
+    var motion = dialog_motion::Transition { tab: ws.active_tab, dialog: koffice_workspace::modal_id(ws),
+        width: frame.width, height: frame.height, .. };
     var ticks: i64 = 0;
     while kgpui_native::is_window_open(win) {
         var needs_redraw = false;
@@ -74,9 +76,14 @@ fn run_interactive_gui_loop(
             if old.revision != ws.session.revision || old.online != ws.session.online ||
                 old.role != ws.session.role || old.people[..] != ws.session.people[..] { needs_redraw = true; }
         }
-        if needs_redraw {
-            if !koffice_workspace::render_active_frame(ws, frame, doc, sheet, calc, deck, md, pdoc, cm) ||
-               !kgpui_native::present_canvas(win, frame, rgba_scratch) {
+        if needs_redraw && !koffice_workspace::render_active_frame(ws,frame,doc,sheet,calc,deck,md,pdoc,cm) {
+            let _ = kgpui_native::close_window(win);
+            return false;
+        }
+        if needs_redraw || motion.duration_ms > 0 {
+            if !dialog_motion::update(motion,ws.active_tab,koffice_workspace::modal_id(ws),win.reduced_motion,
+                    clock_ns()/1000000,frame,rgba_scratch) ||
+               !kgpui_native::present_pixels(win,frame.width,frame.height,rgba_scratch[..]) {
                 let _ = kgpui_native::close_window(win);
                 return false;
             }

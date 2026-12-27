@@ -36,6 +36,7 @@ import koffice_markdown;
 import koffice_pdf;
 import .office_ribbon;
 import .word_tabs;
+import .dialog_motion;
 import .proofing;
 import .sheet_ribbon;
 import .document_surface;
@@ -2369,6 +2370,12 @@ fn exec_script_json(ws: DesktopWorkspace&, script_json: const u8[:],
 }
 
 // Render the active workspace tab's real loaded surface + any open modal dialog / pane / context menu.
+fn modal_id(ws: const DesktopWorkspace&) -> i64 {
+    if !policy::tab_index_valid(ws.active_tab,ws.tabs.len) { return 0; }
+    if ws.tabs[ws.active_tab].md_prompt.kind.len > 0 { return 100; }
+    return ws.tabs[ws.active_tab].overlay.active_dialog;
+}
+
 fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
     deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, cm: ui_context::ContextMenu&) -> bool {

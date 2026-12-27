@@ -21,6 +21,7 @@ struct NativeWindow {
     width: i64 = 1280,
     height: i64 = 800,
     frames_presented: i64 = 0,
+    reduced_motion: bool = true,
 }
 
 // Convert PNG-strided Canvas buffer (1 filter byte + width * 4 RGBA per row)
@@ -81,26 +82,33 @@ fn is_window_open(win: const NativeWindow&) -> bool {
 }
 
 fn present_canvas(win: NativeWindow&, c: const raster::Canvas&, scratch_rgba: u8[>..]&) -> bool {
+    if !canvas_to_tight_rgba(c, scratch_rgba) { return false; }
+    return present_pixels(win,c.width,c.height,scratch_rgba[..]);
+}
+
+fn present_pixels(win: NativeWindow&, width: i64, height: i64, pixels: const u8[:]) -> bool {
     let open = is_window_open(win);
-    let valid = open && canvas_to_tight_rgba(c, scratch_rgba);
+    let valid = width >= 1 && width <= 4096 && height >= 1 && height <= 4096 && pixels.len == width*height*4;
     if !policy::present_allowed(win.handle != 0, open, valid) { return false; }
-    let ok = host_window_present(win.handle, c.width, c.height, scratch_rgba[..]);
+    let ok = host_window_present(win.handle,width,height,pixels);
     if ok {
-        win.width = c.width;
-        win.height = c.height;
+        win.width = width;
+        win.height = height;
         win.frames_presented++;
     }
     return ok;
 }
 
 // Poll one native UI event (returns 1 if an event was popped, 0 if idle, -1 if closed).
-fn poll_event(win: const NativeWindow&, ev: kgpui_input::UiEvent&) -> i64 {
+fn poll_event(win: NativeWindow&, ev: kgpui_input::UiEvent&) -> i64 {
     ev = kgpui_input::UiEvent { .. };
     if win.handle == 0 { return -1; }
-    var meta: i64[7] = [0; 7];
+    var meta: i64[8] = [0; 8];
+    meta[7] = 1;
     var kbuf: u8[32] = [0; 32];
     var tbuf: u8[256] = [0; 256];
     let rc = host_window_poll_event(win.handle, meta[..], kbuf[..], tbuf[..]);
+    win.reduced_motion = meta[7] != 0;
     if rc <= 0 { return rc; }
     ev.kind = meta[0];
     ev.x = meta[1];

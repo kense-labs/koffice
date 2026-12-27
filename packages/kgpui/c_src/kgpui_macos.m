@@ -586,6 +586,11 @@ int64_t kgpui_host_window_poll_event(int64_t handle, kgpui_i64s out_meta, kgpui_
 
         if (box->view->_closed || ![box->window isVisible]) return -1;
 
+        // Optional metadata also reaches idle polls, including a preference
+        // change while an animation is in flight. Older callers pass 7 slots.
+        if (out_meta.len >= 8) {
+            out_meta.data[7] = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1 : 0;
+        }
         kgpui_queued_event qev;
         if (![box->view dequeueEvent:&qev]) return 0;
 
