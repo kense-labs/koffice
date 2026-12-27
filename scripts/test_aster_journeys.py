@@ -86,12 +86,13 @@ class AsterJourneys(unittest.TestCase):
 
     def test_readonly_pdf_requires_hidden_tools_separately_from_no_writes(self):
         row = self.rows["read-only-pdf"]
-        data = {"no-save-action": True, "no-organizer": True, "no-annotation-tool": True, "no-host-write": "0"}
+        data = {"no-save-action": True, "no-organizer": True, "no-annotation-tool": True, "navigation-allowed": "2", "no-host-write": "0"}
         probe = j.evaluate(row, data)["probe"]
-        self.assertEqual(probe["unmapped"], ["navigation-allowed"])
+        self.assertEqual(probe["unmapped"], [])
+        self.assertEqual(probe["status"], "partial")
         self.assertEqual(probe["mismatches"], [])
         for key in data:
-            changed = {**data, key: "1" if key == "no-host-write" else False}
+            changed = {**data, key: "1" if key in ("no-host-write", "navigation-allowed") else False}
             self.assertEqual(j.evaluate(row, changed)["probe"]["mismatches"], [key])
 
     def test_pdf_phone_rejects_clipping_and_does_not_claim_auto_save(self):

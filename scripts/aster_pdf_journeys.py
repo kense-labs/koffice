@@ -171,12 +171,20 @@ def readonly_controls(lib, doc, require):
         return buf.raw
 
     protected = render()
+    initial = lib.read("session_snapshot", doc)
+    require(call("editor_pointer", editor, doc, 0, 1046, 18, 0) == 0, "Read-only navigation rejected")
+    selected = json.loads(lib.read("editor_selection", editor))
+    require(selected["session"] == doc and selected["editor"] == editor and selected["pageCount"] == 3
+            and selected["revision"] == 0 and render()[40*1280*4:] != protected[40*1280*4:],
+            "Navigation failed to change the rendered page")
+    require(call("editor_pointer", editor, doc, 0, 944, 18, 0) == 0 and render() == protected
+            and lib.read("session_snapshot", doc) == initial, "Read-only navigation changed the document")
     require(call("session_readonly", doc, 0) == 0, "Failed to remove read-only flag")
     editable = render()
     require(call("session_readonly", doc, 1) == 0 and render() == protected, "Failed to restore read-only frame")
     require(call("editor_detach", editor) == 0 and call("editor_destroy", editor) == 0, "PDF editor cleanup")
     require(protected[40*1280*4:] == editable[40*1280*4:], "Permission change altered the document frame")
-    result = {}
+    result = {"navigation-allowed": str(selected["pageIndex"]+1)}
     for key, left, right in (("no-save-action", 67, 134), ("no-organizer", 224, 252),
                              ("no-annotation-tool", 422, 452)):
         def area(frame):
