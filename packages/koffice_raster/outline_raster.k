@@ -283,6 +283,22 @@ fn decode_ttf_edges(f: TtfFace, data: const u8[:], gid: i64, origin_x: f64,
     return ok_decode;
 }
 
+// Canvas dimensions are capped at 4096 physical pixels. Keep the scan
+// window bounded before allocating coverage rows or subtracting endpoints.
+fn outline_span_ok(first: i64, end: i64) -> bool
+    ensures in_canvas: !result || (first >= 0 && first < end && end <= 4096)
+    ensures bounded: !result || (end-first >= 1 && end-first <= 256)
+    ensures accepts_visible: first < 0 || end > 4096 || end <= first || end-first > 256 || result
+{
+    return first >= 0 && end <= 4096 && end > first && end-first <= 256;
+}
+
+// Keep the one-pixel lower and two-pixel upper padding even for offscreen
+// glyphs. Only the scan bounds are quantized, never the sampled edges.
+fn outline_pixel(value: f64) -> i64 {
+    return trunc(clamp(value,-2.0,4097.0)) as i64;
+}
+
 fn paint_outline(c: Canvas&, edges: const OutlineEdge[:], color: Rgba,
                  clip_x0: i64, clip_y0: i64, clip_x1: i64, clip_y1: i64) -> bool {
     if edges.len == 0 { return true; }
@@ -291,20 +307,21 @@ fn paint_outline(c: Canvas&, edges: const OutlineEdge[:], color: Rgba,
     var max_x = min_x;
     var max_y = min_y;
     for e in edges {
+        if !is_finite(e.x0) || !is_finite(e.x1) ||
+           !is_finite(e.y0) || !is_finite(e.y1) { return false; }
         min_x = min(min_x, min(e.x0, e.x1));
         max_x = max(max_x, max(e.x0, e.x1));
         min_y = min(min_y, e.y0);
         max_y = max(max_y, e.y1);
     }
 
-    let bx0 = max(max(0, clip_x0), (min_x as i64) - 1);
-    let by0 = max(max(0, clip_y0), (min_y as i64) - 1);
-    let bx1 = min(min(c.width, clip_x1), (max_x as i64) + 2);
-    let by1 = min(min(c.height, clip_y1), (max_y as i64) + 2);
-    if bx0 >= bx1 || by0 >= by1 { return true; }
+    let bx0 = max(max(0, clip_x0), outline_pixel(min_x) - 1);
+    let by0 = max(max(0, clip_y0), outline_pixel(min_y) - 1);
+    let bx1 = min(min(c.width, clip_x1), outline_pixel(max_x) + 2);
+    let by1 = min(min(c.height, clip_y1), outline_pixel(max_y) + 2);
+    if !outline_span_ok(bx0,bx1) || !outline_span_ok(by0,by1) { return true; }
 
     let bw = bx1 - bx0;
-    if bw > 256 || (by1 - by0) > 256 { return true; }
 
     var row_cov: i64[>..] = [];
     var xs_hit: f64[>..] = [];

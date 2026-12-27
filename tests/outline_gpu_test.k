@@ -45,3 +45,32 @@ fn test_kgpui_native_rgba_pack_and_headless_gpu_probe() {
     let ok_gpu = kgpui_native::probe_headless_gpu(64, 64, drv);
     assert(ok_gpu && drv.len > 0);
 }
+
+fn test_outline_fractional_edges_keep_sample_coverage_and_clip() {
+    var canvas = raster::Canvas { .. };
+    let white = raster::rgb(255,255,255);
+    let black = raster::rgb(0,0,0);
+    assert(raster::init(canvas,6,5,white));
+    var edges: raster::OutlineEdge[>..] = [];
+    raster::push_edge(edges,-0.25,0.5,-0.25,3.5);
+    raster::push_edge(edges,3.25,3.5,3.25,0.5);
+    assert(raster::paint_outline(canvas,edges[..],black,1,0,6,3));
+    // The clip discards x=0 and y=3. The top and right edges cover
+    // 8/16 and 4/16 samples respectively, and their corner covers 2/16.
+    assert(raster::get_pixel(canvas,0,1).r == 255);
+    assert(raster::get_pixel(canvas,1,0).r == 127);
+    assert(raster::get_pixel(canvas,1,1).r == 0);
+    assert(raster::get_pixel(canvas,3,1).r == 191);
+    assert(raster::get_pixel(canvas,3,0).r == 223);
+    assert(raster::get_pixel(canvas,4,1).r == 255);
+    assert(raster::get_pixel(canvas,1,3).r == 255);
+    edges.clear();
+    raster::push_edge(edges,1.0e30,0.5,1.0e30,3.5);
+    assert(raster::paint_outline(canvas,edges[..],black,0,0,6,5));
+    assert(raster::get_pixel(canvas,0,1).r == 255);
+    assert(raster::outline_span_ok(3840,4096));
+    assert(!raster::outline_span_ok(3839,4096));
+    assert(!raster::outline_span_ok(4096,4097));
+    assert(!raster::outline_span_ok(2,2));
+    assert(!raster::outline_span_ok(-1,1));
+}
