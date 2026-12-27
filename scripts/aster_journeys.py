@@ -157,6 +157,38 @@ def sheet_summary(path):
                 mergedHeading=dict(r=0, c=0, rs=1, cs=7) if sheet.find(".//{*}mergeCell[@ref='A1:G1']") is not None else None)
 
 
+def tab_snapshot(a, b, actions):
+    """Read tab identities from state, then independently count the two rendered dirty indicators."""
+    from PIL import Image
+    root = a.parent
+    script, state, capture = (root / name for name in ("tabs.json", "state.json", "frame.png"))
+    script.write_text(json.dumps(actions), encoding="utf-8")
+    for path in (state, capture):
+        path.unlink(missing_ok=True)
+    subprocess.run([APP, "--open", b, "--open", a, "--width", "1280", "--height", "900",
+                    "--dpr", "1", "--script", script, "--output-state", state, "--headless-capture", capture],
+                   cwd=root, check=True, stdout=subprocess.DEVNULL, timeout=30)
+    data = json.loads(state.read_bytes())
+    require(data["ok"] and data["eventsProcessed"] == len(actions) and data["activeTab"] == 1
+            and [t["path"] for t in data["tabs"]] == [str(b), str(a)], "Wrong tab order")
+    with Image.open(capture) as frame:
+        require(frame.size == (1280, 900), "Wrong capture dimensions")
+        # Both files belong to one editor. Sample the selected tab underline
+        # for its accent and check the badge against the tab background.
+        color = frame.getpixel((270, 866))
+        counts = []
+        for index, tab in enumerate(data["tabs"]):
+            left = index * 180
+            bg = frame.getpixel((left + 140, 883))
+            require(bg != color and type(tab["dirty"]) is bool, "Indistinguishable badge color")
+            pixels = [frame.getpixel((left+x, y)) for y in range(880, 887) for x in range(164, 171)]
+            count = int(pixels.count(color) >= 25)
+            require(count == int(tab["dirty"]) and (count or all(pixel == bg for pixel in pixels)),
+                    "Dirty indicator disagrees with the document")
+            counts.append(count)
+    return data["tabs"], counts
+
+
 def spreadsheet(row, directory):
     a, b = directory / "A.xlsx", directory / "B.xlsx"
     workbook(a)
@@ -178,6 +210,12 @@ def spreadsheet(row, directory):
         return result
     result = {"initial-file": sheet_summary(a), "no-initial-history": reopen(a)["undoDepth"] == 0}
     edit = dict(action="set_cell", row=0, col=0, text=value(row, "edit"))
+    shutil.copyfile(a, b)
+    tabs, clean = tab_snapshot(a, b, [])
+    _, changed = tab_snapshot(a, b, [edit])
+    result.update({"a-initial-label": tabs[1]["name"], "b-initial-label": tabs[0]["name"],
+                   "a-initially-clean": clean[1], "b-initially-clean": clean[0],
+                   "a-dirty": changed[1], "b-clean": changed[0]})
     for key, extra in (("a-file", []), ("undo-file", [UNDO, SAVE]), ("redo-file", [UNDO, SAVE, REDO, SAVE])):
         workbook(a)
         shutil.copyfile(a, b)
@@ -203,14 +241,21 @@ def presentation(row, directory):
     fixtures.write_zip(a, data)
     shutil.copyfile(a, b)
     before = b.read_bytes()
-    state = desktop([b, a] if host else [a], [dict(action="set_notes", index=0, text=note), SAVE])
+    edit = dict(action="set_notes", index=0, text=note)
+    if host:
+        _, changed = tab_snapshot(a, b, [edit])
+        _, clean = tab_snapshot(a, b, [edit, SAVE])
+        badges = {"a-dirty": changed[1], "b-clean": changed[0], "clean": sum(clean)}
+        # Reset the source for the independent save-count and reopen check.
+        shutil.copyfile(b, a)
+    state = desktop([b, a] if host else [a], [edit, SAVE])
     require(state["saveCount"] == 1 and not state["dirty"] and b.read_bytes() == before, "notes save")
     fresh = reopen(a)
     require(fresh["deckSlides"] == 3 and fresh["noteBytes"] == len(note.encode()), "notes reopen")
     verify_notes(a, note)
     names = [xml(a, f"ppt/slides/slide{i}.xml").find("{*}cSld").get("name") for i in range(1, 4)]
     if host:
-        return {"actual-pptx": [dict(name=name, **({"notes": note} if i == 0 else {}))
+        return {**badges, "actual-pptx": [dict(name=name, **({"notes": note} if i == 0 else {}))
                                 for i, name in enumerate(names)], "notes-preserved": note,
                 "names-preserved": names == TITLES, "no-reopened-history": fresh["undoDepth"] == 0}
     return {"notes-preserved": note, **{k+"-name-preserved": names[i] == TITLES[i]
@@ -520,9 +565,10 @@ PROBES = {
     "word-hidden-tab-and-refused-save-recovery": (
         word, "one-attempt still-one-write draft-remains-dirty disk-unchanged draft-saved three-attempts"),
     "spreadsheet-tab-isolation-history-and-real-file-reopen": (
-        spreadsheet, "initial-file no-initial-history b-unchanged a-file undo-file redo-file reopened-cell reopened-no-history"),
+        spreadsheet, "a-initial-label b-initial-label a-initially-clean b-initially-clean a-dirty b-clean "
+        "initial-file no-initial-history b-unchanged a-file undo-file redo-file reopened-cell reopened-no-history"),
     "presentation-native-notes-save-and-reopen": (
-        presentation, "actual-pptx notes-preserved names-preserved no-reopened-history"),
+        presentation, "a-dirty b-clean clean actual-pptx notes-preserved names-preserved no-reopened-history"),
     "visual-to-source-history": (
         markdown, "formatted undone redone selection-and-bold-retained typing-undone typing-redone"),
     "source-to-visual-history": (markdown, "formatted undone redone"),
@@ -531,6 +577,11 @@ PROBES = {
 
 
 def expected(row, key):
+    if row["suite"] == "studio-host" and key in {"a-initially-clean", "b-initially-clean", "a-dirty", "b-clean", "clean"}:
+        acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+        match = re.search(r"visible_count = (\d+) ", acl)
+        require(match and "[role=img]" in acl, f"Missing tab badge expectation {key}")
+        return int(match[1])
     if row["suite"] == "controls-journeys":
         if key == "exact-editor-patch":
             return json.loads(value(row, key))

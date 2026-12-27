@@ -71,6 +71,19 @@ class AsterJourneys(unittest.TestCase):
             self.assertEqual(probe["mismatches"], mismatches)
             self.assertEqual(probe["unmapped"], ["invoker-focus", "cancel-result"])
 
+    def test_workbench_tab_badges_are_counts_and_bound_to_each_file(self):
+        for name in ("spreadsheet-tab-isolation-history-and-real-file-reopen",
+                     "presentation-native-notes-save-and-reopen"):
+            row = self.rows[name]
+            data = {k: j.expected(row, k) for k in j.PROBES[name][1].split()}
+            self.assertEqual((data["a-dirty"], data["b-clean"]), (1, 0))
+            data.update({"a-dirty": 0, "b-clean": 1})
+            self.assertEqual(set(j.evaluate(row, data)["probe"]["mismatches"]), {"a-dirty", "b-clean"})
+            data.update({"a-dirty": True, "b-clean": 0})
+            self.assertEqual(j.evaluate(row, data)["probe"]["mismatches"], ["a-dirty"])
+            if name.startswith("spreadsheet"):
+                self.assertEqual((data["a-initial-label"], data["b-initial-label"]), ("A.xlsx", "B.xlsx"))
+
     def test_pdf_phone_rejects_clipping_and_does_not_claim_auto_save(self):
         row = self.rows["narrow-search-and-save-failure-feedback"]
         data = {"search-result-inside-toolbar": True, "search-result-in-viewport": True,
