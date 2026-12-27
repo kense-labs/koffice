@@ -21,7 +21,15 @@
       "scenario.pdf-text-edit-regressions.text-edit-after-toolbar-focus",
       "wps.pdf-edit"
     ],
+    "scripts/test_sdk_pdf_viewer.py": [
+      "scenario.pdf-journeys.read-only-pdf",
+      "scenario.pdf-journeys.source-failure-retry",
+      "scenario.pdf-journeys.rotation-save-refused-recovery",
+      "scenario.pdf-journeys.rotation-save-rejection-recovery",
+      "sdk.storage"
+    ],
     "scripts/test_pdf_pages.py": [
+      "scenario.pdf-journeys.navigation-save-reopen",
       "scenario.pdf-journeys.page-reorder-file-fidelity",
       "scenario.pdf-journeys.page-deletion-and-undo"
     ],

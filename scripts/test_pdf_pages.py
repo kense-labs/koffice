@@ -37,6 +37,8 @@ def exercise(folder):
 
     check("selection", [second], [a, b, c], 2, 0)
     require(source.read_bytes() == raw, "Selection changed PDF")
+    state = check("navigate-save-reopen", [second, SAVE], [a, b, c], 2, 0)
+    require(state["saveCount"] == 1 and source.read_bytes() == raw, "Navigation rewrote PDF bytes")
     for pages in permutations(range(3)):
         state = check(f"order-{pages}", [second, dict(order, pageOrder=list(pages)), SAVE],
                       [[a, b, c][i] for i in pages], pages.index(1) + 1, int(pages != (0, 1, 2)))
