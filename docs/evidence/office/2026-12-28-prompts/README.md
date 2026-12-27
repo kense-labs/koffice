@@ -20,3 +20,27 @@
 K v0.9.2，运行时 `2cc3ef25422c`。使用 `k verify packages/koffice_surface/workspace.k --solver builtin --stats --no-cache --json` 检查 208 条求解器义务，其中 89 条由门禁逐名核对。本轮增加 `prompt_replacement` 的拒绝、长度、容量、光标位置，`prompt_scroll` 的非负、可见范围、无需滚动、右边界，以及 `word_proofing::close_hit` 的横纵坐标和可达性，共 11 条。
 
 以相同参数复核 `apps/koffice/main.k`，共 8,163 条义务，编译器证明 7,955 条，求解器证明 208 条。无反例、空证、弱规格、未知或失败。另有 106 项外部接口假设。Z3 重放通过 119 条，TLC 检查 42 个模型、1,743,329 个不同状态。
+
+## 本地门禁
+
+- 纯 K 检查覆盖 427 个源文件和 4 个程序，边界检查覆盖 418 个 K 源文件。196 个测试文件共 739 项编译测试通过，耗时 1,355,559 毫秒。
+- 桌面 E2E 通过 102 份样本、11 条交互路径、实时 WebSocket 同步和 GPU 检查。协作通过 38 项测试与五格式 TLS 联调。SDK 通过 60 个导出、102 份文件、K/C/macOS 宿主、房间与 MCP 检查。SDK MCP 验证 6 个工具、274 次 RPC。草稿恢复和 Aster 迁移试点通过。
+- Bombadil 双会话和五格式各 10,000 步、草稿 64 步、无窗口诊断 114 步、Markdown 234 个场景通过走查和回放。
+- Aster 的 44 个场景包含 664 步、213 条断言。通过脚本、绘制探针或 SDK 检查的断言从 161 增至 167，未发现不一致，剩余 46 条未验证。43 个场景部分覆盖，`base-control-layout` 未覆盖，尚缺待处理按钮尺寸、禁用状态、输入框和选择器高度、指针可达性及焦点验证。原生完整通过的场景数为 0。
+- 视觉比对 0/280 帧完全一致，差异合计 10,094,561 像素。与上一轮同一基线比较，每帧差异数量均未变化。
+- macOS 会话锁屏。原生 E2E 报 `No key window for file tabs`。原生 Bombadil 在 6 步后报 `No key window for bombadil-pdf`，本地轨迹位于 `target/verification/bombadil/run-gm_8x1z_/walk.bin`。仍需在解锁的桌面上复测三个宽度的 Word 缩放点击、校对和链接弹窗，以及完整原生流程。
+
+## 发布判定
+
+`python3 scripts/test_ga.py` 通过 31 项，Aster 门禁测试通过 11 项，场景投影测试通过 22 项。`python3 scripts/gate_ga.py --report-only` 与 Aster 诊断均已刷新。GA、Aster 和 macOS 功能报告的门禁源码摘要均为 `9c27918d936a88b917a7226e2376e1e4058e9d0b745464456e88a9bf1e5aa569`。
+
+- 严格 GA 阻断。362 项部分验证，3 项仅映射。企业构建和签发方未经配置审查，macOS、Windows、Linux 各缺 357 份签名回执，企业部署缺 8 份，共缺 1,079 份。
+- macOS 功能门禁阻断。354 项部分验证，`wps.interchange` 仅映射，`mcp.office_install_compat` 和 `sdk.formal` 完整观察，缺 355 项功能检查。
+- 文件、CLI、MCP 无本地前置阻断。编辑器和协作缺原生 E2E，编辑器和 SDK 预览发布缺原生 Bombadil。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| k.lock | `d16cb6e851f89ca2e6a549572026f256888fdcbd4d1df414c8e8d2008bbc53d0` |
+| target/bin/koffice | `cc6813779ca454102ac41517e6bd390beb6cf53c56ddc41eaeaaf9bbba91a0e8` |
+| target/sdk/koffice/sdk.json | `7b72a4fa4111fbee555d40c6be07485ede39a268f0ae0700854a950caae6d593` |
+| target/sdk/koffice/lib/libkoffice.dylib | `7fcef87c362c809819db44c02f388b593281b229f75ce6b49989f18e3eb3d53b` |
