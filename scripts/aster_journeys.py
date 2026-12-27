@@ -87,11 +87,14 @@ def value(row, step):
     return json.loads(match[1])
 
 
-def desktop(paths, actions, *, width=1280):
+def desktop(paths, actions, *, width=1280, capture=None):
     root = paths[0].parent
     script = root / "inputs.json"
     script.write_text(json.dumps(actions, ensure_ascii=False), encoding="utf-8")
     args = [APP]
+    if capture is not None:
+        capture.unlink(missing_ok=True)
+        args.extend(["--headless-capture", capture, "--dpr", "1", "--theme", "light"])
     for path in paths:
         args.extend(["--open", path])
     run = subprocess.run([*args, "--script", script, "--width", str(width), "--height", "900"],
@@ -572,7 +575,7 @@ PROBES = {
     "source-failure-retry": (pdf_host, "retried-source"),
     "read-only-pdf": (pdf_host, "no-save-action no-organizer no-annotation-tool navigation-allowed no-host-write"),
     "rotation-save-refused-recovery": (pdf_host, "saved-status"),
-    "rotation-save-rejection-recovery": (pdf_host, "saved-status correct-pages source-loaded-twice"),
+    "rotation-save-rejection-recovery": (pdf_host, "undo-available saved-status correct-pages source-loaded-twice"),
     "page-extraction-file-fidelity": (pdf_events, "physical-extracted-page original-source-untouched"),
     "page-splitting-file-fidelity": (pdf_events, "both-physical-output-files source-untouched"),
     "merge-file-upload-and-undo": (pdf_events, "merged-page-rotation-preserved original-rotations"),
@@ -581,7 +584,7 @@ PROBES = {
     "page-reorder-file-fidelity": (pdf_events, "rotations-follow-pages two-saves"),
     "page-deletion-and-undo": (pdf_events, "surviving-rotations all-rotations-restored"),
     "blank-page-insertion-and-undo": (pdf_events, "rotations-preserved original-rotations"),
-    "search-navigation-and-clear": (pdf_events, "second-page first-page last-page query-cleared no-write"),
+    "search-navigation-and-clear": (pdf_events, "second-page first-page last-page query-cleared search-focus-returned results-disabled no-write"),
     "new-text-annotation-save-reopen": (pdf_events, "actual-annotation-contents second-save text-survives-reopen"),
     "backspace-edits-text": (pdf_events, "annotation-retained"),
     "keyboard-save-keeps-text-editing": (pdf_events, "current-draft-saved second-save-accepted continued-text-saved"),
@@ -651,6 +654,15 @@ def expected(row, key):
         require(f"{predicate} = role(" in acl, f"Missing {predicate} assertion")
         return True
     if row["suite"].startswith("pdf-"):
+        predicates = {
+            "search-focus-returned": """focused = css("input[type='search'][aria-label='Search in PDF']")""",
+            "results-disabled": 'disabled = role("button", "Next search result")',
+            "undo-available": 'enabled = role("button", "Undo")',
+        }
+        if key in predicates:
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            require(predicates[key] in acl, f"Changed PDF interaction assertion {key}")
+            return True
         if row["name"] == "read-only-pdf" and key.startswith("no-") and key != "no-host-write":
             acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
             label = {"no-save-action": "Save", "no-organizer": "Organize PDF pages",

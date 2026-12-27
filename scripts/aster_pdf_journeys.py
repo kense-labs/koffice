@@ -34,6 +34,18 @@ def key(name, mods=0):
     return dict(action="input", type="key", key=name, mods=mods)
 
 
+def next_arrow(frame):
+    """Return the ink pixels in the 1x light-theme Next result control."""
+    from PIL import Image
+    with Image.open(frame) as image:
+        if image.size != (1280, 900):
+            raise ValueError("Unexpected search viewport")
+        tile = image.convert("RGB").crop((841, 14, 856, 27))
+        background = tile.getpixel((0, 0))
+        return {(x, y): tile.getpixel((x, y)) for x in range(15) for y in range(13)
+                if tile.getpixel((x, y)) != background}
+
+
 def project(row, directory, desktop, reopen, require):
     name = row["name"]
     path = directory / "quality.pdf"
@@ -43,10 +55,10 @@ def project(row, directory, desktop, reopen, require):
     redo = key("z", 5)
     organize = click(234)
 
-    def run(actions, *, fresh=True):
+    def run(actions, *, fresh=True, capture=None):
         if fresh:
             path.write_bytes(source)
-        state = desktop([path], actions)
+        state = desktop([path], actions, capture=capture)
         require(not state["dirty"], f"Unexpected dirty state in {name}")
         return state
 
@@ -90,17 +102,36 @@ def project(row, directory, desktop, reopen, require):
         run(insert + [undo, save])
         return {"rotations-preserved": rotations, "original-rotations": sequence("rotation")}
     if name == "search-navigation-and-clear":
+        query = next(s["acl"] for s in row["steps"] if s["id"] == "query")
+        require('value = "Alpha"' in query, "Changed search fixture")
         actions = [key("f", 1), text("Alpha"), key("Enter")]
         result = {}
+        frame = directory / "search.png"
         for label, event in (("second-page", click(847)), ("first-page", click(825)), ("last-page", click(825))):
             actions.append(event)
-            state = run(actions)
+            state = run(actions, capture=frame)
             require(state["pdfMatches"] == 3 and path.read_bytes() == source, "Unexpected search output")
             result[label] = str(state["pdfPage"])
-        state = run(actions + [click(800)])
-        require(state["pdfQueryBytes"] == state["pdfMatches"] == 0 and path.read_bytes() == source,
-                "Search did not clear or wrote to disk")
-        return {**result, "query-cleared": "", "no-write": str(state["saveCount"])}
+        enabled_ink = next_arrow(frame)
+        cleared = actions + [click(800)]
+        state = run(cleared, capture=frame)
+        idle_ink = next_arrow(frame)
+        require(len(enabled_ink) >= 9 and idle_ink.keys() == enabled_ink.keys(),
+                "Missing or displaced Next result chevron")
+        muted = all(all(a < b for a, b in zip(enabled_ink[xy], idle_ink[xy])) for xy in enabled_ink)
+        require(state["pdfQueryBytes"] == state["pdfMatches"] == state["pdfResult"] == 0
+                and state["pdfPage"] == 3 and path.read_bytes() == source, "Clear changed the page or wrote to disk")
+        # Type with no intervening click. This distinguishes actual input routing
+        # from a stale focus flag. Reuse the next button that moved page 1 to 2.
+        again = run(cleared + [text("Alpha"), key("Enter")])
+        focused = (state["pdfSearchFocused"] is True and again["pdfQueryBytes"] == 5
+                   and again["pdfMatches"] == 3 and again["pdfResult"] == again["pdfPage"] == 1)
+        idle = run(cleared + [click(847)])
+        disabled = muted and all(idle[k] == state[k] for k in ("pdfPage", "pdfMatches", "pdfQueryBytes", "pdfResult"))
+        require(all(s["saveCount"] == s["undoDepth"] == 0 for s in (state, idle, again))
+                and path.read_bytes() == source, "Search changed history or persisted data")
+        return {**result, "query-cleared": "", "search-focus-returned": focused,
+                "results-disabled": disabled, "no-write": str(state["saveCount"])}
 
     if name in {"page-extraction-file-fidelity", "page-splitting-file-fidelity"}:
         split = name == "page-splitting-file-fidelity"
@@ -244,7 +275,15 @@ def host_project(row, directory, lib, require):
     require(call("storage_finish", doc, ticket, failure, b"") == failure and
             call("session_close", doc, 0) == -6 and read("storage_version", doc) == b"original" and
             path.read_bytes() == source, "Failed write lost the pending edit or changed storage")
-    retry = call("storage_begin", doc, 1, b"original")
+    revision = 1
+    if name == "rotation-save-rejection-recovery":
+        require(call("session_undo", doc, 1) == 2 and read("session_export", doc, 2) == source,
+                "Undo after rejection did not restore the original PDF")
+        revision = call("session_redo", doc, 2)
+        require(revision == 3 and read("session_export", doc, revision) == draft
+                and read("storage_version", doc) == b"original" and path.read_bytes() == source,
+                "Redo after rejection changed the draft or host storage")
+    retry = call("storage_begin", doc, revision, b"original")
     require(retry > 0 and retry != ticket, "Save ticket reused")
     saved = read("storage_export", doc, retry)
     require(saved == draft, "Retry changed draft")
@@ -265,6 +304,7 @@ def host_project(row, directory, lib, require):
         reopened = load()
         require(reopened > 0 and read("session_export", reopened, 0) == saved and
                 call("session_close", reopened, 0) == 0, "Committed PDF did not reopen")
+        result["undo-available"] = revision == 3
         result["correct-pages"] = ",".join(str(p["width"]) for p in pages)
         result["source-loaded-twice"] = str(len(loads))
     return result

@@ -133,13 +133,24 @@ class AsterJourneys(unittest.TestCase):
         with self.assertRaises(ValueError):
             j.evaluate(row, {**data, "automatic-failure-visible": "Save failed"})
 
+    def test_search_focus_and_disabled_next_are_separate_from_clearing(self):
+        row = self.rows["search-navigation-and-clear"]
+        data = {key: j.expected(row, key) for key in j.PROBES[row["name"]][1].split()}
+        for key in ("search-focus-returned", "results-disabled"):
+            for invalid in (False, 1):
+                failed = j.evaluate(row, {**data, key: invalid})["probe"]
+                self.assertEqual(failed["mismatches"], [key])
+        self.assertEqual(j.evaluate(row, data)["probe"]["status"], "partial")
+
     def test_pdf_retry_does_not_claim_visible_controls(self):
         row = self.rows["rotation-save-rejection-recovery"]
-        data = {"saved-status": "Saved", "correct-pages": "420,421,422", "source-loaded-twice": "2"}
+        data = {"undo-available": True, "saved-status": "Saved", "correct-pages": "420,421,422", "source-loaded-twice": "2"}
         probe = j.evaluate(row, data)["probe"]
         self.assertEqual(probe["channel"], "sdk_c_abi")
-        self.assertEqual(probe["unmapped"], ["failure-visible", "last-saved-file-retained", "undo-available"])
+        self.assertEqual(probe["unmapped"], ["failure-visible", "last-saved-file-retained"])
         self.assertEqual(probe["mismatches"], [])
+        failed = j.evaluate(row, {**data, "undo-available": False})["probe"]
+        self.assertEqual(failed["mismatches"], ["undo-available"])
         data["saved-status"] = "SaveAborted"
         self.assertEqual(j.evaluate(row, data)["probe"]["mismatches"], ["saved-status"])
 
