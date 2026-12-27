@@ -231,7 +231,7 @@ class Matrix(unittest.TestCase):
                        cert_verified=True, freeze_ok=True, obligations_verified=119, z3_replayed=119)
             unit = dict(gate="unit", ok=True, passed=1, failed=0, declared=["tests/sample.k::test_a"],
                         k_lock_sha256=files["k.lock"])
-            builtin = dict(compiler="test", solver="builtin", entry=DESKTOP_ENTRY, total=181,
+            builtin = dict(compiler="test", solver="builtin", entry=DESKTOP_ENTRY, total=185,
                            sources={p: files[p] for p in DESKTOP_FILES},
                            verified={k: v.split() for k, (_, v) in DESKTOP_CONTRACTS.items()})
             report = dict(formal=dict(gate="formal", ok=True, smt=smt, builtin=builtin, tla=[model]), unit=unit)

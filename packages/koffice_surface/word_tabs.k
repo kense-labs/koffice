@@ -39,7 +39,8 @@ fn word_tab_step(first: i64, limit: i64, forward: bool) -> i64
 
 fn word_tabs(width: i64, english: bool, requested: i64) -> WordTabs {
     // Fixed 13px label advances plus padding. Never expose half a button.
-    let spans: i64[6] = if english { [58,56,63,86,63,49] } else { [47;6] };
+    var spans: i64[6] = if english { [58,56,63,86,63,49] } else { [47;6] };
+    if width >= 960 { spans[WORD_LAYOUT] = if english { 96 } else { 73 }; }
     var t = WordTabs { end: width-36, .. };
     var needed = 82;
     for span in spans { needed += span; }
@@ -79,7 +80,10 @@ fn draw_word_tabs(c: raster::Canvas&, w: i64, en: bool, first: i64, active: i64,
     let labels: const u8[:][6] = ["Home","Insert","Layout","References","Review","View"];
     for i in 6 {
         if t.left[i] < 0 { continue; }
-        raster::draw_text(c,t.left[i]+9,10,if en { labels[i] } else { zh[i] },13,if i == active { p.blue } else { p.body });
+        let label = if i == WORD_LAYOUT && w >= 960 {
+            if en { "Page Layout" } else { "页面布局" }
+        } else if en { labels[i] } else { zh[i] };
+        raster::draw_text(c,t.left[i]+9,10,label,13,if i == active { p.blue } else { p.body });
     }
     if t.limit > 0 {
         raster::fill_rect(c,t.end,1,1,34,p.line);

@@ -369,6 +369,35 @@ fn word_fit_zoom(spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&, 
     return clamp(if whole { min(width,height) } else { width },25,400);
 }
 
+fn word_status_space(zoom_minus: i64, button_x: i64, inline_button: bool) -> i64
+    requires targets: zoom_minus >= 168 && (!inline_button || (button_x >= 131 && button_x <= zoom_minus-8))
+    ensures readable: result >= 111
+    ensures zoom_clear: result+12 <= zoom_minus-16
+    ensures language_clear: !inline_button || result+12 == button_x-8
+    ensures uses_space: inline_button || result+12 == zoom_minus-16
+{
+    if inline_button { return button_x-20; }
+    return zoom_minus-28;
+}
+
+// Never render a truncated word count as a smaller number. Retain page
+// position and the unsaved marker before spending space on the word count.
+fn word_status_text(c: const raster::Canvas&, space: i64, en: bool, dirty: bool,
+                    page: i64, pages: i64, words: i64, out: u8[>..]&) {
+    out.clear();
+    if en { out.append(str("Page ",page," of ",pages,"     Words: ",words)); }
+    else { out.append(str("第 ",page," 页，共 ",pages," 页    字数：",words)); }
+    if dirty { out.append(if en { "     Unsaved changes" } else { "     未保存" }); }
+    if raster::measure_canvas_text(c,out[..],12) <= space { return; }
+    out.clear();
+    if dirty { out.append("* "); }
+    out.append(str(page,"/",pages));
+    let end = out.len;
+    if en { out.append(str("    Words: ",words)); }
+    else { out.append(str(" 页    字数：",words)); }
+    if raster::measure_canvas_text(c,out[..],12) > space { out.resize(end,0); }
+}
+
 fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&) -> bool {
     let pal = kgpui_theme::palette(spec.theme_mode, kgpui_theme::SURFACE_DOCUMENT);
     let lo = office_layout(spec.width, spec.height, spec.ribbon_collapsed, kgpui_theme::SURFACE_DOCUMENT);
@@ -455,25 +484,18 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
     raster::fill_rect(c, 0, sy, spec.width, lo.status_bar.h, pal.panel);
     raster::fill_rect(c, 0, sy, spec.width, 1, pal.line);
     var status: u8[>..] = [];
-    if spec.english { status.append(str("Page ", first + 1, " of ", pages, "     Words: ", document_word_count(doc))); }
-    else { status.append(str("第 ", first + 1, " 页，共 ", pages, " 页    字数：", document_word_count(doc))); }
-    if spec.dirty { status.append(if spec.english { "     Unsaved changes" } else { "     未保存" }); }
     let selected = word_proofing::has_selection(spec.caret_paragraph,spec.caret_byte,spec.anchor_byte);
     let compact_zoom = spec.width <= 420;
     let zoom_minus,_,_,_ = zoom_geometry(spec.width,compact_zoom);
-    if spec.proofing_enabled && selected {
-        let bx,by = word_proofing::button(spec.width,spec.height);
-        let narrow = spec.width <= 420;
-        let status_x = 12;
-        let status_right = if narrow { zoom_minus-16 } else { bx-8 };
-        raster::draw_text_clipped(c,status_x,sy+(if narrow { 2 } else { 6 }),status[..],12,pal.muted,
-            status_x,sy,status_right,if narrow { by } else { spec.height });
+    let show_language = spec.proofing_enabled && selected;
+    let bx,by = word_proofing::button(spec.width,spec.height);
+    let status_right = if spec.width >= 320 { 12+word_status_space(zoom_minus,bx,show_language && !compact_zoom) } else { zoom_minus-16 };
+    word_status_text(c,status_right-12,spec.english,spec.dirty,first+1,pages,document_word_count(doc),status);
+    raster::draw_text_clipped(c,12,sy+(if compact_zoom { 2 } else { 6 }),status[..],12,pal.muted,
+        12,sy,status_right,if compact_zoom && show_language { by } else { spec.height });
+    if show_language {
         raster::fill_rounded_rect(c,bx,by,98,20,4,pal.panel_strong);
         raster::draw_text(c,bx+7,by+3,if spec.english { "Language…" } else { "校对语言…" }, 11,pal.blue);
-    } else {
-        let status_right = zoom_minus-16;
-        raster::draw_text_clipped(c,12,sy+(if compact_zoom { 2 } else { 6 }),status[..],12,pal.muted,
-            12,sy,status_right,spec.height);
     }
     draw_status_zoom(c, spec.width, sy, z, pal, pal.blue, compact_zoom);
     return true;

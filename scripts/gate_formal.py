@@ -169,6 +169,7 @@ DESKTOP_CONTRACTS = {
     "docx_format::change_latin": ("koffice_docx/format_runs.k", "inspect_only clear_override same_tag new_tag"),
     "word_proofing::next_focus": ("koffice_surface/proofing.k", "in_range tab_from_field forward reverse wrap back_wrap"),
     "koffice_surface::pdf_step_page": ("koffice_surface/pdf_surface.k", "in_range advance retreat stop_first stop_last"),
+    "koffice_surface::word_status_space": ("koffice_surface/document_surface.k", "readable zoom_clear language_clear uses_space"),
     "koffice_surface::word_tab_step": ("koffice_surface/word_tabs.k", "bounded next previous at_end at_start"),
     "koffice_surface::word_tool_width": ("koffice_surface/word_tabs.k", "inside usable compact"),
     "koffice_surface::word_font_origin": ("koffice_surface/office_ribbon.k", "compact accessible full"),

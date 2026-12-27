@@ -31,7 +31,7 @@ static void reviewDocument(NSWindow *window) {
     CGFloat right = NSWidth(bounds);
     CGFloat status = NSHeight(bounds) - 28;
     click(window, 430, 255);
-    click(window, 293, 18); // Review tab in the Chinese ribbon.
+    click(window, 316, 18); // Review tab in the Chinese ribbon.
     click(window, right - 220, status - 60);
     key(window, @"n", 45, 0);
     key(window, @"o", 31, 0);
