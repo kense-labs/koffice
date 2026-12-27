@@ -90,7 +90,7 @@ class AsterContractTests(unittest.TestCase):
             self.assertIn("--sqref", self.commands[command]["independentSamples"])
             self.assertIn("--formula2", self.commands[command]["independentSamples"])
         self.assertEqual(self.commands["watch"]["status"], "partial")
-        self.assertEqual(self.commands["collab watch"]["status"], "unverified")
+        self.assertEqual(self.commands["collab watch"]["status"], "partial")
         self.assertEqual(self.data["unknown"], [])
         self.assertEqual(self.data["summary"]["unknown"], len(self.data["unknown"]))
 
@@ -110,6 +110,9 @@ class AsterContractTests(unittest.TestCase):
         self.assertNotIn("--if-state-vector-input", replica["collab apply"])
         self.assertNotIn("collab session", replica)
         self.assertNotIn("collab watch", replica)
+        self.assertEqual(covered("scripts/test_aster_collab_watch.py", "wps.collaboration"),
+                         {"collab watch": {"--json", "--after-sequence", "--include-updates",
+                                           "--max-events", "--poll-ms", "--timeout-ms"}})
         self.assertEqual(covered("scripts/test_aster_skill_assets.py", "wps.automation")["skills get"],
                          {"--json", "--full"})
 

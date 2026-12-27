@@ -57,7 +57,7 @@ python3 scripts/gate_ga.py
 
 [PostgreSQL 账本测试](../scripts/test_enterprise_postgres.py) 登记到 `enterprise.persistence` 的局部用例。看板可读取 `target/verification/enterprise-postgres/report.json`，核对当前迁移和测试脚本摘要、隔离环境、版本及关键事务检查。验证结果显示在 `local_postgres`，异常或过期结果显示在 `local_postgres_error`。单库诊断不会改变阶段、签发状态或凭据缺口。SDK 联调另行运行 `just gate-postgres-adapter` 和 `just gate-s3-adapter`。前者使用本地对象副本，后者使用本机的 S3 兼容服务。
 
-执行 `just enterprise-cli` 可检查 33 个命令入口的选定参数、文件副作用及 MCP 离线安装。执行 `just enterprise-markdown` 可对照 234 条 Markdown 场景中的引擎和桌面脚本行为。两种诊断都保留未验范围，[Markdown 清单](markdown-coverage.md)中的部分一致项不能替代原生输入验收。
+执行 `just enterprise-cli` 可检查选定参数、文件副作用及 MCP 离线安装。`just aster-readiness` 还会运行[CLI 双端样本](aster-cli-options.md)，记录 53 个命令入口的部分检查。执行 `just enterprise-markdown` 可对照 234 条 Markdown 场景中的引擎和桌面脚本行为。两种诊断都保留未验范围，[Markdown 清单](markdown-coverage.md)中的部分一致项不能替代原生输入验收。
 
 [专项看板](aster-replacement.md)另有表格排序及导入测试、文件扩展名和模板缺口、全量 CLI 静态清单和各分组的验收命令。
 

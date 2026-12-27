@@ -62,6 +62,10 @@ PAIRED_SAMPLES = {
         "collab apply": (IDENTITY | {"--input", "--if-state-vector"}, "乱序并发历史"),
         "collab leave": (IDENTITY | {"--if-state-vector"}, "多客户端竞态"),
     },
+    "scripts/test_aster_collab_watch.py": {
+        "collab watch": ({"--after-sequence", "--include-updates", "--max-events", "--poll-ms",
+                          "--timeout-ms"}, "长时间断线、非 Markdown 更新及其他参考构建的序列化差异"),
+    },
     "scripts/test_aster_collab_options.py": {
         "collab handle-message": (IDENTITY | {"--if-state-vector", "--if-state-vector-input"}, "异常消息及重连"),
         "collab apply": (IDENTITY | {"--if-state-vector-input"}, "多文档及网络故障"),

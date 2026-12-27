@@ -2,7 +2,7 @@
 
 从 [KOffice CLI 使用指南](cli.md) 开始调用。下面的表格适合查参数、编写自动化脚本和复核兼容性。命令列省略了可执行文件名。多词命令要分开传参，例如 `koffice collab help --json`。同一行并列的选项可以对应不同用例，互斥选项要分别调用。
 
-`scripts/aster_cli_contract.py` 静态提取参考命令及其选项。每条命令的 `optionsWithoutIndependentOracle` 是它的 `options` 减去已登记的 `independentSamples`。本次清单共 54 条命令、400 个命令与选项组合，其中 81 项未登记。相同选项出现在两条命令中计两项。本文单独记录实际执行证据，保留静态清单原值。
+`scripts/aster_cli_contract.py` 静态提取参考命令及其选项。每条命令的 `optionsWithoutIndependentOracle` 是它的 `options` 减去已登记的 `independentSamples`。本次清单共 54 条命令、400 个命令与选项组合，原先缺少登记的 81 项现已全部接入双端检查。相同选项出现在两条命令中计两项。静态清单只记录测试来源，运行结果以当次执行为准。
 
 - 非协作部分有 13 条命令、20 项。
 - 协作部分有 12 条命令、61 项。既有双端脚本覆盖 49 项，其中包括 Unix 会话脚本实际传入的名称、轮询、超时和 JSON 四项。`collab_options` 补充 6 项，`collab_watch` 对读其余 6 项。
@@ -10,7 +10,7 @@
 
 ## 如何复现
 
-在 KOffice 仓库根目录使用已构建的 `target/bin/koffice`。准备匹配基线的 Aster 源码和 `aster-office` 程序。需要指定位置时，分别设置 `KOFFICE_ASTER_BASELINE` 和 `KOFFICE_ASTER_OFFICE_BIN`。技能用例需要两端各自安装的技能文件。预览监听需要本机回环端口。会话流测试使用 POSIX 管道。
+在 KOffice 仓库根目录使用已构建的 `target/bin/koffice`。准备匹配基线的 Aster 源码和 `aster-office` 程序。需要指定位置时，分别设置 `KOFFICE_ASTER_BASELINE` 和 `KOFFICE_ASTER_OFFICE_BIN`。核对 `collab watch` 前请确认[参考程序的构建方式](evidence/office/2026-12-27-aster-baseline/OUTCOME.md#协作监听的构建差异)。技能用例需要两端各自安装的技能文件。预览监听需要本机回环端口。会话流测试使用 POSIX 管道。
 
 表中脚本名是 `scripts/test_aster_名称.py` 的简称。例如只复核检查点和离开回执时，执行 `python3 -B scripts/test_aster_collab_checkpoint.py --cli target/bin/koffice`。也可以在 POSIX 环境中逐个运行下列脚本，保留程序摘要、退出码和脚本计数。
 

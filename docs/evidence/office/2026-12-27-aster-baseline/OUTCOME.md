@@ -34,3 +34,23 @@ Office 网页构建使用此版本随附的 `generated/office-kernel.wasm`。参
 - 基线通过。原版提供 29 个命令和 23 个 MCP 工具。功能目录重新提取出 278 个场景、4,757 个步骤、867 条断言，与离线清单一致。目录一致只确认范围，逐场景运行结果仍需独立取证。
 - 六组合同测试共 33 项通过。兼容安装的 5 项测试和企业 MCP 检查通过，包含拒绝写入、损坏修复和替换失败时保留原件。
 - 文件迁移覆盖 5 种格式的 6 个文件，验证了原件保留、重复执行、危险路径拒绝和篡改检测。
+
+## 协作监听的构建差异
+
+2026-12-28 复测使用同一冻结版本的 Studio 配套依赖组合。另需按主仓库的 Git 子模块指针检出 `apps/desktop` 和 `apps/work`，供补充清单验证。下面的命令采用原版 `justfile` 中 `build-companions` 的包和特性选择，仅构建其中的 Office 可执行文件。
+
+```sh
+(
+    cd "$KOFFICE_ASTER_BASELINE" &&
+    CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --offline -j 2 \
+        -p aster-acp -p aster-office-cli --features aster-acp/headless-search --bin aster-office
+)
+export KOFFICE_ASTER_OFFICE_BIN="$KOFFICE_ASTER_BASELINE/target/debug/aster-office"
+just baseline-check gate-ab-cli-mcp
+python3 -B scripts/test_aster_collab_watch.py
+just aster-readiness
+```
+
+配套构建的程序 SHA-256 为 `ab081cd0dbcd46bd1ca8ef364f64e97c7eb300a9997515dbe448e2c5448706d5`。Cargo 特性树显示此组合启用 `serde_json/preserve_order`。KOffice 按类型声明顺序编码监听事件的请求字段。配套构建的监听对照通过 288 项检查，其中 8 条增量由另一端实际回放。独立构建未启用相同特性，在第一条变更的 `payloadSha256` 上与 KOffice 不一致。两者的版本号相同，验收时必须保留实际程序摘要。对照检查保留该字段的严格相等断言。
+
+本次 CLI 组已运行 400 组选项的登记样本。覆盖包括明确拒绝的参数，例如新增自动筛选时拒绝 `--clear-filters` 且不写文件。该结果不证明独立构建的监听摘要兼容，也不能替代签发回执。[原生窗口记录](WORD.md)另列 Word 点击位置、持久化和证明范围。
