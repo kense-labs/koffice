@@ -15,6 +15,15 @@
 | 功能验证 | [桌面与 SDK 操作](bombadil.md)及[双会话状态转换](../verification/bombadil/sdk.ts) | 前者覆盖编辑、协作、文件、原生事件、接口和提案。后者逐步比较两个会话与独立历史模型，并核对回放 |
 | 形式化验证 | [生命周期](../verification/tla/SdkLifecycle.tla)、[文档事务](../verification/tla/SdkTransactions.tla)、[审批](../verification/tla/SdkProposal.tla)、[指定审批人与房间提交](../verification/tla/SdkAssignedReview.tla)和[回执查询](../verification/tla/SdkRoomReceipt.tla) | 有界模型和反例检查覆盖句柄失效、只读隔离、批次原子性、导出保存、历史分支、审批绑定和权限失效。实现的一致性还需程序测试 |
 
+## 纯 K 宿主的指定审批
+
+运行 `python3 -B scripts/test_sdk_assigned_review.py`，或随 `just gate-sdk` 复验。[宿主测试](../verification/abi/assigned_review.k)在仓库外使用搬移后的 SDK，离线编译并运行。它只使用公开接口，从预览 JSON 读取审批信息，无需访问运行时内部字段。
+
+1. 宿主认证当前用户，确定租户、文档、指定审批人及基准版本。打开会话后调用 `office::bind_review`。模型仅提供待校验的操作数组。
+2. 通过 `office::propose` 提交建议，调用 `office::preview` 获取预览。宿主核对租户、文档、审批人及基础版本，向审批人展示操作及前后内容，保留本次 `reviewDigest`。
+3. 审批通过或拒绝均由宿主把已认证身份、该次摘要和决定传给 `office::review_decide`。只有批准成功后才调用 `office::apply_proposal`。持久化时按新版本导出，并在宿主确认写入成功后回执。房间文档使用房间提交接口。
+4. 测试用相同原文、文档名、审批人和建议打开两个不同租户的会话。交叉摘要、模型自行决定和重复应用均须失败。逐字节检查一个会话提交一次，另一个会话拒绝后维持原文。样本身份由测试提供，未连接企业目录、真实 OA 或模型服务。
+
 ## 合同与报表试点
 
 `0.1.0-preview.5` 保留上一版 53 个 C 接口，新增 3 个[人工离线草稿接口](../packages/koffice_sdk/drafts.k)。[最终文件迁移工具](aster-migration.md)支持增量比对、隔离恢复及分批回退。旧头文件和旧示例作为兼容性基线，在仓库外单独编译并加载新库。参见[接口契约](../sdk/contract.json)和[生成的 API 手册](../sdk/API.md)。公开 K API 和 C ABI 尚未冻结。

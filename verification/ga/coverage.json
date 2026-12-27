@@ -135,6 +135,7 @@
     "scripts/gate_native_e2e.py": ["sdk.native", "wps.platform", "wps.desktop"],
     "scripts/gate_sdk.py": ["sdk.compatibility", "sdk.runtime", "sdk.embedded", "sdk.storage"],
     "scripts/test_sdk_mcp.py": ["sdk.mcp"],
+    "scripts/test_sdk_assigned_review.py": ["sdk.ai", "sdk.embedded"],
     "scripts/test_sdk_review.py": ["sdk.ai", "enterprise.customer-contract", "enterprise.customer-report"],
     "scripts/test_sdk_embedded.py": ["sdk.embedded", "sdk.ai", "sdk.storage"],
     "scripts/test_sdk_server.py": ["enterprise.private-deployment", "enterprise.persistence"],

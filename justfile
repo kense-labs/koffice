@@ -30,6 +30,7 @@ demo-sdk:
 
 # Run consumers outside the checkout. Requires both just build and just sdk-build.
 gate-sdk:
+    python3 -B scripts/test_sdk_assigned_review.py
     python3 -B scripts/test_sdk_pdf_viewer.py --sdk target/sdk/koffice
     python3 scripts/gate_sdk.py
     python3 scripts/test_sdk_evidence.py
