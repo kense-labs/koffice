@@ -41,6 +41,40 @@ def check_files(app, aster, root):
         shutil.copyfile(source, path)
         return run(app, path, [select(), *events], reject=reject)
 
+    bar = dict(action="input", type="click", x=350, y=125)
+    for mod in (1, 2):
+        select_all = [bar, key("a", mod)]
+        for erase in ("Delete", "Backspace"):
+            state, _ = attempt([*select_all, key(erase), key("Enter"), SAVE])
+            cleared = cells(parts(path))
+            assert state["undoDepth"] == 1 and not list(cleared["B1"]) and cleared["B1"].get("s") == "2"
+            assert cleared["C1"].findtext("{*}f") == "B1*8"
+            reopened, _ = run(app, path, [select(), key("Enter"), key("Escape")])
+            assert reopened["undoDepth"] == 0 and not reopened["dirty"]
+        state, _ = attempt([*select_all, *type_fragments("A👩‍💻B"), key("ArrowLeft"),
+                            key("ArrowLeft", 4), dict(action="input", type="ime_commit", text="合同"),
+                            key("Enter"), SAVE])
+        assert state["undoDepth"] == 1 and not state["dirty"]
+        for reader in (app, aster):
+            assert get(reader, path, "B1")["text"] == "A合同B"
+        state, _ = attempt([*select_all, key("Backspace"), key("Escape")])
+        assert not state["dirty"] and path.read_bytes() == original
+        # A script must never touch the OS clipboard while editing a cell.
+        for shortcut in "cxv":
+            attempt([*select_all, key(shortcut, mod)], reject=True)
+            assert path.read_bytes() == original
+    for direction, expected in (("ArrowLeft", "Xabc"), ("ArrowRight", "abcX")):
+        attempt([*type_fragments("abc"), key("Home"), key("End", 4), key(direction),
+                 *type_fragments("X"), SAVE])
+        assert get(app, path, "B1")["text"] == expected
+    attempt([*type_fragments("abc"), key("Home"), key("ArrowRight", 4),
+             key("ArrowRight", 4), key("Delete"), SAVE])
+    assert get(app, path, "B1")["text"] == "c"
+    attempt([*type_fragments("abc"), dict(bar, x=130), *type_fragments("X"), SAVE])
+    assert get(app, path, "B1")["text"] == "Xabc"
+    attempt([select(0, 2), bar, key("a", 1), *type_fragments("=A1+2"), key("Enter"), UNDO, REDO, SAVE])
+    for reader in (app, aster):
+        assert get(reader, path, "C1")["format"]["formula"] == "A1+2"
     letters = type_fragments("abc")
     formula = type_fragments("=A1+1")
     state, preview = attempt(letters)
