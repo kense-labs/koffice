@@ -103,6 +103,7 @@ gate-e2e:
     python3 -B scripts/test_sheet_alignment.py --app target/bin/koffice
     python3 -B scripts/test_sheet_navigation.py --app target/bin/koffice
     python3 -B scripts/test_sheet_cell_input.py --app target/bin/koffice
+    python3 -B scripts/test_sheet_emoji.py --app target/bin/koffice
     python3 -B scripts/test_sheet_derived.py --app target/bin/koffice
     python3 -B scripts/test_notes_desktop.py --app target/bin/koffice
     python3 -B scripts/test_slide_order.py --app target/bin/koffice
