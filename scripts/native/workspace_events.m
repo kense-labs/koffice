@@ -134,8 +134,13 @@ static void exercise(NSWindow *window) {
     }
     if ([scenario isEqualToString:@"word-find"]) {
         CGFloat width = window.contentView.bounds.size.width;
-        for (int i = 0; i < 6; ++i) click(window, width - 17, 72);
-        click(window, width - 88, 72);
+        // Find belongs to the References ribbon page. At narrow widths the
+        // page itself is behind the top-tab next arrow.
+        int nextSteps = width == 420 ? 0 : 2;
+        CGFloat nextX = width == 420 ? 0 : width - 50;
+        for (int i = 0; i < nextSteps; ++i) click(window, nextX, 18);
+        click(window, width == 420 ? 245 : 145, 18);
+        click(window, width == 320 ? 232 : width == 375 ? 287 : 332, 72);
         fprintf(stderr, "KOFFICE_APPKIT_FIND window=%ld width=%ld\n",
                 (long)window.windowNumber, (long)width);
         return;
@@ -310,19 +315,24 @@ __attribute__((constructor))
 static void registerDriver(void) {
     @autoreleasepool {
         // Becoming key can precede application activation. Observe the same
-        // active responder on two run-loop turns before posting any input.
+        // active responder for ten run-loop turns before posting any input.
         __block NSInteger candidate = 0;
+        __block NSInteger stableTurns = 0;
         [NSTimer scheduledTimerWithTimeInterval:0.025 repeats:YES block:^(NSTimer *timer) {
             NSWindow *win = NSApp.keyWindow;
             if (!NSApp.isActive || !win.isVisible || !win.isKeyWindow ||
                 ![win.title isEqualToString:@"KOffice"] || win.firstResponder != win.contentView) {
                 candidate = 0;
+                stableTurns = 0;
                 return;
             }
             if (candidate > 0 && candidate == win.windowNumber) {
+                stableTurns++;
+                if (stableTurns < 10) return;
                 [timer invalidate];
                 exercise(win);
             } else {
+                stableTurns = 0;
                 candidate = win.windowNumber;
             }
         }];
