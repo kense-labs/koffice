@@ -72,6 +72,24 @@ def check_pdf_text(native):
         raise SystemExit("Missing native PDF text replacement, caret or reopen evidence")
 
 
+def check_markdown_focus(native):
+    from hashlib import sha256
+    rows = native.get("native_markdown_focus")
+    if not isinstance(rows, dict) or set(rows) != {"md-selection", "md-cell"}:
+        raise SystemExit("Missing native Markdown focus cases")
+    for name, key, text in (("md-selection", "Z", "**Z**"),
+                            ("md-cell", "X", "| X |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |")):
+        row = rows[name]
+        if (not isinstance(row, dict) or type(row.get("window")) is not int or row["window"] <= 0
+                or type(row.get("responder")) is not int or row["responder"] != row["window"]
+                or row.get("key") != key or row.get("reopened") is not True
+                or any(type(row.get(k)) is not int or row[k] != n
+                       for k, n in (("generation", 6), ("caret", 3), ("saves", 1)))
+                or row.get("sha256") != sha256(text.encode()).hexdigest()):
+            raise SystemExit(f"Invalid native Markdown focus evidence for {name}")
+    return rows
+
+
 def check_markdown_link(native):
     from hashlib import sha256
     link = native.get("native_markdown_link")
@@ -161,6 +179,7 @@ def check_release_reports() -> None:
     check_native_word(native)
     check_sheet_format(native)
     check_markdown_link(native)
+    check_markdown_focus(native)
     check_pdf_text(native)
     formatting = native.get("native_markdown", {})
     modal = native.get("native_markdown_modal", {})

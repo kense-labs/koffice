@@ -358,6 +358,36 @@ def check_pdf_text(driver, stage, env, report):
                                     reopened=True, sha256=sha256_file(path))
 
 
+def check_markdown_focus(driver, stage, env, report):
+    from test_aster_markdown_interactions import EMPTY
+    observations = {}
+    for name, seed, letter, expected in (("md-selection", "Alpha", "Z", "**Z**"),
+                                         ("md-cell", "", "X", EMPTY.replace("|  |", "| X |", 1))):
+        path = stage / (name + ".md")
+        path.write_bytes(seed.encode())
+        proc = run_driver([driver, "--gui", "--gui-max-frames", "100", "--width", "1280", "--open", path],
+                          stage, dict(env, KOFFICE_APPKIT_SCENARIO=name), 60)
+        window = re.search(r"KOFFICE_APPKIT_READY window=(\d+)", proc.stderr)[1]
+        dispatched = re.findall(r"KOFFICE_MD_FOCUS window=(\d+) letter=(\w)", proc.stderr)
+        require(dispatched == [(window, letter)], f"Wrong first responder for {name}: {dispatched}")
+        state = json.loads(proc.stdout)
+        require(state["ok"] and state["path"] == str(path) and state["surface"] == "markdown"
+                and state["mdMode"] == 0 and not state["mdPromptOpen"] and not state["mdInvalid"]
+                and state["mdAnchor"] == state["mdHead"] == 3 and state["saveCount"] == 1
+                and state["undoDepth"] == 2 and state["redoDepth"] == 0 and not state["dirty"]
+                and state["contentGen"] == state["savedGen"] == 6 and path.read_bytes() == expected.encode(),
+                f"Lost Markdown focus or history in {name}: {path.read_bytes()!r} {state}")
+        reopened = json.loads(run([PRODUCTION, "--open", path], stage, env, 30).stdout)
+        require(reopened["ok"] and reopened["surface"] == "markdown" and reopened["path"] == str(path)
+                and not reopened["dirty"] and reopened["undoDepth"] == reopened["redoDepth"] == 0
+                and reopened["mdBytes"] == len(expected.encode()) and path.read_bytes() == expected.encode(),
+                f"Markdown focus reopen failed: {name}")
+        observations[name] = dict(window=int(window), responder=int(dispatched[0][0]), key=dispatched[0][1],
+                                  caret=state["mdHead"], generation=state["savedGen"], saves=state["saveCount"],
+                                  sha256=sha256_file(path), reopened=True)
+    report["native_markdown_focus"] = observations
+
+
 def check_markdown_window(driver, stage, env, report):
     original = "合同📋审阅"
     selected_units = len(original.encode("utf-16-le")) // 2
@@ -464,6 +494,7 @@ def check_window(stage, env, report):
     check_live_notes(driver, stage, env, report)
     check_native_edits(driver, stage, env, report)
     check_markdown_window(driver, stage, env, report)
+    check_markdown_focus(driver, stage, env, report)
     check_pdf_text(driver, stage, env, report)
     require(report["production_sha256"] == sha256_file(PRODUCTION), "Production binary changed during gate")
 

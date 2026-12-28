@@ -150,6 +150,37 @@ static void exercise(NSWindow *window) {
         fprintf(stderr, "KOFFICE_PDF_TEXT window=%ld\n", (long)window.windowNumber);
         return;
     }
+    if ([scenario isEqualToString:@"md-selection"] || [scenario isEqualToString:@"md-cell"]) {
+        BOOL table = [scenario isEqualToString:@"md-cell"];
+        NSString *letter = table ? @"X" : @"Z";
+        // Observe the first typed character at dispatch, after toolbar events.
+        // Never redirect the key or give focus to the content view here.
+        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+            if (!(event.modifierFlags & NSEventModifierFlagCommand) && [event.characters isEqual:letter]
+                    && event.window == window && NSApp.isActive && NSApp.keyWindow == window
+                    && window.isKeyWindow && window.firstResponder == window.contentView) {
+                fprintf(stderr, "KOFFICE_MD_FOCUS window=%ld letter=%s\n",
+                        (long)window.windowNumber, letter.UTF8String);
+            }
+            return event;
+        }];
+        click(window, 1136, 18); // Visual.
+        if (table) {
+            click(window, 785, 18);
+        } else {
+            key(window, @"a", 0, cmd);
+            click(window, 215, 18);
+        }
+        click(window, 1190, 18); // Source.
+        click(window, 23, 18);   // Undo.
+        click(window, 52, 18);   // Redo.
+        click(window, 1136, 18); // Visual. No subsequent click in the editor.
+        key(window, letter, table ? 7 : 6, NSEventModifierFlagShift);
+        key(window, @"z", 6, cmd);
+        key(window, @"z", 6, cmd | NSEventModifierFlagShift);
+        key(window, @"s", 1, cmd);
+        return;
+    }
     if ([scenario isEqualToString:@"md-link-edit"]) {
         key(window, @"2", 19, cmd);
         key(window, @"a", 0, cmd);

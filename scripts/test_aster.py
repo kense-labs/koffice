@@ -93,6 +93,23 @@ class ReplacementChecks(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 a.package_release.check_markdown_link(dict(native_markdown_link={**link, field: bad}))
 
+    def test_markdown_focus_needs_matching_dispatch_and_persisted_history(self):
+        from hashlib import sha256
+        from test_aster_markdown_interactions import EMPTY
+        rows = {name: dict(window=8, responder=8, key=key, caret=3, saves=1, generation=6,
+                           sha256=sha256(text.encode()).hexdigest(), reopened=True)
+                for name, key, text in (("md-selection", "Z", "**Z**"),
+                                        ("md-cell", "X", EMPTY.replace("|  |", "| X |", 1)))}
+        check = a.package_release.check_markdown_focus
+        check(dict(native_markdown_focus=rows))
+        for name, row in rows.items():
+            with self.assertRaises(SystemExit):
+                check(dict(native_markdown_focus={name: row}))
+            for field, bad in (("window", 0), ("responder", 9), ("key", "y"), ("caret", 2),
+                               ("generation", 4), ("saves", True), ("sha256", "0"*64), ("reopened", False)):
+                with self.subTest(name=name, field=field), self.assertRaises(SystemExit):
+                    check(dict(native_markdown_focus={**rows, name: {**row, field: bad}}))
+
     def test_native_sheet_dialog_requires_focus_return_and_system_preference(self):
         for reduced in (False, True):
             samples = [dict(phase=phase, dialog=dialog, reduced=reduced)
