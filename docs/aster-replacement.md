@@ -2,7 +2,7 @@
 
 **当前可在 macOS arm64 试用合同和报表的迁移、协作及审批。完整替代和企业 GA 仍被阻断。** 本文记录 `0.1.0-preview.6` 的交付边界。对照对象为只读 Aster `a24ecc6ea`，Office 0.312.0，CLI 0.45.0。产品独立运行，浏览器组件的调用者依据[接口对照表](aster-api-map.md)迁移到 K API 或 C ABI。交付范围不含原宿主适配层。
 
-[2026-12-28 桌面与门禁复验](evidence/office/2026-12-28-word-fonts/README.md)区分了当前构建的脚本、离屏绘制和原生窗口结果。
+[2026-12-28 桌面与门禁复验](evidence/office/2026-12-28-sheet-print/README.md)区分了当前构建的脚本、离屏绘制和原生窗口结果。
 
 ## 先复验两条试点流程
 
