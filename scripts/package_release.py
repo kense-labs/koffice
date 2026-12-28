@@ -13,6 +13,7 @@ import subprocess
 
 from toolchain import ROOT, binary_hashes, copy_skills, require_current_build, sha256_file
 from gate_bombadil import check_report as check_bombadil_report
+from gate_perf import check_report as check_perf_report
 from gate_sdk import check_report as check_sdk_report
 from gate_bombadil_formats import check_report as check_format_walk
 from gate_bombadil_sdk import check_report as check_sdk_walk
@@ -164,6 +165,7 @@ def check_release_reports() -> None:
     check_desktop_proof(reports["formal"].get("builtin"), {path: sha256_file(ROOT / path) for path in DESKTOP_FILES})
     check_bombadil_report(reports["bombadil"])
     check_sdk_report(reports["sdk"])
+    check_perf_report(reports["perf"])
     check_markdown_walk(reports["bombadil-markdown"])
     check_pilot(reports["aster-pilot"])
     check_drafts(reports["room-drafts"])

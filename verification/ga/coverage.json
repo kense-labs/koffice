@@ -148,6 +148,7 @@
     "scripts/test_enterprise_postgres.py": ["enterprise.persistence"],
     "scripts/test_aster_word_parts.py": ["wps.writer-publish"],
     "scripts/gate_collaboration.py": ["wps.collaboration", "wps.writer-review", "enterprise.persistence", "enterprise.convergence", "enterprise.resilience"],
+    "scripts/test_sheet_print.py": ["wps.calc-scale"],
     "scripts/gate_perf.py": ["wps.calc-scale"],
     "scripts/gate_pure_k.py": ["sdk.pure-k"],
     "scripts/test_sdk_package.py": ["sdk.distribution"],

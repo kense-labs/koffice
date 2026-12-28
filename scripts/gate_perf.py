@@ -14,6 +14,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import test_sheet_print as sheet
 from toolchain import require_current_build, ROOT, dump_json, sha256_file
 
 CLI = ROOT / "target/bin/koffice-cli"
@@ -28,7 +29,41 @@ SLA_MS = {
 }
 
 
+def inputs():
+    return {f"scripts/{name}.py": sha256_file(ROOT / f"scripts/{name}.py")
+            for name in ("gate_perf", "test_sheet_print", "generate_fixtures")}
+
+
+def check_report(report):
+    def exact(actual, expected):
+        return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+    if (report.get("gate") != "perf" or report.get("ok") is not True or report.get("failures") != []
+            or report.get("inputs") != inputs() or not exact(report.get("sla_ms"), SLA_MS)):
+        raise ValueError("Missing, failed or stale performance evidence")
+    metrics = report["metrics"]
+    minimum = {"writer_pages": 500, "markdown_blocks": 5000}
+    counts = {"spreadsheet_cells": 100000, "spreadsheet_formulas_recalced": 10000}
+    if (set(metrics) != set(SLA_MS) | set(counts) | set(minimum)
+            or any(type(v) is not int or v < 0 for v in metrics.values())
+            or any(metrics[k] > v for k, v in SLA_MS.items())
+            or any(metrics[k] < v for k, v in minimum.items())
+            or any(metrics[k] != v for k, v in counts.items())):
+        raise ValueError("Invalid benchmark workload or latency")
+    observed = dict(report.get("sheet_roundtrip", {}))
+    for name in ("editSaveMs", "reopenMs"):
+        duration = observed.pop(name, None)
+        if type(duration) is not int or duration < 0:
+            raise ValueError("Missing XLSX timing")
+    if not exact(observed, dict(cells=100000, formulas=10000, printArea=sheet.AREA,
+                                printTitles=sheet.TITLES, rowBreaks=[41, 9960], columnBreaks=[5])):
+        raise ValueError("Incomplete XLSX print round trip")
+
+
 def main() -> None:
+    output = ROOT / "target/verification/perf/report.json"
+    output.unlink(missing_ok=True)
+    sources = inputs()
     require_current_build()
     build = sha256_file(ROOT / "target/bin/build.json")
     if not CLI.is_file() or not APP.is_file():
@@ -52,17 +87,20 @@ def main() -> None:
         )
         frame_ms = int((time.perf_counter() - t0) * 1000)
         raw_png = png.read_bytes()
-        assert raw_png.startswith(b"\x89PNG\r\n\x1a\n") and len(raw_png) > 4096
+        if (not raw_png.startswith(b"\x89PNG\r\n\x1a\n") or len(raw_png) <= 4096
+                or raw_png[16:24] != b"\x00\x00\x05\x00\x00\x00\x03\x20"):
+            raise ValueError("Invalid 1280x800 capture")
+        roundtrip = sheet.exercise(APP, Path(td))
 
     metrics = {
-        "spreadsheet_100k_cells_10k_formulas_ms": int(bench_data["spreadsheetMs"]),
-        "spreadsheet_cells": int(bench_data["spreadsheetCells"]),
-        "spreadsheet_formulas_recalced": int(bench_data["spreadsheetFormulas"]),
-        "writer_500_page_pagination_ms": int(bench_data["paginationMs"]),
-        "writer_pages": int(bench_data["writerPages"]),
-        "markdown_10k_lines_parse_ms": int(bench_data["markdownMs"]),
-        "markdown_blocks": int(bench_data["markdownBlocks"]),
-        "virtual_viewport_10k_queries_ms": int(bench_data["viewportMs"]),
+        "spreadsheet_100k_cells_10k_formulas_ms": bench_data["spreadsheetMs"],
+        "spreadsheet_cells": bench_data["spreadsheetCells"],
+        "spreadsheet_formulas_recalced": bench_data["spreadsheetFormulas"],
+        "writer_500_page_pagination_ms": bench_data["paginationMs"],
+        "writer_pages": bench_data["writerPages"],
+        "markdown_10k_lines_parse_ms": bench_data["markdownMs"],
+        "markdown_blocks": bench_data["markdownBlocks"],
+        "virtual_viewport_10k_queries_ms": bench_data["viewportMs"],
         "desktop_1280x800_aa_frame_capture_ms": frame_ms,
     }
 
@@ -71,11 +109,6 @@ def main() -> None:
         if metrics[k] > budget:
             failures.append(f"{k}={metrics[k]}ms exceeded SLA budget {budget}ms")
 
-    assert metrics["spreadsheet_cells"] == 100000, f"Expected 100k cells, got {metrics['spreadsheet_cells']}"
-    assert metrics["spreadsheet_formulas_recalced"] == 10000
-    assert metrics["writer_pages"] >= 500
-    assert metrics["markdown_blocks"] >= 5000
-
     require_current_build()
     if build != sha256_file(ROOT / "target/bin/build.json"):
         raise RuntimeError("Build changed during benchmark")
@@ -83,11 +116,15 @@ def main() -> None:
         "gate": "perf",
         "build_manifest": build,
         "ok": len(failures) == 0,
+        "inputs": sources,
+        "sheet_roundtrip": roundtrip,
         "metrics": metrics,
         "sla_ms": SLA_MS,
         "failures": failures,
     }
-    dump_json(out_dir / "report.json", report)
+    if not failures:
+        check_report(report)
+    dump_json(output, report)
     if failures:
         raise RuntimeError("PERF GATE FAILED:\n" + "\n".join(failures))
     print(

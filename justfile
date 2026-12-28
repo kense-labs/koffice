@@ -169,6 +169,7 @@ gate-visual-parity:
 
 gate-perf:
     python3 scripts/gate_perf.py
+    python3 scripts/test_perf_evidence.py
 
 # Functional release checks. Pixel comparisons are optional diagnostics.
 gates: gate-contract build sdk-build baseline-check gate-boundaries gate-pure-k gate-formal gate-unit gate-sdk gate-ab-cli-mcp gate-e2e gate-native-e2e gate-collaboration gate-bombadil gate-bombadil-sdk gate-bombadil-formats gate-bombadil-markdown gate-aster-migration gate-aster-pilot gate-room-drafts gate-bombadil-drafts gate-compat gate-perf
