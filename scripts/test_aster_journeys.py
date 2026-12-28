@@ -172,6 +172,23 @@ class AsterJourneys(unittest.TestCase):
             self.assertEqual(probe["mismatches"], mismatches)
             self.assertEqual(probe["unmapped"], ["cancel-result"])
 
+    def test_sheet_storage_attempt_is_bound_to_ticket_and_visible_session(self):
+        from aster_sheet_host import count_attempts
+        row = self.rows["spreadsheet-tab-isolation-history-and-real-file-reopen"]
+        data = {k: j.expected(row, k) for k in j.PROBES[row["name"]][1].split()}
+        self.assertEqual(data["only-one-attempt"], "1")
+        self.assertEqual(j.evaluate(row, data)["probe"]["channel"], "sdk_and_desktop")
+        data["only-one-attempt"] = "2"
+        self.assertEqual(j.evaluate(row, data)["probe"]["mismatches"], ["only-one-attempt"])
+        start = dict(type="SaveStarted", session=4, request=7, status=0, revision=0)
+        saved = dict(start, type="Saved")
+        self.assertEqual(count_attempts([start, saved], 4, 7), 1)
+        for events in ([saved], [start, start, saved], [saved, start],
+                       [dict(start, session=2), saved], [start, dict(saved, request=9)],
+                       [start, dict(saved, status=-8)], [dict(start, revision=1), saved]):
+            with self.subTest(events=events), self.assertRaises(RuntimeError):
+                count_attempts(events, 4, 7)
+
     def test_workbench_tab_badges_are_counts_and_bound_to_each_file(self):
         for name in ("spreadsheet-tab-isolation-history-and-real-file-reopen",
                      "presentation-native-notes-save-and-reopen"):

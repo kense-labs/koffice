@@ -66,7 +66,7 @@ def inputs():
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "gate_native_e2e", "package_release", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
-                  "aster_pdf_journeys", "pdf_save_labels", "test_pdf_desktop", "test_word_desktop_proofing", "test_word_fonts", "test_word_desktop"))
+                  "aster_pdf_journeys", "aster_sheet_host", "pdf_save_labels", "test_pdf_desktop", "test_word_desktop_proofing", "test_word_fonts", "test_word_desktop"))
     from aster_pdf_journeys import reader_inputs
     return {**{str(path.relative_to(ROOT)): sha256_file(path) for path in paths}, **reader_inputs()}
 
@@ -321,6 +321,14 @@ def spreadsheet(row, directory):
               dict(action="input", type="key", key="s", mods=1)]
     original = a.read_bytes()
     shutil.copyfile(a, b)
+    # Observe host requests separately. The desktop save counter only records successes.
+    host = directory / "sdk"
+    host.mkdir()
+    for path in (a, b):
+        shutil.copyfile(path, host / path.name)
+    result["only-one-attempt"] = subprocess.check_output(
+        [sys.executable, "-B", ROOT / "scripts/aster_sheet_host.py"], cwd=host,
+        input=value(row, "edit"), text=True, timeout=40).strip()
     tabs, clean = tab_snapshot(a, b, [])
     committed, changed = tab_snapshot(a, b, edit)
     require([t["undoDepth"] for t in committed] == [0, 1] and a.read_bytes() == b.read_bytes() == original,
@@ -773,7 +781,7 @@ PROBES = {
         word, "one-attempt still-one-write draft-remains-dirty disk-unchanged draft-saved three-attempts"),
     "spreadsheet-tab-isolation-history-and-real-file-reopen": (
         spreadsheet, "a-initial-label b-initial-label a-initially-clean b-initially-clean a-dirty b-clean "
-        "initial-file no-initial-history b-unchanged a-file undo-file redo-file reopened-cell reopened-no-history"),
+        "initial-file no-initial-history only-one-attempt b-unchanged a-file undo-file redo-file reopened-cell reopened-no-history"),
     "presentation-native-notes-save-and-reopen": (
         presentation, "a-dirty b-clean clean actual-pptx notes-preserved names-preserved no-reopened-history"),
     "visual-to-source-history": (
@@ -791,6 +799,10 @@ def expected(row, key):
                      "invoker-focus": 'focused = role("button", "Format")'}[key]
         require(predicate in next(step["acl"] for step in row["steps"] if step["id"] == key), "Changed format target")
         return True
+    if key == "only-one-attempt":
+        acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+        require("""target = css("output[aria-label='Write attempts']")""" in acl, "Changed host counter")
+        return value(row, key)
     if key == "history-retained":
         acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
         require('enabled = role("button", "撤销")' in acl, "Missing enabled Undo assertion")
@@ -932,7 +944,7 @@ def evaluate(row, observed):
         channel = "desktop_raster"
     if row["name"] == "page-reorder-file-fidelity":
         channel = "desktop_and_pdfium"
-    if row["name"] == "navigation-save-reopen":
+    if row["name"] in {"navigation-save-reopen", "spreadsheet-tab-isolation-history-and-real-file-reopen"}:
         channel = "sdk_and_desktop"
     if row["name"] in FOCUS:
         channel = "desktop_and_appkit"
