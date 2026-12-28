@@ -1,0 +1,497 @@
+{
+  "source": "0b95926c7290b48fad2d1719f024e4a9dd1dfcb09f87e812a64586be29a36ed5",
+  "localGaps": {
+    "editors": [],
+    "files": [],
+    "cli": [],
+    "mcp": [],
+    "collab": [],
+    "sdk": [],
+    "enterprise": []
+  },
+  "native": {
+    "word_narrow_zoom": [
+      {
+        "width": 320,
+        "action": "word-minus",
+        "zoomPct": 80
+      },
+      {
+        "width": 320,
+        "action": "word-plus",
+        "zoomPct": 100
+      },
+      {
+        "width": 320,
+        "action": "word-view",
+        "zoomPct": 110
+      },
+      {
+        "width": 375,
+        "action": "word-minus",
+        "zoomPct": 80
+      },
+      {
+        "width": 375,
+        "action": "word-plus",
+        "zoomPct": 100
+      },
+      {
+        "width": 375,
+        "action": "word-view",
+        "zoomPct": 110
+      },
+      {
+        "width": 420,
+        "action": "word-minus",
+        "zoomPct": 80
+      },
+      {
+        "width": 420,
+        "action": "word-plus",
+        "zoomPct": 100
+      },
+      {
+        "width": 420,
+        "action": "word-view",
+        "zoomPct": 110
+      }
+    ],
+    "word_narrow_find": [
+      {
+        "width": 320,
+        "dialog": 1
+      },
+      {
+        "width": 375,
+        "dialog": 1
+      },
+      {
+        "width": 420,
+        "dialog": 1
+      }
+    ],
+    "word_narrow_proofing": [
+      {
+        "width": 320,
+        "phase": "open",
+        "dialog": 7,
+        "locale": "zh-CN"
+      },
+      {
+        "width": 320,
+        "phase": "close",
+        "dialog": 0,
+        "locale": "zh-CN"
+      },
+      {
+        "width": 320,
+        "phase": "return",
+        "dialog": 7,
+        "locale": "zh-CN"
+      },
+      {
+        "width": 375,
+        "phase": "open",
+        "dialog": 7,
+        "locale": "en-US"
+      },
+      {
+        "width": 375,
+        "phase": "close",
+        "dialog": 0,
+        "locale": "en-US"
+      },
+      {
+        "width": 375,
+        "phase": "return",
+        "dialog": 7,
+        "locale": "en-US"
+      },
+      {
+        "width": 420,
+        "phase": "open",
+        "dialog": 7,
+        "locale": "zh-CN"
+      },
+      {
+        "width": 420,
+        "phase": "close",
+        "dialog": 0,
+        "locale": "zh-CN"
+      },
+      {
+        "width": 420,
+        "phase": "return",
+        "dialog": 7,
+        "locale": "zh-CN"
+      }
+    ]
+  },
+  "pdf": {
+    "ok": true,
+    "widths": [
+      640,
+      1280
+    ],
+    "navigationWidths": [
+      640,
+      899,
+      900,
+      1280
+    ],
+    "pageChanges": [
+      1,
+      2,
+      1,
+      0,
+      1,
+      2,
+      1,
+      0,
+      1,
+      2,
+      1,
+      0,
+      1,
+      2,
+      1,
+      0,
+      1,
+      0,
+      1,
+      2,
+      1,
+      0,
+      1,
+      2,
+      1,
+      0,
+      1,
+      2,
+      1,
+      0,
+      1,
+      2,
+      1,
+      0,
+      1,
+      0,
+      1
+    ],
+    "pageReview": {
+      "target": 1,
+      "viewed": 2,
+      "rotations": [
+        0,
+        180,
+        180
+      ]
+    },
+    "viewer": true,
+    "readonly": true,
+    "writableRestored": true,
+    "sourceRetry": true,
+    "saveRetries": 3,
+    "saveLabels": [
+      [
+        "Save failed",
+        "保存失败",
+        "Saved",
+        "已保存"
+      ],
+      [
+        "Save failed",
+        "保存失败",
+        "Saved",
+        "已保存"
+      ],
+      [
+        "Save failed",
+        "保存失败",
+        "Saved",
+        "已保存"
+      ]
+    ]
+  },
+  "unit": {
+    "passed": 744,
+    "failed": 0,
+    "duration_ms": 1652997
+  },
+  "journeys": {
+    "summary": {
+      "scenarios": 44,
+      "steps": 664,
+      "assertions": 213,
+      "projected": 176,
+      "mismatches": 0,
+      "untested": 37,
+      "channels": {
+        "desktop_raster": 14,
+        "uncovered": 1,
+        "desktop_script": 20,
+        "sdk_and_desktop": 1,
+        "sdk_c_abi": 6,
+        "desktop_and_pdfium": 1,
+        "k_host_and_desktop": 1
+      },
+      "statuses": {
+        "partial": 43,
+        "uncovered": 1
+      },
+      "native": 0,
+      "complete": 0
+    },
+    "revision": "a24ecc6ea3c68ee8abdc6d6ec0157ecd428ecd6e"
+  },
+  "probes": {
+    "navigation-save-reopen": {
+      "channel": "sdk_and_desktop",
+      "status": "partial",
+      "expected": {
+        "page-two": "2",
+        "source-widths": "420,421,422",
+        "loaded-twice": "2",
+        "all-pages": true
+      },
+      "observed": {
+        "page-two": "2",
+        "source-widths": "420,421,422",
+        "all-pages": true,
+        "loaded-twice": "2"
+      },
+      "mismatches": [],
+      "unmapped": []
+    },
+    "rotation-save-refused-recovery": {
+      "channel": "sdk_c_abi",
+      "status": "partial",
+      "expected": {
+        "failure-visible": "Save failed",
+        "saved-status": "Saved"
+      },
+      "observed": {
+        "saved-status": "Saved",
+        "failure-visible": "Save failed"
+      },
+      "mismatches": [],
+      "unmapped": [
+        "last-saved-file-retained"
+      ]
+    },
+    "rotation-save-rejection-recovery": {
+      "channel": "sdk_c_abi",
+      "status": "partial",
+      "expected": {
+        "failure-visible": "Save failed",
+        "undo-available": true,
+        "saved-status": "Saved",
+        "correct-pages": "420,421,422",
+        "source-loaded-twice": "2"
+      },
+      "observed": {
+        "saved-status": "Saved",
+        "failure-visible": "Save failed",
+        "undo-available": true,
+        "correct-pages": "420,421,422",
+        "source-loaded-twice": "2"
+      },
+      "mismatches": [],
+      "unmapped": [
+        "last-saved-file-retained"
+      ]
+    },
+    "page-reorder-file-fidelity": {
+      "channel": "desktop_and_pdfium",
+      "status": "partial",
+      "expected": {
+        "rotations-follow-pages": "90,0,180",
+        "two-saves": "2",
+        "order-survives-pdfium-reopen": "421,420,422"
+      },
+      "observed": {
+        "rotations-follow-pages": "90,0,180",
+        "two-saves": "2",
+        "order-survives-pdfium-reopen": "421,420,422"
+      },
+      "mismatches": [],
+      "unmapped": []
+    }
+  },
+  "formal": {
+    "compiler": "k v0.9.2 (runtime 2cc3ef25422c)",
+    "total": 222,
+    "named": 103,
+    "feedback": [
+      "bounded",
+      "unavailable",
+      "current",
+      "clean",
+      "rejected",
+      "failure_visible",
+      "success_visible"
+    ],
+    "sdk": {
+      "compiler_proved": 1939,
+      "smt_verified": 222,
+      "bounded_checked": 0,
+      "cached_hits": 0,
+      "counterexamples": 0,
+      "vacuous": 0,
+      "weak_spec": 0,
+      "unknown": 0,
+      "failed": 0,
+      "assumed_ffi": 27,
+      "stats": {
+        "functions": 2674,
+        "total_obligations": 2161,
+        "solver": "builtin"
+      },
+      "freeze_ok": true
+    },
+    "app": {
+      "compiler_proved": 7955,
+      "smt_verified": 222,
+      "bounded_checked": 0,
+      "cached_hits": 0,
+      "counterexamples": 0,
+      "vacuous": 0,
+      "weak_spec": 0,
+      "unknown": 0,
+      "failed": 0,
+      "assumed_ffi": 106,
+      "stats": {
+        "functions": 2995,
+        "total_obligations": 8177,
+        "solver": "builtin"
+      },
+      "freeze_ok": true
+    }
+  },
+  "bombadil": {
+    "steps": 124,
+    "replayed": 124,
+    "coverage": {
+      "files.docx": 2,
+      "xlsx.fill": 2,
+      "docx.append": 2,
+      "md.ime": 2,
+      "room.deny": 2,
+      "mcp.readonly": 2,
+      "native.docx": 2,
+      "tabs.pdf": 2,
+      "ai.pptx": 2,
+      "sdk.pptx": 2,
+      "sdk.xlsx": 2,
+      "sdk.pdf": 2,
+      "tabs.docx": 2,
+      "docx.splice": 2,
+      "room.restore": 2,
+      "sdk.md": 2,
+      "pptx.slide": 2,
+      "ai.md": 2,
+      "tabs.pptx": 2,
+      "mcp.sheet": 2,
+      "native.pptx": 2,
+      "ai.xlsx": 2,
+      "cli.replace": 2,
+      "native.md": 2,
+      "pdf.rotate": 2,
+      "files.xlsx": 2,
+      "pdf.revise": 2,
+      "files.pdf": 2,
+      "pdf.annotate": 2,
+      "cli.collab": 2,
+      "cli.validate": 2,
+      "docx.review": 2,
+      "mcp.merge": 2,
+      "md.branch": 2,
+      "files.pptx": 2,
+      "room.restart": 2,
+      "mcp.slides": 2,
+      "room.resolve": 2,
+      "xlsx.paste": 2,
+      "tabs.md": 2,
+      "ai.contract": 2,
+      "room.retry": 2,
+      "pptx.text": 2,
+      "mcp.rollback": 2,
+      "room.comment": 2,
+      "room.write": 2,
+      "ai.docx": 2,
+      "pptx.notes": 2,
+      "ai.report": 2,
+      "sdk.docx": 2,
+      "room.revoke": 2,
+      "native.pdf": 2,
+      "room.reply": 2,
+      "mcp.edit": 2,
+      "docx.format": 2,
+      "native.xlsx": 2,
+      "xlsx.formula": 2,
+      "files.export": 2,
+      "tabs.xlsx": 2,
+      "md.append": 2,
+      "ai.pdf": 2,
+      "files.md": 2
+    }
+  },
+  "visual": {
+    "passed": 0,
+    "compared": 280,
+    "different_pixels": 10094561,
+    "manifest_sha256": "e0bc57411103e9dd84505c48e60ec95eca01498e7bda5169202ee86f814534e9"
+  },
+  "ga": {
+    "progress": {
+      "macos": {
+        "partial": 354,
+        "mapped": 3
+      },
+      "windows": {
+        "partial": 354,
+        "mapped": 3
+      },
+      "linux": {
+        "partial": 354,
+        "mapped": 3
+      },
+      "enterprise": {
+        "partial": 8
+      }
+    },
+    "missing_receipts": 1079,
+    "ok": false,
+    "candidate_error": "no reviewed enterprise build authority"
+  },
+  "functional": {
+    "progress": {
+      "partial": 354,
+      "observed": 2,
+      "mapped": 1
+    },
+    "ok": false,
+    "release_authorized": false
+  },
+  "sha256": {
+    "aster-journeys": "2d7b86454f3b8bb1b2f8d1620800a89d2ba95b284b2242561c8c6301111cd3f7",
+    "unit": "6a89597badb37cabc244aeb6df2eb1d5cf801c6f9df879641ca1e76cd97d2083",
+    "formal": "c647d2ffd9ef32e68265bbe6c3bbbf823be314ac43cb7b7a0d92d546f5e437e7",
+    "native-e2e": "6f9fe7cf2802613b651cd58d7348de00579e4a751ba432bcc9fa4a9ae9c67f5e",
+    "sdk": "b405f77dbca566a5ace909b05e99030b14ae24d50b3e761d9ea3c3b61948fc8a",
+    "bombadil": "fb2482588ba636973bb3ea42baccd2490d31aaa22c0816aa3cb537d43aa654ea",
+    "bombadil-headless": "82991597608f2886e1b3d0074fd9ca4aa89da5a1f6c6c867535909d6815bea18",
+    "bombadil-formats": "c0509c7a33f508d99645437e82d9ac94fdb9dab0927cd89d4fe85f62bb60c0e2",
+    "bombadil-sdk": "5f001ed38114bd144391d03e22a76cf90eb7e20328d6435a0028333902b41592",
+    "bombadil-markdown": "f6a777361b448e54c1cfcee3b8756532f08c1f779982a8be48ec21cf0c9bbfc2",
+    "bombadil-drafts": "50ae22b94c1322378e4522b317b921ee5781c5a5550d29b475c03ef2b02accfc",
+    "aster-pilot": "274266a0306b5afdb6781da2cccf697851d7d0d889bd2da52b19a4b210321b8b",
+    "ga": "8604d86072f7920e0b88b5a9747b730f11f592261a80ce6973ebab4e0aad3225",
+    "aster": "742e2487fa20e2b0bec6bf7c2e9c54364530e31b7abbfcc0174db693e2a4cafb",
+    "visual-parity": "ff6656a7cfb2bb053fb6ff47d3763e577fe6933b808f921534bc9266da51fb94",
+    "functional": "e4dd2f607a8594cf84c75825103e78859d20a8c467af918890012be0544beac1",
+    "app-proof": "d08afcbcb7e24faaec174bcb5a034fd7c3abe17df40b00d6ea5125ac4e52af30",
+    "sdk-proof": "0188b71c6ff4fb6aa1d0fed14e866d74ba4d065ef67c701ddfd0bfe1162e00b2"
+  }
+}
