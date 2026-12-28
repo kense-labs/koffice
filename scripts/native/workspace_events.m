@@ -91,6 +91,23 @@ static void exercise(NSWindow *window) {
         }
         return;
     }
+    if ([scenario isEqualToString:@"word-font"]) {
+        click(window, 160, 230);
+        key(window, @"\uf72b", 119, 0); // End, select one grapheme backwards.
+        key(window, @"\uf702", 123, NSEventModifierFlagShift);
+        click(window, 180, 52);
+        key(window, @"h", 4, 0);
+        key(window, @"a", 0, 0);
+        key(window, @"n", 45, 0);
+        key(window, @"s", 1, 0);
+        key(window, @"\r", 36, 0);
+        key(window, @"z", 6, cmd);
+        key(window, @"z", 6, cmd | NSEventModifierFlagShift);
+        key(window, @"s", 1, cmd);
+        fprintf(stderr, "KOFFICE_FONT window=%ld width=%ld\n", (long)window.windowNumber,
+                (long)NSWidth(window.contentView.bounds));
+        return;
+    }
     if ([scenario hasPrefix:@"word-proof-"]) {
         CGFloat width = NSWidth(window.contentView.bounds);
         click(window, 160, 230);

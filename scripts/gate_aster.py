@@ -182,7 +182,7 @@ def probe(group, lock, binaries):
         with independent_check(gaps, "native"):
             native = native_report(binaries)
             items["native"] = {k: native[k] for k in ("native_pdf_text", "native_markdown", "native_markdown_modal", "native_markdown_link", "native_markdown_focus",
-                                                       "word_narrow_zoom", "word_narrow_find", "word_narrow_proofing",
+                                                       "word_narrow_zoom", "word_narrow_find", "word_narrow_proofing", "word_font_search",
                                                        "sheet_format_dialog")}
         with independent_check(gaps, "bombadil"):
             package_release.check_bombadil_report(report("bombadil"))

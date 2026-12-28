@@ -115,6 +115,10 @@ def check_native_word(native):
     widths = (320, 375, 420)
     expected = [dict(width=w, action=action, zoomPct=pct) for w in widths
                 for action, pct in (("word-minus", 80), ("word-plus", 100), ("word-view", 110))]
+    fonts = [dict(width=w, family="Noto Sans S Chinese", generation=3, saves=1, reopened=True,
+                  rangeMatched=True) for w in widths]
+    if json.dumps(native.get("word_font_search"), sort_keys=True) != json.dumps(fonts, sort_keys=True):
+        raise SystemExit("Missing native narrow Word font search, history or exact run evidence")
     dialogs = [dict(width=w, dialog=1) for w in widths]
     proofing = [dict(width=w, locale="en-US" if w == 375 else "zh-CN", phase=phase, dialog=dialog)
                 for w in widths for phase, dialog in (("open", 7), ("close", 0), ("return", 7))]

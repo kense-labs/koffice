@@ -1,6 +1,8 @@
 """Native Cocoa E2E. The test-only input source posts to its own NSApp."""
 import json
 import platform
+import plistlib
+import time
 import re
 import shutil
 import subprocess
@@ -23,7 +25,25 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
+def wait_for_idle_desktop(seconds):
+    # A build may take several minutes. Check again before each window, never
+    # filter dispatched events or retry a failed assertion on a busy desktop.
+    deadline = time.monotonic() + 600
+    while time.monotonic() < deadline:
+        users = plistlib.loads(subprocess.check_output(
+            ["ioreg", "-n", "Root", "-d1", "-a"], timeout=10)).get("IOConsoleUsers", [])
+        hid = subprocess.check_output(["ioreg", "-c", "IOHIDSystem", "-r"], timeout=10)
+        idle = re.search(rb'"HIDIdleTime" = (\d+)', hid)
+        if (users and not any(s.get("CGSSessionScreenIsLocked", False) for s in users)
+                and idle and int(idle[1]) >= seconds * 1_000_000_000):
+            return
+        time.sleep(2)
+    raise RuntimeError("No idle, unlocked desktop for the next native window")
+
+
 def run(command, cwd, env, timeout):
+    if "--gui" in command and env.get("KOFFICE_NATIVE_WAIT_FOR_IDLE") == "1":
+        wait_for_idle_desktop(15)
     process = subprocess.run(command, cwd=cwd, env=env, timeout=timeout,
                              capture_output=True, text=True, encoding="utf-8", errors="replace")
     require(process.returncode == 0, f"{command[0]} exited {process.returncode}\n"
@@ -187,6 +207,58 @@ def check_narrow_word(driver, stage, env, report):
                     and state["saveCount"] == state["undoDepth"] == 0 and sha256_file(doc) == original,
                     f"{scenario} at {width}px: {state}")
             proofing.append(dict(width=width, phase=phase, dialog=state["dialog"], locale=locale))
+
+
+def check_font_window(driver, stage, env, report):
+    samples = report["word_font_search"] = []
+    fixture = ROOT / "verification/fixtures/docx/doc_01.docx"
+    original = document_text(fixture)
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    for width in (320, 375, 420):
+        path = stage / f"font-{width}.docx"
+        shutil.copyfile(fixture, path)
+        launch = run_driver([driver, "--gui", "--gui-max-frames", "125", "--width", str(width),
+                             "--height", "720", "--open", path],
+                            stage, dict(env, KOFFICE_APPKIT_SCENARIO="word-font"), 60)
+        window = re.search(r"KOFFICE_APPKIT_READY window=(\d+)", launch.stderr)[1]
+        require(re.findall(r"KOFFICE_FONT window=(\d+) width=(\d+)", launch.stderr) == [(window, str(width))],
+                f"Font search missed the active {width}px window")
+        state = json.loads(launch.stdout)
+        require(state["ok"] and state["path"] == str(path) and not state["dirty"] and state["saveCount"] == 1
+                and state["undoDepth"] == 1 and state["redoDepth"] == 0 and state["savedGen"] == 3
+                and state["anchorByte"] > state["caretByte"] and 1 <= state["paragraph"] <= len(original),
+                f"Font search lost selection or history: {state}")
+        with ZipFile(path) as archive:
+            xml = ET.fromstring(archive.read("word/document.xml"))
+        # Formatting a suffix legitimately splits the original text node.
+        # Preserve paragraph boundaries and require the exact expected split.
+        paragraphs = xml.findall(".//" + ns + "p")
+        require(["".join(p.itertext()) for p in paragraphs] == original, "Font search changed document text")
+        index = state["paragraph"]-1
+        source = original[index].encode()
+        begin, finish = state["caretByte"], state["anchorByte"]
+        require(0 <= begin < finish <= len(source), "Invalid font selection offsets")
+        pieces = [piece.decode() for piece in (source[:begin], source[begin:finish], source[finish:]) if piece]
+        require(document_text(path) == original[:index]+pieces+original[index+1:], "Unexpected text run split")
+        fonts = xml.findall(".//" + ns + "rFonts")
+        require(len(fonts) == 1, f"Unexpected font count: {len(fonts)}")
+        family = fonts[0].get(ns+"ascii")
+        require(family == "Noto Sans S Chinese" and all(fonts[0].get(ns+k) == family for k in ("hAnsi","eastAsia","cs")),
+                "Font selection did not update all scripts")
+        runs = paragraphs[index].findall(ns+"r")
+        offset = 0
+        selected = []
+        for segment in runs:
+            end = offset + len("".join(segment.itertext()).encode())
+            if segment.find(ns+"rPr/"+ns+"rFonts") is not None:
+                selected.append((offset, end))
+            offset = end
+        require(selected == [(state["caretByte"], state["anchorByte"])], f"Wrong font range: {selected}")
+        reopened = json.loads(run([PRODUCTION, "--open", path], stage, env, 30).stdout)
+        require(reopened["ok"] and reopened["surface"] == "document" and not reopened["dirty"]
+                and reopened["path"] == str(path) and reopened["undoDepth"] == 0, "Font reopen failed")
+        samples.append(dict(width=width, family=family, generation=state["savedGen"], reopened=True,
+                            saves=state["saveCount"], rangeMatched=True))
 
 
 def check_review_window(driver, stage, env, report):
@@ -489,6 +561,7 @@ def check_window(stage, env, report):
         require(reopened["ok"] and not reopened["dirty"] and reopened["path"] == str(file),
                 f"Production reopen failed for {file.name}")
     check_narrow_word(driver, stage, env, report)
+    check_font_window(driver, stage, env, report)
     check_sheet_format(driver, stage, env, report)
     check_review_window(driver, stage, env, report)
     check_live_notes(driver, stage, env, report)
