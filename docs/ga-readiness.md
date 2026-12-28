@@ -2,7 +2,7 @@
 
 当前状态为 **阻断**。企业构建、平台原生验收和企业私有部署的签发方尚未配置。已有开发预览、集成包和本地门禁结果仍按各自范围使用。
 
-[2026-12-28 最新复验](evidence/office/2026-12-28-pdf-host/README.md)记录桌面、SDK、形式化与签发缺口。可对照[此前的基线检查](evidence/office/2026-12-27-aster-baseline/RECHECK.md)。
+[2026-12-28 最新复验](evidence/office/2026-12-28-markdown-focus/README.md)记录桌面、SDK、形式化与签发缺口。可对照[此前的基线检查](evidence/office/2026-12-27-aster-baseline/RECHECK.md)。
 
 ## 检查与看板
 

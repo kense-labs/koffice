@@ -1,0 +1,117 @@
+{
+  "source": "3089ca5fc416d81b1a3842266c134406d3fccac28d7e78d339e895edbc2c3dfb",
+  "sha256": {
+    "native-e2e": "56e308c9ab43132787ec31cd59d1221918eb46c479abe19eba0d3555f7e5c2e6",
+    "sdk": "4e9cf4e68e7ea37d328d4ea6d7f5126b0b46b4db3c892946e4981fc86a7f1d8e",
+    "bombadil": "4d59872426dc810a5b91622fd6486a07c0f5b8ccabf191c7832aa55a1d48ea35",
+    "bombadil-headless": "074b072013e35187559ad3f636b5012dbe2d35304dd6b79e76035faeccd02252",
+    "aster-journeys": "fc8fb593caf7131a98742f79fe1152850cb94088f045a677d3aaa468532e61c3",
+    "ga": "e13230425e3b5f9b0ad4a086216d6555f2b155418e5c3fd7ea9ddea9f3413200",
+    "aster": "2064d4d90d8dd25697707361dc637197d63cbe668d7c510bae8c95204d8a60e6",
+    "functional": "5d0a044376ae25a950eaf919780284269fe430b878c31760d52ccd04b428b177"
+  },
+  "native": {
+    "md-selection": {
+      "window": 94873,
+      "responder": 94873,
+      "key": "Z",
+      "caret": 3,
+      "generation": 6,
+      "saves": 1,
+      "sha256": "eee5936f311264022509402fa8021f57ccae5ddf7644698c5590b65fa97007f0",
+      "reopened": true
+    },
+    "md-cell": {
+      "window": 94882,
+      "responder": 94882,
+      "key": "X",
+      "caret": 3,
+      "generation": 6,
+      "saves": 1,
+      "sha256": "4454b3bd93490bf02122e4b41b5cc229ded9d4e79193072b550909f564ae2d79",
+      "reopened": true
+    }
+  },
+  "journeys": {
+    "scenarios": 44,
+    "steps": 664,
+    "assertions": 213,
+    "projected": 178,
+    "mismatches": 0,
+    "untested": 35,
+    "channels": {
+      "desktop_raster": 14,
+      "uncovered": 1,
+      "desktop_script": 18,
+      "desktop_and_appkit": 2,
+      "sdk_and_desktop": 1,
+      "sdk_c_abi": 6,
+      "desktop_and_pdfium": 1,
+      "k_host_and_desktop": 1
+    },
+    "statuses": {
+      "partial": 43,
+      "uncovered": 1
+    },
+    "native": 2,
+    "complete": 0
+  },
+  "probes": {
+    "visual-to-source-history": {
+      "channel": "desktop_and_appkit",
+      "status": "partial",
+      "expected": {
+        "formatted": "**Alpha**",
+        "history-retained": true,
+        "undone": "Alpha",
+        "redone": "**Alpha**",
+        "editing-focus": true,
+        "selection-and-bold-retained": "**Z**",
+        "typing-undone": "**Alpha**",
+        "typing-redone": "**Z**"
+      },
+      "observed": {
+        "formatted": "**Alpha**",
+        "undone": "Alpha",
+        "history-retained": true,
+        "redone": "**Alpha**",
+        "selection-and-bold-retained": "**Z**",
+        "typing-undone": "**Alpha**",
+        "typing-redone": "**Z**",
+        "editing-focus": true
+      },
+      "mismatches": [],
+      "unmapped": []
+    },
+    "table-history-keeps-cell-selection": {
+      "channel": "desktop_and_appkit",
+      "status": "partial",
+      "expected": {
+        "table-created": 3,
+        "table-undone": "",
+        "cell-focus": true,
+        "first-cell-edited": "X",
+        "cell-edit-undone": "",
+        "cell-edit-redone": "X",
+        "table-intact": 3
+      },
+      "observed": {
+        "table-created": 3,
+        "table-undone": "",
+        "first-cell-edited": "X",
+        "cell-edit-undone": "",
+        "cell-edit-redone": "X",
+        "table-intact": 3,
+        "cell-focus": true
+      },
+      "mismatches": [],
+      "unmapped": []
+    }
+  },
+  "missingReceipts": 1079,
+  "functional": {
+    "partial": 354,
+    "observed": 2,
+    "mapped": 1
+  }
+}
