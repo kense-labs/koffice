@@ -250,12 +250,27 @@ class AsterJourneys(unittest.TestCase):
         data["saved-status"] = "SaveAborted"
         self.assertEqual(j.evaluate(row, data)["probe"]["mismatches"], ["saved-status"])
 
-    def test_pdf_reopen_checks_the_saved_annotation_and_keeps_input_unverified(self):
+    def test_pdf_reopen_checks_the_saved_annotation_independently_of_live_input(self):
         row = self.rows["new-text-annotation-save-reopen"]
         observed = {key: j.expected(row, key) for key in j.PROBES[row["name"]][1].split()}
-        self.assertEqual(j.evaluate(row, observed)["probe"]["unmapped"], ["real-input-observed"])
+        self.assertEqual(j.evaluate(row, observed)["probe"]["unmapped"], [])
         observed["text-survives-reopen"][0]["annotations"].clear()
         self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["text-survives-reopen"])
+
+    def test_pdf_input_requires_direct_text_and_the_correct_target(self):
+        for name, key in j.PDF_DRAFTS.items():
+            row = self.rows[name]
+            data = {k: j.expected(row, k) for k in j.PROBES[name][1].split()}
+            self.assertEqual(j.evaluate(row, data)["probe"]["channel"], "desktop_raster")
+            wrong = {**data, key: data[key] + "!"}
+            self.assertEqual(j.evaluate(row, wrong)["probe"]["mismatches"], [key])
+            with self.assertRaises(ValueError):
+                j.evaluate(row, {k: v for k, v in data.items() if k != key})
+            altered = deepcopy(row)
+            step = next(s for s in altered["steps"] if s["id"] == key)
+            step["acl"] = step["acl"].replace("Annotation input", "Saved PDF structure")
+            with self.assertRaises(ValueError):
+                j.evaluate(altered, data)
 
     def test_pdf_split_compares_both_physical_outputs_in_order(self):
         row = self.rows["page-splitting-file-fidelity"]

@@ -35,13 +35,14 @@ def require(ok, msg):
 
 DERIVED_PROBE = ROOT / "verification/aster/derived.k"
 PROOFING_PROBE = ROOT / "verification/aster/proofing.k"
+PDF_TEXT_PROBE = ROOT / "verification/aster/pdf_text.k"
 PHONE_PROBE = ROOT / "verification/aster/pdf_narrow.k"
 PROMPT_PROBE = ROOT / "verification/aster/prompt.k"
 MOTION_PROBE = ROOT / "verification/aster/sheet_motion.k"
 
 
 def inputs():
-    paths = [BASELINE, DERIVED_PROBE, MOTION_PROBE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
+    paths = [BASELINE, PDF_TEXT_PROBE, DERIVED_PROBE, MOTION_PROBE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
@@ -584,9 +585,24 @@ def pdf_phone(row, directory):
             "failure-visible": status, "failure-inside-toolbar": True, "failure-in-viewport": True}
 
 
-def pdf_events(row, directory):
+PDF_DRAFTS = {
+    "new-text-annotation-save-reopen": "real-input-observed",
+    "text-edit-after-toolbar-focus": "real-input-observed",
+    "keyboard-save-keeps-text-editing": "caret-and-focus-retained",
+    "backspace-edits-text": "native-text-edited",
+}
+
+
+def pdf_events(row, directory, *, pdf_text=None):
     from aster_pdf_journeys import project
-    return project(row, directory, desktop, reopen, require)
+
+    def observe(path, actions, continued):
+        script = directory / "pdf-input.json"
+        script.write_text(json.dumps(actions))
+        return raster_probe(PDF_TEXT_PROBE, directory, path, script,
+                            "continued" if continued else "initial", exe=pdf_text)
+
+    return project(row, directory, desktop, reopen, require, observe)
 
 
 def proofing_events(row, directory, *, exe=None, prompt=None):
@@ -689,7 +705,7 @@ PROBES = {
     "narrow-proofing-layout": (proofing_events, "input-collapsed dialog-fits input-reachable menu-stays-closed apply-reachable"),
     "narrow-search-and-save-failure-feedback": (
         pdf_phone, "search-result-inside-toolbar search-result-in-viewport failure-visible failure-inside-toolbar failure-in-viewport"),
-    "text-edit-after-toolbar-focus": (pdf_events, "actual-annotation-contents"),
+    "text-edit-after-toolbar-focus": (pdf_events, "real-input-observed actual-annotation-contents"),
     "source-failure-retry": (pdf_host, "all-pages retried-source"),
     "read-only-pdf": (pdf_host, "no-save-action no-organizer no-annotation-tool navigation-allowed no-host-write"),
     "rotation-save-refused-recovery": (pdf_host, "saved-status"),
@@ -703,9 +719,9 @@ PROBES = {
     "page-deletion-and-undo": (pdf_events, "surviving-rotations all-rotations-restored"),
     "blank-page-insertion-and-undo": (pdf_events, "rotations-preserved four-pages original-rotations"),
     "search-navigation-and-clear": (pdf_events, "second-page first-page last-page query-cleared search-focus-returned results-disabled no-write"),
-    "new-text-annotation-save-reopen": (pdf_events, "actual-annotation-contents second-save text-survives-reopen"),
-    "backspace-edits-text": (pdf_events, "annotation-retained"),
-    "keyboard-save-keeps-text-editing": (pdf_events, "current-draft-saved second-save-accepted continued-text-saved"),
+    "new-text-annotation-save-reopen": (pdf_events, "real-input-observed actual-annotation-contents second-save text-survives-reopen"),
+    "backspace-edits-text": (pdf_events, "native-text-edited annotation-retained"),
+    "keyboard-save-keeps-text-editing": (pdf_events, "caret-and-focus-retained current-draft-saved second-save-accepted continued-text-saved"),
     "saving-does-not-add-undo-step": (pdf_events, "second-save-accepted one-undo-reverts-one-change"),
     "text-undo-redo-preserves-annotation": (pdf_events, "text-history-preserves-annotation"),
     "shortcuts-stay-inside-editor": (markdown_events, "no-link-dialog no-format no-save"),
@@ -791,6 +807,10 @@ def expected(row, key):
         require(f"{predicate} = role(" in acl, f"Missing {predicate} assertion")
         return True
     if row["suite"].startswith("pdf-"):
+        if PDF_DRAFTS.get(row["name"]) == key:
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            require('target = role("textbox", "Annotation input")' in acl, "Changed PDF input target")
+            return value(row, key)
         predicates = {
             "all-pages": 'visible = role("button", "Page 3")',
             "all-original-pages": 'visible = role("button", "Page 3")',
@@ -853,6 +873,8 @@ def evaluate(row, observed):
     if item and (item[0] in (pdf_phone, prompt_escape, format_motion) or row["name"] == "spreadsheet-remains-editable-after-xlsx"
                  or item[0] == proofing_events and row["name"] != "picker-search-and-nested-escape"):
         channel = "desktop_raster"
+    if row["name"] in PDF_DRAFTS:
+        channel = "desktop_raster"
     if item and item[0] == derived_import:
         channel = "k_host_and_desktop"
     keys = item[1].split() if item else []
@@ -895,12 +917,15 @@ def exercise():
         exe = build_probe(PROOFING_PROBE, Path(builds))
         motion = build_probe(MOTION_PROBE, Path(builds))
         prompt = build_probe(PROMPT_PROBE, Path(builds))
+        pdf_text = build_probe(PDF_TEXT_PROBE, Path(builds))
         for row in raw:
             observed = {}
             item = PROBES.get(row["name"])
             if item:
                 with tempfile.TemporaryDirectory(prefix="koffice-journey-") as temp:
                     options = {"exe": exe, "prompt": prompt} if item[0] == proofing_events else {}
+                    if row["name"] in PDF_DRAFTS:
+                        options = {"pdf_text": pdf_text}
                     if item[0] == prompt_escape:
                         options = {"exe": prompt}
                     if item[0] == format_motion:

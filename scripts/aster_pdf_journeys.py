@@ -89,7 +89,7 @@ def desktop_rail(path, pages, desktop, require):
     return True
 
 
-def project(row, directory, desktop, reopen, require):
+def project(row, directory, desktop, reopen, require, observe):
     name = row["name"]
     path = directory / "quality.pdf"
     source, structure = reference_pdf(row, path)
@@ -216,26 +216,41 @@ def project(row, directory, desktop, reopen, require):
         return {"merged-page-rotation-preserved": rotations, "original-rotations": sequence("rotation")}
 
     place = [click(434), click(610, 260), text("Reviewed")]
+    def draft(events, continued=False):
+        path.write_bytes(source)
+        actual = observe(path, events, continued)
+        if not continued:
+            require(path.read_bytes() == source, "Typing saved the PDF before the save action")
+        return actual
+
     if name == "text-edit-after-toolbar-focus":
         resume = click(617, 270)
-        run(place[:2] + [click(274), resume, resume, text("Reviewed"), save])
-        return {"actual-annotation-contents": structure()}
+        edit = place[:2] + [click(274), resume, resume, text("Reviewed")]
+        live = draft(edit)
+        run(edit + [save])
+        return {"real-input-observed": live, "actual-annotation-contents": structure()}
     if name == "new-text-annotation-save-reopen":
+        live = draft(place)
         first = run(place + [save])
         pages = structure()
         second = run([save], fresh=False)
-        return {"actual-annotation-contents": pages, "second-save": str(first["saveCount"] + second["saveCount"]),
-                "text-survives-reopen": structure()}
+        return {"real-input-observed": live, "actual-annotation-contents": pages,
+                "second-save": str(first["saveCount"] + second["saveCount"]), "text-survives-reopen": structure()}
     if name == "backspace-edits-text":
-        run(place + [key("Backspace"), save])
-        return {"annotation-retained": structure()}
+        edit = place + [key("Backspace")]
+        live = draft(edit)
+        run(edit + [save])
+        return {"native-text-edited": live, "annotation-retained": structure()}
     if name == "keyboard-save-keeps-text-editing":
         steps = place + [key("s", 1)]
         run(steps)
         initial = structure()
-        state = run(steps + [text(" again"), key("s", 1)])
+        more = steps + [text(" again")]
+        live = draft(more, continued=True)
+        require(structure() == initial, "Continued typing changed the previous saved revision")
+        state = run(more + [key("s", 1)])
         return {"current-draft-saved": initial, "second-save-accepted": str(state["saveCount"]),
-                "continued-text-saved": structure()}
+                "caret-and-focus-retained": live, "continued-text-saved": structure()}
     if name == "saving-does-not-add-undo-step":
         state = run(place + [key("s", 1), click(162), save])
         return {"second-save-accepted": str(state["saveCount"]), "one-undo-reverts-one-change": structure()}
