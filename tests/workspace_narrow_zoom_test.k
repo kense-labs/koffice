@@ -41,9 +41,11 @@ fn test_word_narrow_status_zoom_accepts_real_clicks() {
         var click = kgpui_input::UiEvent { kind:kgpui_input::EVT_MOUSE_DOWN, x:minus, y:middle, .. };
         assert(koffice_workspace::dispatch_ui_event(ws,click,doc,sheet,calc,deck,md,pdoc,cm));
         assert(ws.tabs[0].zoom_pct == 80);
+        assert(!ws.tabs[0].dirty && ws.tabs[0].content_gen == 0 && ws.tabs[0].undo_depth == 0);
         click.x = plus;
         assert(koffice_workspace::dispatch_ui_event(ws,click,doc,sheet,calc,deck,md,pdoc,cm));
         assert(ws.tabs[0].zoom_pct == 90);
+        assert(!ws.tabs[0].dirty && ws.tabs[0].content_gen == 0 && ws.tabs[0].undo_depth == 0);
     }
 }
 
