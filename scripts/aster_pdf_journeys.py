@@ -388,6 +388,21 @@ def host_project(row, directory, lib, require):
         path.write_bytes(source)
     doc = load()
     require(doc > 0, "PDF did not open")
+    if name == "navigation-save-reopen":
+        editor = call("editor_create", doc, 0)
+        require(editor > 0 and call("editor_attach", editor, 1280, 400) == 0 and
+                call("editor_pointer", editor, doc, 0, 1046, 18, 0) == 0 and
+                json.loads(read("editor_selection", editor))["pageIndex"] == 1, "Next page failed")
+        require(call("editor_detach", editor) == 0 and call("editor_destroy", editor) == 0, "Detach failed")
+        path.write_bytes(read("session_export", doc, 0))
+        require(path.read_bytes() == source and call("session_acknowledge_save", doc, 0) == 0
+                and call("session_close", doc, 0) == 0, "Navigation save changed PDF")
+        reopened = load()
+        require(reopened > 0 and recovered_rail(lib, reopened, require)
+                and read("session_export", reopened, 0) == source and call("session_close", reopened, 0) == 0,
+                "Saved pages unavailable after reload")
+        return {"loaded-twice": str(len(loads))}
+
     rotate = b'{"action":"rotate_pdf","page":0,"delta":90}'
     if name in {"source-failure-retry", "read-only-pdf"}:
         if name == "read-only-pdf":
@@ -419,6 +434,11 @@ def host_project(row, directory, lib, require):
     require(call("storage_finish", doc, ticket, failure, b"") == failure and
             call("session_close", doc, 0) == -6 and read("storage_version", doc) == b"original" and
             path.read_bytes() == source, "Failed write lost the pending edit or changed storage")
+    from pdf_save_labels import save_label
+    from sdk_walk import SDK
+    require(call("runtime_fonts", lib.runtime, bytes(SDK / "assets/fonts")) == 0, "Save status fonts")
+    failed_label = save_label(lib, doc)
+    require(failed_label == "Save failed", "No visible save failure")
     revision = 1
     if name == "rotation-save-rejection-recovery":
         require(call("session_undo", doc, 1) == 2 and read("session_export", doc, 2) == source,
@@ -440,10 +460,12 @@ def host_project(row, directory, lib, require):
             events.append(event)
     require([(e["request"], e["status"], e["dirty"]) for e in events] ==
             [(ticket, failure, True), (retry, 0, False)], "Wrong SDK save receipts")
+    accepted_label = save_label(lib, doc)
+    require(accepted_label == events[-1]["type"] == "Saved", "Missing visible retry confirmation")
     require(call("session_close", doc, 0) == 0, "Clean close rejected")
     pages = structure()
     require([p["rotation"] for p in pages] == [90, 90, 180], "Lost rotation on save")
-    result = {"saved-status": events[-1]["type"]}
+    result = {"saved-status": accepted_label, "failure-visible": failed_label}
     if name == "rotation-save-rejection-recovery":
         reopened = load()
         require(reopened > 0 and read("session_export", reopened, 0) == saved and

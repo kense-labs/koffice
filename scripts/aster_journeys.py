@@ -42,11 +42,11 @@ MOTION_PROBE = ROOT / "verification/aster/sheet_motion.k"
 
 
 def inputs():
-    paths = [BASELINE, PDF_TEXT_PROBE, DERIVED_PROBE, MOTION_PROBE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
+    paths = [ROOT / "verification/aster/pdf_status.k", BASELINE, PDF_TEXT_PROBE, DERIVED_PROBE, MOTION_PROBE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
-                  "aster_pdf_journeys", "test_pdf_desktop", "test_word_desktop_proofing", "test_word_desktop"))
+                  "aster_pdf_journeys", "pdf_save_labels", "test_pdf_desktop", "test_word_desktop_proofing", "test_word_desktop"))
     from aster_pdf_journeys import reader_inputs
     return {**{str(path.relative_to(ROOT)): sha256_file(path) for path in paths}, **reader_inputs()}
 
@@ -603,7 +603,12 @@ def pdf_events(row, directory, *, pdf_text=None):
         return raster_probe(PDF_TEXT_PROBE, directory, path, script,
                             "continued" if continued else "initial", exe=pdf_text)
 
-    return project(row, directory, desktop, reopen, require, observe)
+    result = project(row, directory, desktop, reopen, require, observe)
+    if row["name"] == "navigation-save-reopen":
+        host = directory / "sdk"
+        host.mkdir()
+        result.update(pdf_host(row, host))
+    return result
 
 
 def proofing_events(row, directory, *, exe=None, prompt=None):
@@ -709,12 +714,12 @@ PROBES = {
     "text-edit-after-toolbar-focus": (pdf_events, "real-input-observed actual-annotation-contents"),
     "source-failure-retry": (pdf_host, "all-pages retried-source"),
     "read-only-pdf": (pdf_host, "no-save-action no-organizer no-annotation-tool navigation-allowed no-host-write"),
-    "rotation-save-refused-recovery": (pdf_host, "saved-status"),
-    "rotation-save-rejection-recovery": (pdf_host, "undo-available saved-status correct-pages source-loaded-twice"),
+    "rotation-save-refused-recovery": (pdf_host, "failure-visible saved-status"),
+    "rotation-save-rejection-recovery": (pdf_host, "failure-visible undo-available saved-status correct-pages source-loaded-twice"),
     "page-extraction-file-fidelity": (pdf_events, "physical-extracted-page original-source-untouched all-original-pages"),
     "page-splitting-file-fidelity": (pdf_events, "both-physical-output-files source-untouched"),
     "merge-file-upload-and-undo": (pdf_events, "merged-page-rotation-preserved original-rotations"),
-    "navigation-save-reopen": (pdf_events, "page-two source-widths all-pages"),
+    "navigation-save-reopen": (pdf_events, "page-two source-widths loaded-twice all-pages"),
     "rotation-undo-redo-file-fidelity": (pdf_events, "page-order-and-sizes three-real-saves"),
     "page-reorder-file-fidelity": (pdf_events, "rotations-follow-pages two-saves order-survives-pdfium-reopen"),
     "page-deletion-and-undo": (pdf_events, "surviving-rotations all-rotations-restored"),
@@ -838,6 +843,11 @@ def expected(row, key):
             predicate = 'layout = "inside"' if key.endswith("toolbar") else "viewport_coverage_at_least = 100"
             require(predicate in acl, f"Changed PDF layout assertion {key}")
             return True
+        if (row["name"].startswith("rotation-save-") and key in {"failure-visible", "saved-status"}
+                or key == "loaded-twice"):
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            label = "Source loads" if key == "loaded-twice" else "PDF save status"
+            require(f"""target = css("output[aria-label='{label}']")""" in acl, f"Changed PDF target {key}")
         scalar = value(row, key)
         if key in {"physical-extracted-page", "both-physical-output-files", "actual-annotation-contents", "text-survives-reopen", "annotation-retained",
                    "current-draft-saved", "continued-text-saved", "one-undo-reverts-one-change",
@@ -879,6 +889,8 @@ def evaluate(row, observed):
         channel = "desktop_raster"
     if row["name"] == "page-reorder-file-fidelity":
         channel = "desktop_and_pdfium"
+    if row["name"] == "navigation-save-reopen":
+        channel = "sdk_and_desktop"
     if row["name"] in PDF_DRAFTS:
         channel = "desktop_raster"
     if item and item[0] == derived_import:

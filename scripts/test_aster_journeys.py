@@ -246,13 +246,27 @@ class AsterJourneys(unittest.TestCase):
         with self.assertRaises(ValueError):
             j.evaluate(row, data)
 
-    def test_pdf_rail_does_not_establish_retry_or_host_load_count(self):
-        for name, missing in (("source-failure-retry", "retry-available"),
-                              ("navigation-save-reopen", "loaded-twice")):
+    def test_save_feedback_needs_a_complete_matching_frame(self):
+        from pdf_save_labels import SIZE, read_label
+        for width, left in ((640, 10), (1280, 69)):
+            frame = bytearray(width * 400 * 4)
+            with patch("pdf_save_labels.references", return_value={bytes(SIZE): "Saved"}):
+                self.assertEqual(read_label(frame, width), "Saved")
+                frame[4*(width*29+left+62)] = 1
+                self.assertIsNone(read_label(frame, width))
+                with self.assertRaises(RuntimeError):
+                    read_label(frame[:-1], width)
+
+    def test_pdf_navigation_requires_independent_host_load_count(self):
+        for name, missing in (("source-failure-retry", ["retry-available"]),
+                              ("navigation-save-reopen", [])):
             row = self.rows[name]
             data = {key: j.expected(row, key) for key in j.PROBES[name][1].split()}
-            self.assertEqual(j.evaluate(row, data)["probe"]["unmapped"], [missing])
+            self.assertEqual(j.evaluate(row, data)["probe"]["unmapped"], missing)
             self.assertEqual(j.evaluate(row, {**data, "all-pages": False})["probe"]["mismatches"], ["all-pages"])
+
+        wrong = j.evaluate(row, {**data, "loaded-twice": "1"})["probe"]
+        self.assertEqual(wrong["mismatches"], ["loaded-twice"])
 
     def test_search_focus_and_disabled_next_are_separate_from_clearing(self):
         row = self.rows["search-navigation-and-clear"]
@@ -263,12 +277,14 @@ class AsterJourneys(unittest.TestCase):
                 self.assertEqual(failed["mismatches"], [key])
         self.assertEqual(j.evaluate(row, data)["probe"]["status"], "partial")
 
-    def test_pdf_retry_does_not_claim_visible_controls(self):
+    def test_pdf_retry_measures_status_but_not_host_reopen_control(self):
         row = self.rows["rotation-save-rejection-recovery"]
-        data = {"undo-available": True, "saved-status": "Saved", "correct-pages": "420,421,422", "source-loaded-twice": "2"}
+        data = {"failure-visible": "Save failed", "undo-available": True, "saved-status": "Saved", "correct-pages": "420,421,422", "source-loaded-twice": "2"}
         probe = j.evaluate(row, data)["probe"]
         self.assertEqual(probe["channel"], "sdk_c_abi")
-        self.assertEqual(probe["unmapped"], ["failure-visible", "last-saved-file-retained"])
+        self.assertEqual(probe["unmapped"], ["last-saved-file-retained"])
+        wrong = j.evaluate(row, {**data, "failure-visible": "Saved"})["probe"]
+        self.assertEqual(wrong["mismatches"], ["failure-visible"])
         self.assertEqual(probe["mismatches"], [])
         failed = j.evaluate(row, {**data, "undo-available": False})["probe"]
         self.assertEqual(failed["mismatches"], ["undo-available"])
