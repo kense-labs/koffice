@@ -38,6 +38,7 @@ import .office_ribbon;
 import .word_tabs;
 import .dialog_motion;
 import .proofing;
+import .word_fonts;
 import .sheet_ribbon;
 import .sheet_format;
 import .document_surface;
@@ -81,6 +82,7 @@ const EDIT_PDF_REORDER: i64 = 31;
 const EDIT_PDF_REMOVE: i64 = 32;
 const EDIT_PDF_TURN: i64 = 33;
 const EDIT_PROOFING: i64 = 34;
+const EDIT_FONT: i64 = 35;
 
 struct Edit {
     pages: PdfSelection = PdfSelection { .. },
@@ -168,6 +170,7 @@ struct TabEntry {
     word_first: i64 = 0,
     word_ruler: bool = false,
     ribbon: ui_chrome::RibbonState = ui_chrome::RibbonState { .. },
+    font_picker: word_fonts::Picker = word_fonts::Picker { .. },
     proofing_owner: i64 = 0,
     proofing: word_proofing::Draft = word_proofing::Draft { .. },
     overlay: ui_dialogs::OverlayState = ui_dialogs::OverlayState { .. },
@@ -523,6 +526,7 @@ fn clear_transient_input(ws: DesktopWorkspace&,
     if policy::tab_index_valid(ws.active_tab, ws.tabs.len) {
         var t = ws.tabs[ws.active_tab];
         t.ime_composing = false;
+        t.font_picker = word_fonts::Picker { .. };
         t.slide_press = -1;
         t.slide_drop = -1;
         t.ribbon.ime_composing = false;
@@ -714,13 +718,13 @@ fn commit_local(ws: DesktopWorkspace&,
         }
         if deck.slides[ed.row].notes[..] == text { return true; }
         if !pptx::set_slide_notes(deck,ed.row,text) { return fail(ws,"invalid_slide_notes"); }
-    } else if paragraph_edit || ed.kind == EDIT_PROOFING || ed.kind == EDIT_HEADING || ed.kind == room::SPLICE || ed.kind == room::REPLACE || ed.kind == room::FORMAT || (ed.kind >= EDIT_COMMENT && ed.kind <= EDIT_RESOLVE) {
+    } else if paragraph_edit || ed.kind == EDIT_FONT || ed.kind == EDIT_PROOFING || ed.kind == EDIT_HEADING || ed.kind == room::SPLICE || ed.kind == room::REPLACE || ed.kind == room::FORMAT || (ed.kind >= EDIT_COMMENT && ed.kind <= EDIT_RESOLVE) {
         if ed.kind == EDIT_RESOLVE && ed.delta != 0 && ed.delta != 1 { return fail(ws,"invalid_resolution"); }
         if t.surface != kgpui_theme::SURFACE_DOCUMENT { return fail(ws,"docx_required"); }
         var book = opc::Book { .. };
         if !opc::open(tab_source(ws,t),book) || !write_docx(ws,t,book) { return fail(ws,"invalid_docx"); }
-        if (ed.kind == room::SPLICE || ed.kind == room::FORMAT || ed.kind == EDIT_PROOFING) && !valid_selection(doc,ed.row,ed.col,ed.delta) { return fail(ws,"invalid_text_range"); }
-        if (paragraph_edit || ed.kind == EDIT_PROOFING || ed.kind == EDIT_HEADING || ed.kind == room::SPLICE || ed.kind == room::FORMAT) && t.caret_paragraph == ed.row && ws.session.port == 0 {
+        if (ed.kind == room::SPLICE || ed.kind == room::FORMAT || ed.kind == EDIT_PROOFING || ed.kind == EDIT_FONT) && !valid_selection(doc,ed.row,ed.col,ed.delta) { return fail(ws,"invalid_text_range"); }
+        if (paragraph_edit || ed.kind == EDIT_FONT || ed.kind == EDIT_PROOFING || ed.kind == EDIT_HEADING || ed.kind == room::SPLICE || ed.kind == room::FORMAT) && t.caret_paragraph == ed.row && ws.session.port == 0 {
             ed.local_word = true;
             ed.before_anchor = t.anchor_byte;
             if ed.before_head < 0 { ed.before_head = t.caret_byte; }
@@ -1590,6 +1594,11 @@ fn mutate_docx(book: opc::Book&, ed: Edit, text: const u8[:]) -> i64 {
     if ed.kind == room::REVIEW_BATCH {
         return if replay_review(book,"docx",text) { 1 } else { -1 };
     }
+    if ed.kind == EDIT_FONT {
+        if text.len == 0 { return -1; }
+        var state = docx_format::LanguageSelection { .. };
+        return docx_format::edit_selection(book,ed.row,ed.col,ed.delta,0,false,"",state,false,text);
+    }
     if ed.kind == EDIT_PROOFING {
         var state = docx_format::LanguageSelection { .. };
         return docx_format::edit_selection(book,ed.row,ed.col,ed.delta,0,false,text,state,text.len == 0);
@@ -2161,7 +2170,7 @@ fn run_step(ws: DesktopWorkspace&, step: json::Node&,
         return handled;
     }
     if policy::tab_index_valid(ws.active_tab,ws.tabs.len) && (ws.tabs[ws.active_tab].md_prompt.kind.len > 0 ||
-       ws.tabs[ws.active_tab].overlay.active_dialog == word_proofing::DIALOG ||
+       ws.tabs[ws.active_tab].font_picker.open || ws.tabs[ws.active_tab].overlay.active_dialog == word_proofing::DIALOG ||
        (ws.tabs[ws.active_tab].surface == kgpui_theme::SURFACE_SPREADSHEET &&
         ws.tabs[ws.active_tab].overlay.active_dialog == ui_dialogs::DIALOG_FORMAT_CELLS)) {
         if act != "shortcut" && act != "dismiss_escape" { return false; }
@@ -2497,6 +2506,7 @@ fn exec_script_json(ws: DesktopWorkspace&, script_json: const u8[:],
 // Render the active workspace tab's real loaded surface + any open modal dialog / pane / context menu.
 fn modal_id(ws: const DesktopWorkspace&) -> i64 {
     if !policy::tab_index_valid(ws.active_tab,ws.tabs.len) { return 0; }
+    if ws.tabs[ws.active_tab].font_picker.open { return 101; }
     if ws.tabs[ws.active_tab].md_prompt.kind.len > 0 { return 100; }
     return ws.tabs[ws.active_tab].overlay.active_dialog;
 }
@@ -2586,6 +2596,23 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
     if proofing {
         word_proofing::render(frame,word_proofing::layout(ws.width,height),t.proofing,
             kgpui_theme::palette(ws.theme_mode,t.surface),ws.locale == i18n::LOCALE_EN_US);
+    }
+    if t.surface == kgpui_theme::SURFACE_DOCUMENT && !t.ribbon.collapsed &&
+       t.ribbon.active_tab == koffice_surface::WORD_HOME && t.overlay.active_dialog == ui_dialogs::DIALOG_NONE && !cm.open {
+        let x = koffice_surface::word_font_origin(ws.width)+koffice_surface::word_ribbon_shift(ws.width,t.ribbon.scroll_left);
+        let pal = kgpui_theme::palette(ws.theme_mode,t.surface);
+        let id = word_fonts::selected(doc.spans[..],t.caret_paragraph,t.anchor_byte,t.caret_byte);
+        let margin = if koffice_surface::word_ribbon_limit(ws.width) > 0 { koffice_surface::RIBBON_GUTTER } else { 0 };
+        if x >= margin && x+126 <= ws.width-margin {
+            if id >= 0 {
+                raster::fill_rect(frame,x+6,44,98,20,pal.panel_soft);
+                raster::draw_text_clipped(frame,x+8,47,word_fonts::NAMES[id],10,pal.ink,x+6,44,x+106,64);
+            }
+            if t.font_picker.open || t.font_picker.focus { raster::stroke_rect(frame,x,42,126,24,1,pal.blue); }
+        }
+        if t.font_picker.open {
+            word_fonts::render(frame,word_fonts::popup_left(ws.width,x),t.font_picker,pal,ws.locale == i18n::LOCALE_EN_US);
+        }
     }
     if t.md_styles {
         let pal = kgpui_theme::palette(ws.theme_mode,t.surface);
@@ -3031,6 +3058,35 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     if !policy::tab_index_valid(ws.active_tab, ws.tabs.len) { return false; }
     let height = editor_height(ws);
     var rt = ws.tabs[ws.active_tab];
+    if rt.font_picker.open {
+        let x = koffice_surface::word_font_origin(ws.width)+koffice_surface::word_ribbon_shift(ws.width,rt.ribbon.scroll_left);
+        let choice = word_fonts::event(ws.tabs[ws.active_tab].font_picker,word_fonts::popup_left(ws.width,x),ev);
+        if choice == 0 { return true; }
+        ws.tabs[ws.active_tab].font_picker = word_fonts::Picker { focus: ev.kind == kgpui_input::EVT_KEY_DOWN, .. };
+        if choice == word_fonts::CANCEL { return true; }
+        if choice < 1 || choice > word_fonts::NAMES.len || ws.session.port != 0 || rt.text_format != 0 ||
+           rt.surface != kgpui_theme::SURFACE_DOCUMENT || !word_proofing::has_selection(rt.caret_paragraph,rt.caret_byte,rt.anchor_byte) {
+            return fail(ws,"invalid_font_selection");
+        }
+        return commit_local(ws,doc,sheet,calc,deck,md,pdoc,Edit {
+            kind: EDIT_FONT, row: rt.caret_paragraph, col: min(rt.anchor_byte,rt.caret_byte),
+            delta: abs(rt.caret_byte-rt.anchor_byte), ..
+        },word_fonts::NAMES[choice-1]);
+    }
+    if rt.font_picker.focus && (ev.kind == kgpui_input::EVT_KEY_DOWN || ev.kind == kgpui_input::EVT_MOUSE_DOWN ||
+       ev.kind == kgpui_input::EVT_TEXT_INPUT || ev.kind == kgpui_input::EVT_IME_PREEDIT || ev.kind == kgpui_input::EVT_IME_COMMIT) {
+        rt.font_picker.focus = false;
+        ws.tabs[ws.active_tab].font_picker.focus = false;
+        if ev.kind == kgpui_input::EVT_KEY_DOWN && ev.mods == 0 && !rt.ime_composing && !cm.open &&
+           rt.overlay.active_dialog == ui_dialogs::DIALOG_NONE && !rt.ribbon.collapsed && rt.ribbon.active_tab == koffice_surface::WORD_HOME &&
+           rt.text_format == 0 && ws.session.port == 0 && word_proofing::has_selection(rt.caret_paragraph,rt.caret_byte,rt.anchor_byte) {
+            if ev.key[..] == "Enter" || ev.key[..] == "Space" || ev.key[..] == " " {
+                ws.tabs[ws.active_tab].font_picker.open = true;
+                return true;
+            }
+            if ev.key[..] == "Escape" { return true; }
+        }
+    }
     if rt.md_prompt.kind.len > 0 { return md_prompt_input(ws,ev,doc,sheet,calc,deck,md,pdoc,canvas,native_clipboard); }
     if rt.md_invoker != 0 && (ev.kind == kgpui_input::EVT_KEY_DOWN || ev.kind == kgpui_input::EVT_MOUSE_DOWN ||
        ev.kind == kgpui_input::EVT_TEXT_INPUT || ev.kind == kgpui_input::EVT_IME_PREEDIT || ev.kind == kgpui_input::EVT_IME_COMMIT) {
@@ -3269,10 +3325,28 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
             tool.x -= koffice_surface::word_ribbon_shift(ws.width,rt.ribbon.scroll_left);
             word_find = ev.y >= 41 && ev.y < 95 && tool.x >= 1131 && tool.x < 1163;
         }
+        if ev.kind == kgpui_input::EVT_KEY_DOWN && (ev.key[..] == "f" || ev.key[..] == "F") &&
+           (ev.mods == (kgpui_input::MOD_CTRL | kgpui_input::MOD_SHIFT) || ev.mods == (kgpui_input::MOD_CMD | kgpui_input::MOD_SHIFT)) &&
+           ws.session.port == 0 && rt.text_format == 0 && !rt.review.composing &&
+           word_proofing::has_selection(rt.caret_paragraph,rt.caret_byte,rt.anchor_byte) {
+            ws.tabs[ws.active_tab].ribbon.active_tab = koffice_surface::WORD_HOME;
+            ws.tabs[ws.active_tab].ribbon.collapsed = false;
+            ws.tabs[ws.active_tab].ribbon.scroll_left = 0;
+            ws.tabs[ws.active_tab].word_first = 0;
+            ws.tabs[ws.active_tab].font_picker = word_fonts::Picker { open:true, .. };
+            return true;
+        }
         let level = koffice_surface::heading_event(tool,rt.ribbon.collapsed);
         if level >= 0 { return set_heading(ws,doc,sheet,calc,deck,md,pdoc,cm,level); }
         if ev.kind == kgpui_input::EVT_MOUSE_DOWN {
             let style_x = koffice_surface::word_font_origin(ws.width)-1;
+            if !rt.ribbon.collapsed && ev.y >= 42 && ev.y < 66 && tool.x > style_x && tool.x <= style_x+126 {
+                if ws.session.port == 0 && rt.text_format == 0 && !rt.review.composing &&
+                   word_proofing::has_selection(rt.caret_paragraph,rt.caret_byte,rt.anchor_byte) {
+                    ws.tabs[ws.active_tab].font_picker = word_fonts::Picker { open:true, .. };
+                }
+                return true;
+            }
             if !rt.ribbon.collapsed && ev.y >= 68 && ev.y < 93 && tool.x >= style_x && tool.x < style_x+118 {
                 let style = min(4,(tool.x-style_x)/28+1);
                 return format_selection(ws,doc,sheet,calc,deck,md,pdoc,style,true,false);

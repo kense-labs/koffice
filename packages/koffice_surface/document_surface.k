@@ -8,6 +8,7 @@ import koffice_grapheme;
 import .office_ribbon;
 import .word_tabs;
 import .proofing;
+import .word_fonts;
 
 struct DocumentSurfaceSpec {
     width: i64 = 1280,
@@ -127,6 +128,12 @@ struct DocumentLine {
 
 fn document_wrap(c: const raster::Canvas&, text: const u8[:], paragraph: i64, width: i64,
                  size: i64, lines: DocumentLine[>..]&) -> bool {
+    let empty: docx_format::Span[>..] = [];
+    return wrap_styled(c,text,paragraph,width,size,lines,empty[..]);
+}
+
+fn wrap_styled(c: const raster::Canvas&, text: const u8[:], paragraph: i64, width: i64,
+               size: i64, lines: DocumentLine[>..]&, spans: const docx_format::Span[:]) -> bool {
     var stops: i64[>..] = [];
     grapheme::offsets(text, stops);
     var start = 0;
@@ -146,7 +153,7 @@ fn document_wrap(c: const raster::Canvas&, text: const u8[:], paragraph: i64, wi
             pen = 0;
             continue;
         }
-        let advance = raster::measure_canvas_text(c, text[a..b], size);
+        let advance = raster::measure_canvas_text(c,text[a..b],size,word_fonts::face_at(spans,paragraph,a));
         if pen + advance > width && i > start {
             // Wrap at the previous word boundary, falling back to a single
             // grapheme for an oversized token or a very narrow column.
@@ -183,7 +190,7 @@ fn document_text_layout(c: const raster::Canvas&, spec: DocumentSurfaceSpec, doc
             lines.push(DocumentLine { paragraph: i + 1, first: 0, count: b.text_len, .. });
         } else {
             let text = doc.text_pool[b.text_off..b.text_off + b.text_len];
-            if !document_wrap(c, text, i + 1, width, document_font_size(g, b.kind,b.heading_level), lines) { return false; }
+            if !wrap_styled(c,text,i+1,width,document_font_size(g,b.kind,b.heading_level),lines,doc.spans[..]) { return false; }
         }
         let n = lines.len - first;
         for j in n {
@@ -230,7 +237,7 @@ fn document_hit_canvas(c: const raster::Canvas&, spec: DocumentSurfaceSpec, doc:
         var prev = 0;
         for stop in stops {
             if stop == 0 { continue; }
-            let advance = raster::measure_canvas_text(c, txt[prev..stop], size);
+            let advance = raster::measure_canvas_text(c,txt[prev..stop],size,word_fonts::face_at(doc.spans[..],line.paragraph,line.first+prev));
             if (x - pen) * 2 < advance { return line.paragraph, line.first + prev; }
             pen += advance;
             prev = stop;
@@ -247,26 +254,29 @@ fn document_hit(spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&, x
 }
 
 // Snap stale offsets to preceding cluster boundaries before slicing the UTF-8 text.
-fn document_selection(c: const raster::Canvas&, text: const u8[:], size: i64, anchor: i64, caret: i64) -> i64, i64 {
+fn document_selection(c: const raster::Canvas&, text: const u8[:], size: i64, anchor: i64, caret: i64,
+                      spans: const docx_format::Span[:], line: DocumentLine) -> i64, i64 {
     var stops: i64[>..] = [];
-    grapheme::offsets(text, stops);
+    grapheme::offsets(text,stops);
     var a = 0;
     var b = 0;
+    var prev = 0;
+    var pen = 0;
     for stop in stops {
-        if stop <= anchor { a = stop; }
-        if stop <= caret { b = stop; }
+        if stop == 0 { continue; }
         if stop > anchor && stop > caret { break; }
+        pen += raster::measure_canvas_text(c,text[prev..stop],size,word_fonts::face_at(spans,line.paragraph,line.first+prev));
+        if stop <= anchor { a = pen; }
+        if stop <= caret { b = pen; }
+        prev = stop;
     }
-    let start = raster::measure_canvas_text(c, text[..min(a, b)], size);
-    let end = start + raster::measure_canvas_text(c, text[min(a, b)..max(a, b)], size);
-    if a > b { return end, start; }
-    return start, end;
+    return a,b;
 }
 
-fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, size: i64, ink: raster::Rgba,
+fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64, size: i64, ink: raster::Rgba,
                      x: i64, y: i64, left: i64, top: i64, right: i64, bottom: i64) -> i64 {
     let advance = raster::draw_text_clipped(c, x, y, txt, size, ink, left, top, right, bottom,
-        (flags & 1) != 0, (flags & 2) != 0);
+        (flags & 1) != 0, (flags & 2) != 0,face);
     let width = min(advance, right - x);
     let thickness = max(1, (size + 8) / 16);
     if (flags & 4) != 0 {
@@ -303,21 +313,24 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
     grapheme::offsets(txt, stops);
     var begin = 0;
     var flags = 0;
+    var face = -1;
     var x = left;
     for stop in stops {
         let offset = line.first + stop;
         var style = 0;
+        var next_face = -1;
         while lo < doc.spans.len && doc.spans[lo].paragraph == line.paragraph {
             let span = doc.spans[lo];
             if span.first > offset { break; }
-            if offset < span.first + span.count { style = span.flags; break; }
+            if offset < span.first + span.count { style = span.flags; next_face = word_fonts::face(span.family[..]); break; }
             lo++;
         }
-        if style == flags && stop < txt.len { continue; }
+        if style == flags && face == next_face && stop < txt.len { continue; }
         if stop > begin {
-            x += draw_document_run(c, txt[begin..stop], flags, size, ink, x, y, left, top, right, bottom);
+            x += draw_document_run(c, txt[begin..stop], flags, face, size, ink, x, y, left, top, right, bottom);
         }
         flags = style;
+        face = next_face;
         begin = stop;
     }
 }
@@ -449,7 +462,7 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
         var cursor_x = -1;
         if spec.caret_paragraph == line.paragraph && !table && g.left < g.content_right && top < edit_bottom {
             let cursor = clamp(spec.caret_byte, 0, b.text_len);
-            let anchor, caret = document_selection(c, txt, size, spec.anchor_byte - line.first, cursor - line.first);
+            let anchor, caret = document_selection(c,txt,size,spec.anchor_byte-line.first,cursor-line.first,doc.spans[..],line);
             let a = min(g.left + anchor, g.content_right);
             let bpos = min(g.left + caret, g.content_right);
             if a != bpos {

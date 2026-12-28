@@ -314,7 +314,15 @@ fn attach_ttf_font(c: Canvas&, ttf_bytes: const u8[:]) -> bool {
     return add_fallback_font(c, ttf_bytes);
 }
 
-fn select_glyph(c: const Canvas&, cp: i64, size: i64) -> i64, i64, i64 {
+fn select_glyph(c: const Canvas&, cp: i64, size: i64, preferred: i64 = -1) -> i64, i64, i64 {
+    if preferred > 0 && preferred < c.fonts.len {
+        let run = c.fonts[preferred];
+        let data = c.font_bytes[run.start..run.end];
+        let gid = ttf_glyph_id(run.face,data,cp);
+        if gid > 0 && gid < run.face.num_glyphs {
+            return preferred,gid,ttf_advance_px(run.face,data,gid,size);
+        }
+    }
     for i in c.fonts.len {
         let run = c.fonts[i];
         let data = c.font_bytes[run.start..run.end];
@@ -427,7 +435,7 @@ struct GlyphCursor {
     skip: i64 = 0,
 }
 
-fn next_glyph(c: const Canvas&, text: const u8[:], cp: i64, size: i64, cursor: GlyphCursor&) -> i64,i64,i64 {
+fn next_glyph(c: const Canvas&, text: const u8[:], cp: i64, size: i64, cursor: GlyphCursor&, preferred: i64 = -1) -> i64,i64,i64 {
     cursor.offset += if cp < 128 { 1 } else if cp < 2048 { 2 } else if cp < 65536 { 3 } else { 4 };
     if cursor.skip > 0 { cursor.skip--; return -1,0,0; }
     if cp == 0x200d || cp == 0xfe0f || cp == 0xfe0e { return -1,0,0; }
@@ -445,15 +453,15 @@ fn next_glyph(c: const Canvas&, text: const u8[:], cp: i64, size: i64, cursor: G
             }
         }
     }
-    return select_glyph(c,cp,size);
+    return select_glyph(c,cp,size,preferred);
 }
 
-fn measure_canvas_text(c: const Canvas&, text: const u8[:], px_size: i64) -> i64 {
+fn measure_canvas_text(c: const Canvas&, text: const u8[:], px_size: i64, preferred: i64 = -1) -> i64 {
     if !policy::font_size_px_ok(px_size) { return 0; }
     var width = 0;
     var cursor = GlyphCursor { .. };
     each_utf8(text) { cp =>
-        let _, _, adv = next_glyph(c,text,cp,px_size,cursor);
+        let _, _, adv = next_glyph(c,text,cp,px_size,cursor,preferred);
         width += adv;
     }
     return width;
@@ -514,7 +522,8 @@ fn draw_text_clipped(
     cx1: i64,
     cy1: i64,
     bold: bool = false,
-    italic: bool = false
+    italic: bool = false,
+    preferred: i64 = -1
 ) -> i64 {
     if !policy::font_size_px_ok(px_size) { return 0; }
     let ax0 = max(0, cx0);
@@ -527,7 +536,7 @@ fn draw_text_clipped(
     var cursor = GlyphCursor { .. };
     each_utf8(text) { cp =>
         if cur_x < ax1 {
-            let idx, gid, advance = next_glyph(c,text,cp,px_size,cursor);
+            let idx, gid, advance = next_glyph(c,text,cp,px_size,cursor,preferred);
             if advance > 0 && cur_x + advance > ax0 {
                 if idx >= 0 {
                     let _ = draw_font_glyph(c, idx, gid, cur_x*d, y*d, px_size*d, color, ax0*d, ay0*d, ax1*d, ay1*d, bold, italic);

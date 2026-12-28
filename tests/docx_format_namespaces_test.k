@@ -45,3 +45,30 @@ fn test_alias_style_rejects_ambiguous_structures_atomically() {
     for i in 5 { assert(!docx_format::apply(book,i+1,0,1,1,true)); }
     assert(book.buffer[..] == before[..]);
 }
+
+fn test_font_selection_resolves_alias_and_default_namespaces_and_preserves_extensions() {
+    var book = opc::Book { .. };
+    style_book(book,"""
+        <d:p><d:hyperlink d:anchor="a">
+          <d:r><d:rPr><d:rFonts d:asciiTheme="minorHAnsi" d:hint="eastAsia" w:ascii="vendor"/><d:b/></d:rPr><d:t>A字</d:t></d:r>
+        </d:hyperlink><r><rPr><rFonts d:csTheme="majorBidi" w:cs="foreign"/></rPr><t>BC</t></r></d:p>
+    """);
+    var state = docx_format::LanguageSelection { .. };
+    let name = "Noto Sans S Chinese";
+    let before = str(opc::read(book,"word/document.xml"));
+    assert(docx_format::edit_selection(book,1,2,2,0,false,"",state,false,name) < 0);
+    assert(docx_format::edit_selection(book,1,1,4,0,false,"",state,false," bad") < 0);
+    assert(before[..] == opc::read(book,"word/document.xml"));
+    assert(docx_format::edit_selection(book,1,1,4,0,false,"",state,false,name) == 1);
+    let after = str(opc::read(book,"word/document.xml"));
+    assert(find(after[..],"d:ascii=\"Noto Sans S Chinese\"") >= 0);
+    assert(find(after[..],"d:hint=\"eastAsia\"") >= 0 && find(after[..],"w:ascii=\"vendor\"") >= 0);
+    assert(find(after[..],"w:cs=\"foreign\"") >= 0 && find(after[..],"<d:hyperlink") >= 0);
+    var spans: docx_format::Span[>..] = [];
+    assert(docx_format::read(book,spans) && spans.len == 3);
+    assert(spans[0].family.len == 0 && spans[0].count == 1 && spans[0].flags == 1);
+    assert(spans[1].family[..] == name && spans[1].first == 1 && spans[1].count == 3 && spans[1].flags == 1);
+    assert(spans[2].family[..] == name && spans[2].first == 4 && spans[2].count == 1 && spans[2].flags == 0);
+    assert(docx_format::edit_selection(book,1,1,4,0,false,"",state,false,name) == 0);
+    assert(after[..] == opc::read(book,"word/document.xml"));
+}

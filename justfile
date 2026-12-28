@@ -98,6 +98,7 @@ gate-e2e:
     python3 -B scripts/test_word_desktop_headings.py --app target/bin/koffice
     python3 -B scripts/test_word_heading_action.py --app target/bin/koffice
     python3 -B scripts/test_word_desktop_proofing.py --app target/bin/koffice
+    python3 -B scripts/test_word_fonts.py --app target/bin/koffice
     python3 -B scripts/test_word_tabs.py --app target/bin/koffice
     python3 -B scripts/test_word_proofing_ranges.py --app target/bin/koffice
     python3 -B scripts/test_word_proofing_action.py --app target/bin/koffice

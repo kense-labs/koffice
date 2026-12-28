@@ -16,6 +16,7 @@ struct Span {
     first: i64 = 0,
     count: i64 = 0,
     flags: i64 = 0,
+    family: u8[..63] = "",
 }
 
 struct Run {
@@ -30,6 +31,7 @@ struct Run {
     first: i64 = 0,
     last: i64 = 0,
     flags: i64 = 0,
+    family: u8[..63] = "",
 }
 
 fn property(style: i64) -> const u8[:] {
@@ -66,6 +68,49 @@ fn word_val_key(attrs: const u8[:], scope: const u8[:]) -> u8[>..] {
             (uri.len == 0 && k[..colon] == "w") { return k; }
     }
     return str("");
+}
+
+// Only qualified Word attributes participate. Keep extensions and hints intact.
+fn font_attribute(key: const u8[:], scope: const u8[:]) -> i64 {
+    let colon = find(key,":");
+    if colon <= 0 || key[..colon] == "xmlns" { return 0; }
+    let uri = xml_dom::get_attr(scope,str("xmlns:",key[..colon])[..]);
+    if uri[..] != markup::WORD_NS && uri[..] != ooxml::PART_WORD_STRICT &&
+        !(uri.len == 0 && key[..colon] == "w") { return 0; }
+    let name = key[colon+1..];
+    if name == "ascii" { return 1; }
+    if name == "hAnsi" { return 2; }
+    if name == "eastAsia" { return 4; }
+    if name == "cs" { return 8; }
+    if name == "asciiTheme" || name == "hAnsiTheme" || name == "eastAsiaTheme" ||
+       name == "csTheme" || name == "cstheme" { return 16; }
+    return 0;
+}
+
+fn uniform_family(latin: bool, ansi: bool, east_asia: bool, complex: bool, overridden: bool) -> bool
+    ensures complete: !result || (latin && ansi && east_asia && complex)
+    ensures direct: !result || !overridden
+    ensures same_face: !latin || !ansi || !east_asia || !complex || overridden || result
+{
+    return latin && ansi && east_asia && complex && !overridden;
+}
+
+fn read_family(run: Run&, attrs: const u8[:], scope: const u8[:]) {
+    var cursor = 0;
+    var key: u8[>..] = [];
+    var value: u8[>..] = [];
+    var mask = 0;
+    while xml::next_attr(attrs,cursor,key,value) {
+        let part = font_attribute(key[..],scope);
+        if part == 0 { continue; }
+        if mask == 0 && value.len <= 63 { run.family.append(value[..]); }
+        if value[..] != run.family[..] || (mask & part) != 0 { mask |= 16; }
+        mask |= part;
+    }
+    // Theme references override explicit values. A mixed family is never a no-op.
+    if !uniform_family((mask & 1) != 0,(mask & 2) != 0,(mask & 4) != 0,(mask & 8) != 0,(mask & 16) != 0) {
+        run.family.clear();
+    }
 }
 
 // Use the same tab and break conventions as xml_dom::extract_t_text.
@@ -116,6 +161,11 @@ fn scan(src: const u8[:], runs: Run[>..]&, text: u8[>..]&, inherited: const u8[:
             } else if word && tag == "rPr" && opening && depth == run_depth && run_depth != 0 {
                 props = depth+1;
             } else if word && depth == props && props != 0 {
+                if tag == "rFonts" {
+                    if (run.seen & 16) != 0 { run.duplicate = true; }
+                    run.seen |= 16;
+                    read_family(run,attrs,scope[..]);
+                }
                 if tag == "lang" {
                     let key = word_val_key(attrs,scope[..]);
                     if run.has_language { run.invalid_language = true; }
@@ -162,13 +212,13 @@ fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
     for p, i in paragraphs {
         if !scan(src[p.start..p.end],runs,text,bindings[..]) { out.clear(); return false; }
         for run in runs {
-            if run.flags == 0 { continue; }
+            if run.flags == 0 && run.family.len == 0 { continue; }
             let last = out.len - 1;
-            if last >= 0 && out[last].paragraph == i+1 && out[last].flags == run.flags &&
+            if last >= 0 && out[last].paragraph == i+1 && out[last].flags == run.flags && out[last].family[..] == run.family[..] &&
                 out[last].first + out[last].count == run.first {
                 out[last].count += run.last-run.first;
             } else {
-                out.push(Span { paragraph: i+1, first: run.first, count: run.last-run.first, flags: run.flags });
+                out.push(Span { paragraph: i+1, first: run.first, count: run.last-run.first, flags: run.flags, family: run.family });
             }
         }
     }
@@ -236,16 +286,37 @@ fn set_property(src: const u8[:], style: i64, enabled: bool, out: u8[>..]&,
     return put_property(src,target,value,style == 4,out,bindings,prefix);
 }
 
+fn font_attributes(value: const u8[:], prefix: const u8[:], scope: const u8[:], out: u8[>..]&) -> bool {
+    out.clear();
+    var qualified = str(prefix);
+    if qualified.len == 0 {
+        // Default element namespaces do not qualify attributes.
+        let uri = xml_dom::get_attr(scope,"xmlns");
+        if uri[..] != markup::WORD_NS && uri[..] != ooxml::PART_WORD_STRICT { return false; }
+        for n in 65 {
+            let name = str("wf",n);
+            let existing = xml_dom::get_attr(scope,str("xmlns:",name[..])[..]);
+            if existing.len > 0 && existing[..] != uri[..] { continue; }
+            if existing.len == 0 { format(out," xmlns:",name[..],"=\"",uri[..],"\""); }
+            format(qualified,name[..],":");
+            break;
+        }
+        if qualified.len == 0 { return false; }
+    }
+    for name in split("ascii hAnsi eastAsia cs",' ') {
+        format(out," ",qualified[..],name,"=\"");
+        xml::escape_attr(value,out);
+        out.push('"');
+    }
+    return true;
+}
+
 fn put_property(src: const u8[:], target: const u8[:], value: const u8[:], include_double: bool, out: u8[>..]&,
                 bindings: const u8[:] = "", prefix: const u8[:] = "w:") -> bool {
     let clear_latin = target == "w:lang" && value.len == 0;
     var attributes: u8[>..] = [];
     if target == "w:rFonts" {
-        for key in split("w:ascii w:hAnsi w:eastAsia w:cs",' ') {
-            format(attributes," ",key,"=\"");
-            xml::escape_attr(value,attributes);
-            attributes.push('"');
-        }
+        if !font_attributes(value,"w:",bindings,attributes) { return false; }
     } else {
         attributes.append(" w:val=\"");
         xml::escape_attr(value,attributes);
@@ -308,7 +379,13 @@ fn put_property(src: const u8[:], target: const u8[:], value: const u8[:], inclu
             if replace_start >= 0 { return false; }
             let attrs = src[t.data_start..t.data_start+t.data_len];
             var val_key = str("w:val");
-            if bindings.len > 0 {
+            var font_scope = str(bindings);
+            if target == "w:rFonts" {
+                ooxml::inherit_word_attrs(font_scope,src[pos..]);
+                let tag_prefix = xml_dom::tag_prefix(src[pos..]);
+                if bindings.len > 0 && tag_prefix != "w:" &&
+                   !font_attributes(value,tag_prefix,font_scope[..],attributes) { return false; }
+            } else if bindings.len > 0 {
                 if !switch_attributes(src[pos..],attrs,bindings,value,val_key,attributes) { return false; }
             }
             if clear_latin {
@@ -329,9 +406,7 @@ fn put_property(src: const u8[:], target: const u8[:], value: const u8[:], inclu
                 // Theme references override explicit values in Word.
                 let k = key[..];
                 if target == "w:rFonts" {
-                    if k == "w:ascii" || k == "w:hAnsi" || k == "w:eastAsia" || k == "w:cs" ||
-                       k == "w:asciiTheme" || k == "w:hAnsiTheme" || k == "w:eastAsiaTheme" ||
-                       k == "w:cstheme" || k == "w:csTheme" { continue; }
+                    if font_attribute(k,font_scope[..]) != 0 { continue; }
                 } else if k == val_key[..] || (target == "w:color" &&
                           (k == "w:themeColor" || k == "w:themeShade" || k == "w:themeTint")) { continue; }
                 preserved.push(' ');
@@ -467,7 +542,7 @@ fn text_piece(src: const u8[:], sp: xml_dom::Span, decoded: const u8[:], lo: i64
 // Split only at the selection boundaries. Keep multiple w:t children in
 // their original order and duplicate only the containing run and properties.
 fn split_run(src: const u8[:], lo: i64, hi: i64, style: i64, enabled: bool,
-             out: u8[>..]&, inherited: const u8[:] = "", language: const u8[:] = "") -> bool {
+             out: u8[>..]&, inherited: const u8[:] = "", language: const u8[:] = "", family: const u8[:] = "") -> bool {
     var texts: xml_dom::Span[>..] = [];
     var props: xml_dom::Span[>..] = [];
     if !xml_dom::find_spans_at_depth(src,"t",2,texts) || texts.len == 0 ||
@@ -482,7 +557,9 @@ fn split_run(src: const u8[:], lo: i64, hi: i64, style: i64, enabled: bool,
     ooxml::inherit_word_attrs(scope,src);
     if props.len > 0 { ooxml::inherit_word_attrs(scope,src[start..end]); }
     let prefix = xml_dom::tag_prefix(if props.len == 0 { src } else { src[start..end] });
-    if style == 0 {
+    if family.len > 0 {
+        if !put_property(src[start..end],"w:rFonts",family,false,styled,scope[..],prefix) { return false; }
+    } else if style == 0 {
         if !put_property(src[start..end],"w:lang",language,false,styled,scope[..],prefix) { return false; }
     } else if !set_property(src[start..end],style,enabled,styled,scope[..],prefix) { return false; }
     let closing = rfind(src,"</");
@@ -549,7 +626,12 @@ fn change_latin(has_direct: bool, has_tag: bool, same: bool, inherit_style: bool
 
 // The same run boundaries and protected ranges govern reading and editing.
 fn edit_selection(book: opc::Book&, paragraph: i64, first: i64, count: i64, style: i64, enabled: bool,
-                  language: const u8[:], selection: LanguageSelection&, inherit_style: bool = false) -> i64 {
+                  language: const u8[:], selection: LanguageSelection&, inherit_style: bool = false,
+                  family: const u8[:] = "") -> i64 {
+    if family.len > 0 {
+        var patch = RunPatch { .. };
+        if style != 0 || language.len > 0 || inherit_style || !set_family(patch,family) { return -1; }
+    }
     if inherit_style && (style != 0 || language.len != 0) { return -1; }
     if paragraph < 1 || first < 0 || count <= 0 { return -1; }
     let src = opc::read(book,"word/document.xml");
@@ -575,7 +657,9 @@ fn edit_selection(book: opc::Book&, paragraph: i64, first: i64, count: i64, styl
     for run in runs {
         if run.last <= first || run.first >= finish { continue; }
         if run.duplicate { return -1; }
-        if style == 0 {
+        if family.len > 0 {
+            if run.family[..] == family { continue; }
+        } else if style == 0 {
             if run.invalid_language { return -1; }
             if !selection.found { selection.value.append(run.language[..]); selection.found = true; }
             else if selection.value[..] != run.language[..] { selection.mixed = true; }
@@ -584,11 +668,11 @@ fn edit_selection(book: opc::Book&, paragraph: i64, first: i64, count: i64, styl
         changed.append(frag[copied..run.start]);
         let added = if run.link >= 0 { ooxml::inherit_word_attrs(bindings,frag[run.link..]) } else { 0 };
         if !split_run(frag[run.start..run.end],max(first,run.first)-run.first,
-            min(finish,run.last)-run.first,style,enabled,changed,bindings[..],language) { return -1; }
+            min(finish,run.last)-run.first,style,enabled,changed,bindings[..],language,family) { return -1; }
         ooxml::restore_word_attrs(bindings,added);
         copied = run.end;
     }
-    if style == 0 && !selection.found { return -1; }
+    if family.len == 0 && style == 0 && !selection.found { return -1; }
     if copied == 0 { return 0; }
     changed.append(frag[copied..]);
     if !xml_dom::validate(changed[..]) || !xml_dom::extract_t_text(changed[..],text) ||

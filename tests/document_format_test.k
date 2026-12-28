@@ -38,7 +38,7 @@ fn test_document_wrapped_selection_caret_and_second_page_hit() {
     doc.section.height_px = 240; // Two 24px lines per page.
     writer::add_paragraph(doc, "ABCDEFGHIJKLMN", 24);
     writer::add_paragraph(doc, "Next", 24);
-    doc.spans.push(docx_format::Span { paragraph: 1, first: 4, count: 5, flags: 12 });
+    doc.spans.push(docx_format::Span { paragraph: 1, first: 4, count: 5, flags: 12, .. });
     var c = raster::Canvas { .. };
     var layout_result = layout::LayoutResult { .. };
     var lines: koffice_surface::DocumentLine[>..] = [];
@@ -96,8 +96,8 @@ fn test_document_synthetic_styles_dpr_and_unchanged_metrics() {
     let regular = raster::count_non_bg_pixels(c, x*2, y*2, (end - x)*2, 48, bg);
     var plain: u8[>..] = [];
     plain.append(c.pixels[..]);
-    doc.spans.push(docx_format::Span { paragraph: 1, first: 0, count: 5, flags: 1 });
-    doc.spans.push(docx_format::Span { paragraph: 1, first: 5, count: 6, flags: 1 });
+    doc.spans.push(docx_format::Span { paragraph: 1, first: 0, count: 5, flags: 1, .. });
+    doc.spans.push(docx_format::Span { paragraph: 1, first: 5, count: 6, flags: 1, .. });
     assert(koffice_surface::render_document_surface(c, spec, doc));
     assert(raster::count_non_bg_pixels(c, x*2, y*2, (end - x)*2, 48, bg) > regular);
     doc.spans[0].flags = 2;
@@ -111,4 +111,35 @@ fn test_document_synthetic_styles_dpr_and_unchanged_metrics() {
     assert(raster::count_non_bg_pixels(c, word_end*2, (y+9)*2, (end-word_end)*2, 2, ink) == 0);
     let p, offset = koffice_surface::document_hit_canvas(c, spec, doc, word_end, y + 9);
     assert(p == 1 && offset == 5);
+}
+
+fn test_selected_face_drives_pixels_wrap_caret_and_hit_testing() {
+    var c = raster::Canvas { .. };
+    var fonts = kgpui_window::FontBundle { .. };
+    assert(kgpui_window::load_fonts(fonts,"assets/fonts") && kgpui_window::attach_fonts(c,fonts));
+    var doc = writer::WriterDocument { .. };
+    writer::doc_init(doc,"Family","Li");
+    let text = "MMMMMMMMMMMMMMMM";
+    writer::add_paragraph(doc,text,24);
+    let spec = koffice_surface::DocumentSurfaceSpec { width:900, height:400, zoom_pct:100, .. };
+    assert(koffice_surface::render_document_surface(c,spec,doc));
+    var before: u8[>..] = [];
+    before.append(c.pixels[..]);
+    doc.spans.push(docx_format::Span { paragraph:1, first:0, count:8, family:"Noto Sans S Chinese", .. });
+    let slot = word_fonts::face_at(doc.spans[..],1,7);
+    assert(slot == 3 && word_fonts::face_at(doc.spans[..],1,8) == -1);
+    assert(word_fonts::selected(doc.spans[..],1,8,0) == 1 && word_fonts::selected(doc.spans[..],1,0,9) == -1);
+    let face,_,_ = raster::select_glyph(c,'M',14,slot);
+    assert(face == slot);
+    let fallback,_,_ = raster::select_glyph(c,0x4e2d,14,1);
+    assert(fallback == 3);
+    assert(koffice_surface::render_document_surface(c,spec,doc) && before[..] != c.pixels[..]);
+    let width = raster::measure_canvas_text(c,text[..8],14,slot);
+    var lines: koffice_surface::DocumentLine[>..] = [];
+    assert(koffice_surface::wrap_styled(c,text,1,width,14,lines,doc.spans[..]));
+    assert(lines.len >= 2 && lines[0].count == 8 && lines[1].first == 8);
+    let anchor,head = koffice_surface::document_selection(c,text,14,8,0,doc.spans[..],lines[0]);
+    assert(anchor == width && head == 0);
+    let p,offset = koffice_surface::document_hit_canvas(c,spec,doc,149+width,236);
+    assert(p == 1 && offset == 8);
 }
