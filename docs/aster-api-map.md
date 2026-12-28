@@ -63,7 +63,7 @@
 | --- | --- | --- |
 | `onReady`、`onEditorReady` | 无统一事件 | 以打开、挂载和首次渲染成功为宿主就绪条件。无编辑器内部对象回传 |
 | `onChange` | Vue `update:content` 和 `change`，元素 `change` | 轮询 `DocumentChanged` 后读取 `session_snapshot` 的版本和脏状态，按需 `session_export`。若收到 `EventsDropped`，重查所有会话 |
-| Markdown 和 PDF 的 `onSave` | 按宿主属性触发 | 通过保存票据导出，宿主以预期外部版本进行条件写入，成功持久化后 `storage_finish`。冲突时保留草稿，不自动覆盖 |
+| Markdown 和 PDF 的 `onSave` | 按宿主属性触发 | 通过保存票据导出，宿主以预期外部版本进行条件写入，成功持久化后 `storage_finish`。冲突时保留草稿，不自动覆盖。可写 PDF 编辑器在下次绘制时显示当前修订的成功或失败提示，重试中、编辑后或权限变更后隐藏旧回执。宿主仍需处理保存事件 |
 | `onAgentRequest` | `agentRequest`、`agent-request` | 宿主从选区和查询结果构建请求，获得命令数组后发起提案。没有自动模型调用 |
 | `onReviewConflict` | `reviewConflict`、`review-conflict` | 检查版本、权限、提案状态和错误码。没有完整 `DocumentReviewConflictEvent` 冲突位置及原因对象 |
 | `onStartSlideshow` | `startSlideshow`、`start-slideshow` | 缺少放映事件，宿主须提供播放器 |

@@ -7,8 +7,9 @@ from pathlib import Path
 from sdk_build import SDK, check
 from sdk_walk import Library, Slice
 from test_pdf_desktop import fixture, inspect
+from pdf_save_labels import save_label
 
-INVALID_FILE, READ_ONLY, STALE, DIRTY, REJECTED, CANCELLED = -3, -4, -5, -6, -8, -16
+INVALID_FILE, READ_ONLY, STALE, DIRTY, REJECTED, CANCELLED, STORAGE_CONFLICT = -3, -4, -5, -6, -8, -16, -17
 
 
 def check_save_retry(sdk, data, rotate, refusal):
@@ -26,17 +27,24 @@ def check_save_retry(sdk, data, rotate, refusal):
           call("storage_finish", doc, ticket, 0, b"late") == STALE and
           read("storage_version", doc) == b"original" and call("session_close", doc, 0) == DIRTY,
           "failed write incorrectly acknowledged")
+    failed = [save_label(sdk, doc), save_label(sdk, doc, False, 640)]
+    check(failed == ["Save failed", "保存失败"], f"Failed PDF save not shown: {failed}")
     check(call("session_undo", doc, 1) == 2 and read("session_export", doc, 2) == data and
           call("session_redo", doc, 2) == 3, "failed write changed history")
     retry = call("storage_begin", doc, 3, b"original")
     check(retry > 0 and retry != ticket, "retry reused PDF ticket")
+    check(save_label(sdk, doc) == "Save", "Retry retained stale feedback")
     saved = read("storage_export", doc, retry)
     check(saved == draft and call("storage_finish", doc, retry, 0, b"saved") == 0 and
-          read("storage_version", doc) == b"saved" and call("session_close", doc, 0) == 0,
+          read("storage_version", doc) == b"saved",
           "retry failed to commit the original draft")
+    accepted = [save_label(sdk, doc), save_label(sdk, doc, False, 640)]
+    check(accepted == ["Saved", "已保存"], f"Successful PDF retry not shown: {accepted}")
+    check(call("session_close", doc, 0) == 0, "Close saved PDF")
     reopened = call("session_open", sdk.runtime, b"pdf", saved, 0)
     check(reopened > 0 and read("session_export", reopened, 0) == draft and
-          call("session_close", reopened, 0) == 0, "reopen saved PDF")
+          save_label(sdk, reopened) == "Save" and call("session_close", reopened, 0) == 0, "reopen saved PDF")
+    return failed + accepted
 
 
 def check_navigation(sdk, doc, locked, editor, viewer, restricted, render):
@@ -172,8 +180,7 @@ def run(root):
         check(call("runtime_fonts", sdk.runtime, bytes(root / "assets/fonts")) == 0, "load fonts")
         check(call("session_open", sdk.runtime, b"pdf", data[:16], 0) == INVALID_FILE,
               "truncated PDF opened")
-        for refusal in (REJECTED, CANCELLED):
-            check_save_retry(sdk, data, rotate, refusal)
+        labels = [check_save_retry(sdk, data, rotate, refusal) for refusal in (REJECTED, CANCELLED, STORAGE_CONFLICT)]
         page_review = check_page_review(sdk, data)
         doc, locked = [call("session_open", sdk.runtime, b"pdf", data, flag) for flag in (0, 1)]
         check(min(doc, locked) > 0, "open PDF sessions")
@@ -225,7 +232,7 @@ def run(root):
     check(status == 0, "destroy SDK runtime")
     return dict(ok=True, widths=[640, 1280], navigationWidths=[640, 899, 900, 1280], pageChanges=transitions,
                 pageReview=page_review,
-                viewer=True, readonly=True, writableRestored=True, sourceRetry=True, saveRetries=2)
+                viewer=True, readonly=True, writableRestored=True, sourceRetry=True, saveRetries=len(labels), saveLabels=labels)
 
 
 if __name__ == "__main__":

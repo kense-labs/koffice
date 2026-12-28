@@ -21,21 +21,22 @@ CONSUMER = ROOT / "scripts/native/sdk_consumer.c"
 PDF_EXPECTED = dict(ok=True, widths=[640, 1280], navigationWidths=[640, 899, 900, 1280],
                     pageReview=dict(target=1, viewed=2, rotations=[0, 180, 180]),
                     pageChanges=([1, 2, 1, 0] * 4 + [1, 0]) * 2 + [1], viewer=True,
-                    readonly=True, writableRestored=True, sourceRetry=True, saveRetries=2)
+                    readonly=True, writableRestored=True, sourceRetry=True, saveRetries=3,
+                    saveLabels=[["Save failed", "保存失败", "Saved", "已保存"]] * 3)
 SERVER_EXPECTED = dict(tls=True, batch_recovered=True, rejected_weak_deployment=True, readonly_status=True,
                        live_acl=True, revision=1)
 SMOKE = {"ok": True, "rejected": True, "approved": True, "frameChanged": True, "revision": 1}
 
 
 def inputs():
-    files = [Path(__file__), CONSUMER, MANIFEST, BASE / "build.json", ROOT / "target/bin/build.json",
+    files = [Path(__file__), ROOT / "verification/aster/pdf_status.k", CONSUMER, MANIFEST, BASE / "build.json", ROOT / "target/bin/build.json",
              ROOT / "tests/test_collab_persistence.py", ROOT / "tests/test_workspace_recovery.py",
              PREVIOUS / "koffice.h", PREVIOUS / "preview1-host.c"]
     for version in ("preview2", "preview4", "preview5"):
         files.extend(sorted((PREVIOUS / version).glob("*")))
     files.extend(ROOT / f"scripts/{s}.py" for s in (
         "sdk_cases", "test_sdk_mcp", "generate_fixtures", "test_sdk_rooms", "test_sdk_review",
-        "test_sdk_pdf_viewer", "test_pdf_desktop", "aster_journeys",
+        "test_sdk_pdf_viewer", "pdf_save_labels", "test_pdf_desktop", "aster_journeys",
         "sdk_walk", "gate_collaboration", "test_sdk_embedded", "test_sdk_runtime", "test_sdk_server", "test_sdk_selection", "sdk_contract"))
     files.extend(row[1] for row in cases())
     return {str(f.relative_to(ROOT)): sha256_file(f) for f in files}
@@ -183,8 +184,10 @@ def gate():
                                          ("pdf_viewer", "test_sdk_pdf_viewer", []),
                                          ("runtime", "test_sdk_runtime", []),
                                          ("server", "test_sdk_server", ["--server", root / SERVER])):
+            # Only the pixel oracle compiles a K reference. Keep SDK consumers isolated.
+            test_env = dict(env, KOFFICE_K_COMPILER=str(k_compiler())) if section == "pdf_viewer" else env
             output = subprocess.check_output([sys.executable, "-B", ROOT / f"scripts/{script}.py",
-                                              "--sdk", root, *options], cwd=root, env=env, timeout=180)
+                                              "--sdk", root, *options], cwd=root, env=test_env, timeout=180)
             report[section] = json.loads(output)
         for name in ("host", "room"):
             subprocess.run([k_compiler(), "build", "--offline", "--locked", f"examples/{name}.k",
