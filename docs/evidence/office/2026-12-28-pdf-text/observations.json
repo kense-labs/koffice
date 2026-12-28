@@ -1,0 +1,380 @@
+{
+  "system": "macOS-27.2.1-arm64-arm-64bit",
+  "input": "AppKit NSEvent",
+  "driver_source_sha256": "70d6361710eb86d811e630fd32aabe24fc42b3d305a54661f00fc372b773d720",
+  "driver_builder": "d2c0a4539ba6634658bff415ba05f060687ee890b42307b6bf49b55ce575141e",
+  "production_sha256": "4e30a353e9971551b58f5236c1d087cc3a4f15c051705c02b84a583978d620e5",
+  "driver_sha256": "abd179664474b30294b9f57cf4947103282d54aebf20173bf91b4deca3523192",
+  "build_manifest": "b66897163e50bf747b43214379643898c57ae3461cb654de23058a431acba20a",
+  "word_narrow_zoom": [
+    {
+      "width": 320,
+      "action": "word-minus",
+      "zoomPct": 80
+    },
+    {
+      "width": 320,
+      "action": "word-plus",
+      "zoomPct": 100
+    },
+    {
+      "width": 320,
+      "action": "word-view",
+      "zoomPct": 110
+    },
+    {
+      "width": 375,
+      "action": "word-minus",
+      "zoomPct": 80
+    },
+    {
+      "width": 375,
+      "action": "word-plus",
+      "zoomPct": 100
+    },
+    {
+      "width": 375,
+      "action": "word-view",
+      "zoomPct": 110
+    },
+    {
+      "width": 420,
+      "action": "word-minus",
+      "zoomPct": 80
+    },
+    {
+      "width": 420,
+      "action": "word-plus",
+      "zoomPct": 100
+    },
+    {
+      "width": 420,
+      "action": "word-view",
+      "zoomPct": 110
+    }
+  ],
+  "word_narrow_proofing": [
+    {
+      "width": 320,
+      "phase": "open",
+      "dialog": 7,
+      "locale": "zh-CN"
+    },
+    {
+      "width": 320,
+      "phase": "close",
+      "dialog": 0,
+      "locale": "zh-CN"
+    },
+    {
+      "width": 320,
+      "phase": "return",
+      "dialog": 7,
+      "locale": "zh-CN"
+    },
+    {
+      "width": 375,
+      "phase": "open",
+      "dialog": 7,
+      "locale": "en-US"
+    },
+    {
+      "width": 375,
+      "phase": "close",
+      "dialog": 0,
+      "locale": "en-US"
+    },
+    {
+      "width": 375,
+      "phase": "return",
+      "dialog": 7,
+      "locale": "en-US"
+    },
+    {
+      "width": 420,
+      "phase": "open",
+      "dialog": 7,
+      "locale": "zh-CN"
+    },
+    {
+      "width": 420,
+      "phase": "close",
+      "dialog": 0,
+      "locale": "zh-CN"
+    },
+    {
+      "width": 420,
+      "phase": "return",
+      "dialog": 7,
+      "locale": "zh-CN"
+    }
+  ],
+  "native_pdf_text": {
+    "window": 92231,
+    "saves": 2,
+    "caret": 3,
+    "text": "acbd",
+    "reopened": true,
+    "sha256": "f4d0236657d92fbd48f4af24259b608cf51903d5dea48460be9847b2e8eb97f3"
+  },
+  "bombadil": {
+    "version": "0.9.0",
+    "driver_sha256": "abd179664474b30294b9f57cf4947103282d54aebf20173bf91b4deca3523192",
+    "traces": {
+      "walk": {
+        "file": "run-m_dme81x/walk.bin",
+        "sha256": "6d33fca50cfd3a6ebfc94cd230527477f6306ed4c7b66bf1e22709909dad421a"
+      },
+      "replay": {
+        "file": "run-m_dme81x/replay.bin",
+        "sha256": "46dc7a43fc9d66b9bac133e37615c95666c1b535172a9699bd011d1009a9735b"
+      },
+      "negative": {
+        "file": "run-m_dme81x/negative.bin",
+        "sha256": "58eaf644dca48d14da475e2e6e3c6b659cebc26c27ad0cd25ce289e4c09a0821"
+      }
+    },
+    "steps": 124,
+    "replayed": 124,
+    "coverage": {
+      "ai.docx": 2,
+      "md.append": 2,
+      "files.xlsx": 2,
+      "room.revoke": 2,
+      "files.pptx": 2,
+      "native.pdf": 2,
+      "tabs.md": 2,
+      "mcp.edit": 2,
+      "mcp.merge": 2,
+      "sdk.xlsx": 2,
+      "docx.format": 2,
+      "room.resolve": 2,
+      "mcp.rollback": 2,
+      "sdk.md": 2,
+      "mcp.sheet": 2,
+      "sdk.pptx": 2,
+      "md.branch": 2,
+      "pptx.slide": 2,
+      "ai.pdf": 2,
+      "tabs.pdf": 2,
+      "files.pdf": 2,
+      "mcp.readonly": 2,
+      "sdk.docx": 2,
+      "pptx.notes": 2,
+      "ai.contract": 2,
+      "room.write": 2,
+      "room.reply": 2,
+      "xlsx.formula": 2,
+      "cli.replace": 2,
+      "native.xlsx": 2,
+      "tabs.pptx": 2,
+      "docx.splice": 2,
+      "xlsx.paste": 2,
+      "docx.review": 2,
+      "room.restart": 2,
+      "room.retry": 2,
+      "pdf.revise": 2,
+      "cli.collab": 2,
+      "room.deny": 2,
+      "ai.pptx": 2,
+      "md.ime": 2,
+      "tabs.docx": 2,
+      "native.docx": 2,
+      "native.pptx": 2,
+      "docx.append": 2,
+      "tabs.xlsx": 2,
+      "files.md": 2,
+      "mcp.slides": 2,
+      "ai.xlsx": 2,
+      "ai.report": 2,
+      "pdf.rotate": 2,
+      "sdk.pdf": 2,
+      "native.md": 2,
+      "xlsx.fill": 2,
+      "pdf.annotate": 2,
+      "ai.md": 2,
+      "files.export": 2,
+      "files.docx": 2,
+      "room.restore": 2,
+      "room.comment": 2,
+      "pptx.text": 2,
+      "cli.validate": 2
+    },
+    "negative_control": "savedAndReopened"
+  },
+  "pdfDrafts": {
+    "new-text-annotation-save-reopen": {
+      "real-input-observed": "Reviewed",
+      "actual-annotation-contents": [
+        {
+          "width": 420,
+          "height": 595,
+          "rotation": 0,
+          "annotations": [
+            {
+              "subtype": "FreeText",
+              "contents": "Reviewed"
+            }
+          ]
+        },
+        {
+          "width": 421,
+          "height": 595,
+          "rotation": 90,
+          "annotations": []
+        },
+        {
+          "width": 422,
+          "height": 595,
+          "rotation": 180,
+          "annotations": []
+        }
+      ],
+      "second-save": "2",
+      "text-survives-reopen": [
+        {
+          "width": 420,
+          "height": 595,
+          "rotation": 0,
+          "annotations": [
+            {
+              "subtype": "FreeText",
+              "contents": "Reviewed"
+            }
+          ]
+        },
+        {
+          "width": 421,
+          "height": 595,
+          "rotation": 90,
+          "annotations": []
+        },
+        {
+          "width": 422,
+          "height": 595,
+          "rotation": 180,
+          "annotations": []
+        }
+      ]
+    },
+    "backspace-edits-text": {
+      "native-text-edited": "Reviewe",
+      "annotation-retained": [
+        {
+          "width": 420,
+          "height": 595,
+          "rotation": 0,
+          "annotations": [
+            {
+              "subtype": "FreeText",
+              "contents": "Reviewe"
+            }
+          ]
+        },
+        {
+          "width": 421,
+          "height": 595,
+          "rotation": 90,
+          "annotations": []
+        },
+        {
+          "width": 422,
+          "height": 595,
+          "rotation": 180,
+          "annotations": []
+        }
+      ]
+    },
+    "keyboard-save-keeps-text-editing": {
+      "current-draft-saved": [
+        {
+          "width": 420,
+          "height": 595,
+          "rotation": 0,
+          "annotations": [
+            {
+              "subtype": "FreeText",
+              "contents": "Reviewed"
+            }
+          ]
+        },
+        {
+          "width": 421,
+          "height": 595,
+          "rotation": 90,
+          "annotations": []
+        },
+        {
+          "width": 422,
+          "height": 595,
+          "rotation": 180,
+          "annotations": []
+        }
+      ],
+      "second-save-accepted": "2",
+      "caret-and-focus-retained": "Reviewed again",
+      "continued-text-saved": [
+        {
+          "width": 420,
+          "height": 595,
+          "rotation": 0,
+          "annotations": [
+            {
+              "subtype": "FreeText",
+              "contents": "Reviewed again"
+            }
+          ]
+        },
+        {
+          "width": 421,
+          "height": 595,
+          "rotation": 90,
+          "annotations": []
+        },
+        {
+          "width": 422,
+          "height": 595,
+          "rotation": 180,
+          "annotations": []
+        }
+      ]
+    },
+    "text-edit-after-toolbar-focus": {
+      "real-input-observed": "Reviewed",
+      "actual-annotation-contents": [
+        {
+          "width": 420,
+          "height": 595,
+          "rotation": 0,
+          "annotations": [
+            {
+              "subtype": "FreeText",
+              "contents": "Reviewed"
+            }
+          ]
+        },
+        {
+          "width": 421,
+          "height": 595,
+          "rotation": 90,
+          "annotations": []
+        },
+        {
+          "width": 422,
+          "height": 595,
+          "rotation": 180,
+          "annotations": []
+        }
+      ]
+    }
+  },
+  "reports": {
+    "native-e2e": "1d1fdb7676dda5c4d18f0fa6d7b2cc1542f30411005753bf5dd007ad2d99b55a",
+    "bombadil": "316eafde5eab2bec0a5138a0261a784adbc2e5a9c0d43e8fd010cdfb775ee98d",
+    "unit": "681f78a7283fb778722942f15e7c36c02c4a7ab07c503223fa9a10ab3dbe19d3",
+    "formal": "c5b6cbf7689bc2dd188f92095f0aa1983f6b425f283429071390a47137d046e3",
+    "aster": "0f60f78849f7708ab067a4ce4dc95307f66b5ed65b681b7082cccafda011ce2b",
+    "ga": "ae2668f3d202cc0b60acbe06b74f788ca390ec46ea543c9e482bf9b9ed22775c",
+    "aster-journeys": "45825fc0f7ef5b11236c0ae23bc1d1e21683779fb7ba1e094678b14ff8077fa8"
+  }
+}
