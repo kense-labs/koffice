@@ -115,6 +115,8 @@ struct TabEntry {
     pdf_organizer: bool = false,
     pdf_confirm: bool = false,
     pdf_search: koffice_surface::PdfSearch = koffice_surface::PdfSearch { .. },
+    pdf_anchor: i64 = -1,
+    pdf_caret: i64 = -1,
     pdf_id: i64 = 0,
     pdf_x: f64 = 0.15,
     pdf_y: f64 = 0.25,
@@ -755,6 +757,8 @@ fn commit_local(ws: DesktopWorkspace&,
         pdf_after_page_edit(t,pdoc.active_page);
     }
     if t.surface == kgpui_theme::SURFACE_PDF && ed.kind == EDIT_TEXT && ws.session.port == 0 {
+        t.pdf_anchor = ed.after_anchor;
+        t.pdf_caret = ed.after_head;
         t.pdf_id = if ed.pdf_id == 0 { pdoc.annotations[pdoc.annotations.len-1].id } else { ed.pdf_id };
     }
     if ed.local_word {
@@ -1280,6 +1284,8 @@ fn pdf_organizer_action(ws: DesktopWorkspace&, action: i64,
 
 fn pdf_leave_text(t: TabEntry&) {
     t.pdf_id = 0;
+    t.pdf_anchor = -1;
+    t.pdf_caret = -1;
     t.pdf_x = 0.15;
     t.pdf_y = 0.25;
 }
@@ -1361,9 +1367,64 @@ fn pdf_click(t: TabEntry&, pdoc: pdf::PdfDocument&, width: i64, height: i64, x: 
     return true,place;
 }
 
+// UTF-8 byte positions. Reopening an annotation without an explicit
+// selection places the insertion point after the last grapheme.
+fn pdf_step_caret(anchor: i64, head: i64, adjacent: i64, forward: bool, extend: bool) -> i64
+    requires positions: anchor >= 0 && anchor <= 256 && head >= 0 && head <= 256 && adjacent >= 0 && adjacent <= 256
+    requires neighbor: (forward && adjacent >= head) || (!forward && adjacent <= head)
+    ensures bounded: result >= 0 && result <= 256
+    ensures move: (!extend && anchor != head) || result == adjacent
+    ensures left: extend || forward || anchor == head || (result <= anchor && result <= head && (result == anchor || result == head))
+    ensures right: extend || !forward || anchor == head || (result >= anchor && result >= head && (result == anchor || result == head))
+{
+    if extend || anchor == head { return adjacent; }
+    if forward { return max(anchor,head); }
+    return min(anchor,head);
+}
+
+fn pdf_positions(t: const TabEntry&, text: const u8[:]) -> i64,i64,i64,i64 {
+    var anchor = text.len;
+    var head = text.len;
+    var prev = 0;
+    var next = text.len;
+    var stops: i64[>..] = [];
+    grapheme::offsets(text,stops);
+    for pos in stops {
+        if pos == t.pdf_anchor { anchor = pos; }
+        if pos == t.pdf_caret { head = pos; }
+    }
+    for pos in stops {
+        if pos < head { prev = pos; }
+        if pos > head { next = pos; break; }
+    }
+    return anchor,head,prev,next;
+}
+
+fn pdf_move(t: TabEntry&, pdoc: const pdf::PdfDocument&, key: const u8[:], mods: i64) -> bool {
+    let index = pdf::free_text_index(pdoc,pdoc.active_page,t.pdf_id);
+    if index < 0 || t.pdf_search.focused { return false; }
+    let a = pdoc.annotations[index];
+    let text = if a.placeholder { "" } else { a.text[..] };
+    let anchor,head,prev,next = pdf_positions(t,text);
+    let extend = (mods & ui_shortcuts::MOD_SHIFT) != 0;
+    let command = (mods & ui_shortcuts::MOD_CMD) != 0;
+    if command && (key == "a" || key == "A") {
+        t.pdf_anchor = 0;
+        t.pdf_caret = text.len;
+        return true;
+    }
+    if key == "Home" || (command && key == "ArrowLeft") { t.pdf_caret = 0; }
+    else if key == "End" || (command && key == "ArrowRight") { t.pdf_caret = text.len; }
+    else if key == "ArrowLeft" { t.pdf_caret = pdf_step_caret(anchor,head,prev,false,extend); }
+    else if key == "ArrowRight" { t.pdf_caret = pdf_step_caret(anchor,head,next,true,extend); }
+    else { return false; }
+    t.pdf_anchor = if extend { anchor } else { t.pdf_caret };
+    return true;
+}
+
 fn pdf_input(ws: DesktopWorkspace&,
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
-    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, insert: const u8[:], back: bool) -> bool {
+    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, insert: const u8[:], back: bool, forward_delete: bool = false) -> bool {
     var t = ws.tabs[ws.active_tab];
     if t.pdf_organizer { return true; }
     if t.pdf_search.focused {
@@ -1374,16 +1435,29 @@ fn pdf_input(ws: DesktopWorkspace&,
         return true;
     }
     let index = pdf::free_text_index(pdoc,pdoc.active_page,t.pdf_id);
-    if index < 0 && back { return false; }
-    var text: u8[>..] = [];
-    if index >= 0 && !pdoc.annotations[index].placeholder { text.append(pdoc.annotations[index].text[..]); }
-    if back {
-        var stops: i64[>..] = [];
-        grapheme::offsets(text[..],stops);
-        if stops.len < 2 { return true; }
-        while text.len > stops[stops.len-2] { text.pop(); }
-    } else { text.append(insert); }
+    if index < 0 && (back || forward_delete) { return false; }
+    var original: u8[..256] = [];
+    if index >= 0 && !pdoc.annotations[index].placeholder { original.append(pdoc.annotations[index].text[..]); }
+    let anchor,head,prev,next = pdf_positions(t,original[..]);
+    var lo = min(anchor,head);
+    var hi = max(anchor,head);
+    if lo == hi {
+        if back { lo = prev; }
+        if forward_delete { hi = next; }
+    }
+    if hi == lo && insert.len == 0 { return true; }
+    if insert.len > 256 || !unicode::valid_utf8(insert) ||
+       koffice_surface::prompt_replacement(original.len,lo,hi,insert.len) < 0 { return fail(ws,"invalid_pdf_text"); }
+    var text: u8[..256] = [];
+    text.append(original[..lo]);
+    text.append(insert);
+    text.append(original[hi..]);
+    var stops: i64[>..] = [];
+    grapheme::offsets(text[..],stops);
+    var caret = text.len;
+    for pos in stops { if pos >= lo+insert.len { caret = pos; break; } }
     let ed = Edit { pdf_id: if index >= 0 { t.pdf_id } else { 0 },
+        before_anchor: anchor, before_head: head, after_anchor: caret, after_head: caret,
         pdf_x: t.pdf_x, pdf_y: t.pdf_y, row: pdoc.active_page, .. };
     return commit_edit(ws,doc,sheet,calc,deck,md,pdoc,ed,text[..]);
 }
@@ -1475,10 +1549,14 @@ fn move_history(ws: DesktopWorkspace&,
     if t.surface == kgpui_theme::SURFACE_PDF {
         t.active_page = pdoc.active_page;
         if pdf::free_text_index(pdoc,pdoc.active_page,t.pdf_id) < 0 { pdf_leave_text(t); }
-        if redo && !t.pdf_search.focused {
-            let ed = ws.edits[t.cursor];
+        if !t.pdf_search.focused {
+            let ed = ws.edits[if redo { t.cursor } else { ws.tabs[ws.active_tab].cursor }];
             if ed.kind == EDIT_TEXT && ed.row == pdoc.active_page {
-                t.pdf_id = if ed.pdf_id > 0 { ed.pdf_id } else { pdoc.annotations[pdoc.annotations.len-1].id };
+                if ed.pdf_id > 0 || redo {
+                    t.pdf_id = if ed.pdf_id > 0 { ed.pdf_id } else { pdoc.annotations[pdoc.annotations.len-1].id };
+                    t.pdf_anchor = if redo { ed.after_anchor } else { ed.before_anchor };
+                    t.pdf_caret = if redo { ed.after_head } else { ed.before_head };
+                }
             }
         }
     }
@@ -1877,6 +1955,10 @@ fn shortcut(ws: DesktopWorkspace&,
         if t.pdf_search.focused && key == "Enter" {
             pdf_find(ws.tabs[ws.active_tab],pdoc,(mods & ui_shortcuts::MOD_SHIFT) != 0);
             return true;
+        }
+        if pdf_move(ws.tabs[ws.active_tab],pdoc,key,mods) { return true; }
+        if mods == 0 && key == "Delete" && !t.pdf_search.focused && t.pdf_id != 0 {
+            return pdf_input(ws,doc,sheet,calc,deck,md,pdoc,"",false,true);
         }
         if mods == 0 && key == "Backspace" {
             return pdf_input(ws,doc,sheet,calc,deck,md,pdoc,"",true);
@@ -2468,7 +2550,7 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
         let spec = koffice_surface::PdfSurfaceSpec {
             width: ws.width, height: height, theme_mode: ws.theme_mode,
             ribbon_collapsed: t.ribbon.collapsed, show_thumbnails: true, english: ws.locale == i18n::LOCALE_EN_US,
-            search: t.pdf_search, editing: t.pdf_id, organizer: t.pdf_organizer,
+            search: t.pdf_search, editing: t.pdf_id, anchor_byte: t.pdf_anchor, caret_byte: t.pdf_caret, organizer: t.pdf_organizer,
             confirm_delete: t.pdf_confirm, undo: t.undo_depth > 0, redo: t.redo_depth > 0,
             readonly: t.pdf_readonly, save_failed: t.pdf_save_failed, saved: !t.dirty && t.save_count > 0,
         };
@@ -2597,6 +2679,13 @@ fn workspace_state_json(
         }
         out.append(",\"mdBytes\":"); format(out, ws.md_source.len);
         if t.surface == kgpui_theme::SURFACE_PDF {
+            let active = pdf::free_text_index(pdoc,pdoc.active_page,t.pdf_id);
+            if active >= 0 {
+                let a = pdoc.annotations[active];
+                let text = if a.placeholder { "" } else { a.text[..] };
+                let start,end,_,_ = pdf_positions(t,text);
+                format(out,",\"pdfTextBytes\":",text.len,",\"pdfAnchorByte\":",start,",\"pdfCaretByte\":",end);
+            }
             format(out,",\"pdfPage\":",pdoc.active_page+1,",\"pdfEditing\":",t.pdf_id,
                 ",\"pdfSearchFocused\":",t.pdf_search.focused,",\"pdfResult\":",t.pdf_search.current,
                 ",\"pdfMatches\":",t.pdf_search.count,",\"pdfQueryBytes\":",t.pdf_search.query.len);

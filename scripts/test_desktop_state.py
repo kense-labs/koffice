@@ -91,6 +91,16 @@ def exercise(app, folder):
     require(not matches(state, {k: v for k, v in talk.items() if k != "slideClipboard"}), "Clipboard missing")
     pdf = folder / "pages.pdf"
     pdf.write_bytes(fixture())
+    draft = run("pdf-selection", pdf, [dict(action="input", type="text", text="甲📋B"),
+                                       dict(action="input", type="key", key="ArrowLeft", mods=4)])
+    positions = ("pdfTextBytes", "pdfAnchorByte", "pdfCaretByte")
+    require(tuple(draft[k] for k in positions) == (8, 8, 7) and draft["dirty"], draft)
+    for k in positions:
+        require(not matches(state, {name: val for name, val in draft.items() if name != k}), k)
+        require(not matches(state, dict(draft, **{k: 257})), k)
+        require(not matches(state, dict(note, **{k: 0})), k)
+    require(not matches(state, dict(draft, pdfEditing=0)), "Inactive annotation exposed a caret")
+    require(pdf.read_bytes() == fixture(), "Selection wrote a PDF")
     for action, size in (("extract_pdf_page", 1), ("split_pdf_after_page", 2)):
         data = run(action, pdf, [{"action": action}])
         exports = data["lastPdfExports"]

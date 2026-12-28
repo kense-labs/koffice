@@ -5,6 +5,7 @@ import math;
 import koffice_raster;
 import kgpui;
 import koffice_pdf;
+import .md_prompt;
 
 struct PdfSearch {
     focused: bool = false,
@@ -23,6 +24,8 @@ struct PdfSurfaceSpec {
     english: bool = false,
     search: PdfSearch = PdfSearch { .. },
     editing: i64 = 0,
+    anchor_byte: i64 = -1,
+    caret_byte: i64 = -1,
     organizer: bool = false,
     confirm_delete: bool = false,
     undo: bool = false,
@@ -431,11 +434,19 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
         if ax + aw <= px + pw && ay + ah <= py + ph {
             raster::stroke_rect(c, ax, ay, aw, ah, 2, raster::hex(a.color_rgb));
             if a.kind == pdf::TOOL_FREETEXT {
-                raster::draw_text_clipped(c,ax+3,ay+2,a.text[..],12,pal.page_ink,ax,ay,ax+aw,ay+ah);
-                if !thumbnail && a.id == spec.editing {
-                    let caret = min(ax+aw-3,ax+4+raster::measure_canvas_text(c,a.text[..],12));
-                    raster::fill_rect(c,caret,ay+2,1,min(15,ah-4),pal.accent);
+                let active = !thumbnail && a.id == spec.editing;
+                let end = if !active || spec.caret_byte < 0 || spec.caret_byte > a.text.len { a.text.len } else { spec.caret_byte };
+                let anchor = if spec.anchor_byte < 0 || spec.anchor_byte > a.text.len { end } else { spec.anchor_byte };
+                let pen = if active { raster::measure_canvas_text(c,a.text[..end],12) } else { 0 };
+                let origin = ax+3-prompt_scroll(pen,aw-7);
+                if active && anchor != end && !a.placeholder {
+                    let start = raster::measure_canvas_text(c,a.text[..anchor],12);
+                    let x0 = max(ax+2,origin+min(start,pen));
+                    let x1 = min(ax+aw-2,origin+max(start,pen));
+                    if x1 > x0 { raster::fill_rect(c,x0,ay+2,x1-x0,min(15,ah-4),pal.panel_strong); }
                 }
+                raster::draw_text_clipped(c,origin,ay+2,a.text[..],12,pal.page_ink,ax+2,ay,ax+aw-2,ay+ah);
+                if active { raster::fill_rect(c,origin+1+pen,ay+2,1,min(15,ah-4),pal.accent); }
             }
         }
     }

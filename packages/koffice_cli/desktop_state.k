@@ -20,6 +20,7 @@ fn state_field(out: u8[>..]&, key: const u8[:], kind: const u8[:]) {
     else if kind == "angle" { out.append("""{"type":"integer","enum":[0,90,180,270],"description":"Rotation in degrees of the first loaded PDF page, or 0."}"""); }
     else if kind == "pageNumber" { out.append("""{"type":"integer","minimum":1,"description":"One-based active PDF page."}"""); }
     else if kind == "result" { out.append("""{"type":"integer","minimum":0,"description":"One-based current PDF search result, or 0 when none is active."}"""); }
+    else if kind == "pdfByte" { out.append("""{"type":"integer","minimum":0,"maximum":256,"description":"UTF-8 byte count or position in the active free text annotation. The placement hint is excluded."}"""); }
     else if kind == "annotation" { out.append("""{"type":"integer","minimum":0,"description":"Annotation ID being edited, or 0 when inactive."}"""); }
     else if kind == "paragraph" { out.append("""{"type":"integer","minimum":0,"description":"One-based paragraph number, or 0 when no paragraph is selected."}"""); }
     else if kind == "byte" { out.append("""{"type":"integer","minimum":0,"description":"UTF-8 byte offset within the paragraph."}"""); }
@@ -88,6 +89,10 @@ fn desktop_state(out: u8[>..]&) {
     state_fields(out,"activeSlide:index noteBytes firstVisibleSlide:index notesFocused:boolean slideView:desktopSlideView slideClipboard:boolean",required,rules,"presentation");
     state_fields(out,"mdMode:mode mdAnchor:offset mdHead:offset mdPromptOpen:boolean mdInvalid:boolean",required,rules,"markdown");
     state_fields(out,"pdfPage:pageNumber pdfEditing:annotation pdfSearchFocused:boolean pdfResult:result pdfMatches pdfQueryBytes pdfOrganizer:boolean pdfConfirmDelete:boolean",required,rules,"pdf");
+    state_field(out,"pdfTextBytes","pdfByte");
+    state_field(out,"pdfAnchorByte","pdfByte");
+    state_field(out,"pdfCaretByte","pdfByte");
+    rules.append(""",{"if":{"required":["pdfEditing"],"properties":{"pdfEditing":{"minimum":1}}},"then":{"required":["pdfTextBytes","pdfAnchorByte","pdfCaretByte"]},"else":{"properties":{"pdfTextBytes":false,"pdfAnchorByte":false,"pdfCaretByte":false}}}""");
     state_field(out,"room","room");
     state_field(out,"headingLevel","headingLevel");
     rules.append(""",{"if":{"properties":{"dialog":{"const":7}}},"then":{"properties":{"surface":{"const":"document"},"paragraph":{"minimum":1},"room":false}}}""");

@@ -131,6 +131,19 @@ def exercise(path):
     def modified(value):
         return [(420, 0, ["Page 1", value]), b, c]
 
+    cluster = "👩‍💻"
+    middle = place[:2] + [text("甲" + cluster + "B"), key("ArrowLeft"), key("ArrowLeft", 2)]
+    state = check("replace-grapheme", middle + [text("乙"), SAVE], modified("甲乙B"), 1)
+    require(state["pdfCaretByte"] == state["pdfAnchorByte"] == 6 and state["pdfTextBytes"] == 7, state)
+    state = check("undo-range", middle + [text("乙"), UNDO, SAVE], modified("甲" + cluster + "B"), 1)
+    require(state["pdfCaretByte"] == 3 and state["pdfAnchorByte"] == 3+len(cluster.encode()), state)
+    check("redo-range", middle + [text("乙"), UNDO, REDO, text("!"), SAVE], modified("甲乙!B"), 1)
+    check("forward-delete", middle + [key("ArrowLeft"), key("Delete"), SAVE], modified("甲B"), 1)
+    check("collapse-right", middle + [key("ArrowRight"), key("Backspace"), SAVE], modified("甲B"), 1)
+    check("select-all", place + [key("a", 1), text("合约"), SAVE], modified("合约"), 1)
+    check("insert-after-save", place + [key("Home"), key("ArrowRight"), SAVE, text("!"), SAVE],
+          modified("R!eviewed"), 2)
+    check("combining", place[:2] + [text("e\u0301Z"), key("Home"), key("Delete"), SAVE], modified("Z"), 1)
     check("backspace", place + [key("Backspace"), SAVE], modified("Reviewe"), 1)
     check("typing-redo", place + [UNDO, REDO, SAVE], modified("Reviewed"), 1)
     check("typing-undo", place + [SAVE, click(162), click(91)], modified("Insert text"), 2)
