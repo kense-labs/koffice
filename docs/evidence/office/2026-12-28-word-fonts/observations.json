@@ -1,0 +1,198 @@
+{
+  "sha256": {
+    "native-e2e": "325a600f55c6bcdfb05c0a469d76b83b525fe89dfd105876fdaa5f84090293e1",
+    "sdk": "82cebc0a667f64cd68fa1fe59f11fd6ca3eac93546ed30f46f3cd8ef06c7139a",
+    "formal": "8baa732cfa4e2914a04daa56885e99545bca79f1a3dabc96d1694d53110f84c3",
+    "bombadil": "ca4429dd941f18302320235f2d0c3a25eedd94c0f3decfcb4f54e6ea5bd7a6e8",
+    "bombadil-headless": "2c558e7f79897693993e78f6aa0ff33315bc69d7c83a8141f95f375c970bafd8",
+    "bombadil-formats": "cbf2f3b4228b219e72011d5c922a1e3fa11fc9842106e24c63dc6402e847b268",
+    "bombadil-sdk": "feb33df92aa11c28319239e954806afa5611a2e50b52c25cba3f2f9833ea5c42",
+    "bombadil-markdown": "621279cff225f6e5176b2572a1b1ae7a2f16f8d6ef34d169949838f3257e0f62",
+    "bombadil-drafts": "e965ddf369c313d9b14b84bc2cf22194236c93bda18800c61ac8bec7e62303ae",
+    "aster-pilot": "a8816ac50532ee5a84e99ad0004391fc2f799a3f6c6b0daa1c44a87c63279dfc",
+    "aster-journeys": "079adf0a0f7f569defbccad018e1ff75ef1a2223e4be9cb1b151f619846c54b3",
+    "visual-parity": "b0ccb818b6c9585dd05f4f27f07ff6a29385ffe9354df6b075ea76e28ad0b5c4",
+    "raster": "724aa2c90cd0471e64a557d75f82a4a0321c9958e050ecb5aaa708697425b0be",
+    "docx": "c8c3f9ee304db6dc6752e4c6bdb86232834f7905eb89f8cbeb61169e0cb831aa",
+    "main": "83f4c26dcbbc4817e2e85f4caf95cfbe5ab12cc975f9fe198620a9d405cb6037"
+  },
+  "word": [
+    {
+      "width": 320,
+      "family": "Noto Sans S Chinese",
+      "generation": 3,
+      "reopened": true,
+      "saves": 1,
+      "rangeMatched": true
+    },
+    {
+      "width": 375,
+      "family": "Noto Sans S Chinese",
+      "generation": 3,
+      "reopened": true,
+      "saves": 1,
+      "rangeMatched": true
+    },
+    {
+      "width": 420,
+      "family": "Noto Sans S Chinese",
+      "generation": 3,
+      "reopened": true,
+      "saves": 1,
+      "rangeMatched": true
+    }
+  ],
+  "journeys": {
+    "scenarios": 44,
+    "steps": 664,
+    "assertions": 213,
+    "projected": 181,
+    "mismatches": 0,
+    "untested": 32,
+    "channels": {
+      "desktop_raster": 15,
+      "uncovered": 1,
+      "desktop_script": 17,
+      "desktop_and_appkit": 2,
+      "sdk_and_desktop": 1,
+      "sdk_c_abi": 6,
+      "desktop_and_pdfium": 1,
+      "k_host_and_desktop": 1
+    },
+    "statuses": {
+      "partial": 43,
+      "uncovered": 1
+    },
+    "native": 2,
+    "complete": 0
+  },
+  "probe": {
+    "channel": "desktop_raster",
+    "status": "partial",
+    "expected": {
+      "one-suggestion": 1,
+      "picker-closed": true,
+      "trigger-focus": true,
+      "dialog-retained": true,
+      "dialog-closed": true
+    },
+    "observed": {
+      "dialog-retained": true,
+      "dialog-closed": true,
+      "one-suggestion": 1,
+      "picker-closed": true,
+      "trigger-focus": true
+    },
+    "mismatches": [],
+    "unmapped": [
+      "chosen",
+      "menu-visible",
+      "menu-closed",
+      "nested-trigger-focus",
+      "return-to-owner"
+    ]
+  },
+  "compiler": "k v0.9.2 (runtime 2cc3ef25422c)",
+  "total": 233,
+  "named": 114,
+  "contracts": {
+    "word_fonts::popup_left": [
+      "visible",
+      "aligned",
+      "right_edge"
+    ],
+    "word_fonts::move_row": [
+      "bounded",
+      "available",
+      "empty",
+      "next",
+      "previous"
+    ],
+    "docx_format::uniform_family": [
+      "complete",
+      "direct",
+      "same_face"
+    ]
+  },
+  "proofs": {
+    "docx": {
+      "compiler_proved": 0,
+      "smt_verified": 132,
+      "bounded_checked": 0,
+      "cached_hits": 0,
+      "counterexamples": 0,
+      "vacuous": 0,
+      "weak_spec": 0,
+      "unknown": 0,
+      "failed": 0,
+      "assumed_ffi": 0,
+      "stats": {
+        "functions": 1096,
+        "total_obligations": 132,
+        "solver": "builtin"
+      },
+      "freeze_ok": true
+    },
+    "raster": {
+      "compiler_proved": 0,
+      "smt_verified": 125,
+      "bounded_checked": 0,
+      "cached_hits": 0,
+      "counterexamples": 0,
+      "vacuous": 0,
+      "weak_spec": 0,
+      "unknown": 0,
+      "failed": 0,
+      "assumed_ffi": 0,
+      "stats": {
+        "functions": 166,
+        "total_obligations": 125,
+        "solver": "builtin"
+      },
+      "freeze_ok": true
+    },
+    "main": {
+      "compiler_proved": 8011,
+      "smt_verified": 233,
+      "bounded_checked": 0,
+      "cached_hits": 0,
+      "counterexamples": 0,
+      "vacuous": 0,
+      "weak_spec": 0,
+      "unknown": 0,
+      "failed": 0,
+      "assumed_ffi": 106,
+      "stats": {
+        "functions": 3008,
+        "total_obligations": 8244,
+        "solver": "builtin"
+      },
+      "freeze_ok": true
+    }
+  },
+  "visual": {
+    "compared": 280,
+    "passed": 0,
+    "different_pixels": 10094561
+  },
+  "diagnostics": {
+    "source": "9d593c528d4a322bf709a6a645818c3a3e684a20ecb307906019effcabd2d823",
+    "functional": {
+      "partial": 354,
+      "observed": 1,
+      "mapped": 2
+    },
+    "missing": 1079,
+    "groups": {
+      "editors": [],
+      "files": [],
+      "cli": [],
+      "mcp": [],
+      "collab": [],
+      "sdk": [
+        "preview release checks: Missing unit report"
+      ],
+      "enterprise": []
+    }
+  }
+}
