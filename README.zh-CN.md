@@ -17,15 +17,15 @@ KOffice 面向需要完整工作流的团队。文件可以从原生桌面编辑
 
 ## 架构原则
 
-KOffice 使用纯 K 实现产品逻辑，使用 KGPUI 承担原生呈现层。代码按文档模型、服务、呈现、SDK 和验证等 DDD 边界组织。依赖通过 K 包声明并锁定在 `k.lock` 中。产品运行不依赖 Aster。
+KOffice 使用纯 K 实现产品逻辑，使用 KGPUI 承担原生呈现层。代码按文档模型、服务、呈现、SDK 和验证等 DDD 边界组织。依赖通过 K 包声明并锁定在 `k.lock` 中。
 
-兼容性和验证边界保持清晰。Aster 只作为只读对照来源，KOffice 自己负责文档模型、运行时、桌面应用、服务和 SDK。
+兼容性和验证边界保持清晰。KOffice 自己负责文档模型、运行时、桌面应用、服务和 SDK。
 
 ## 当前状态
 
 KOffice 当前是 **macOS arm64 开发预览版和集成候选版本**。桌面、SDK、协作、格式和形式化验证的功能门禁均提供本地复验入口。
 
-企业 GA 仍需要外部签发证据和评审权威。当前准备度报告还记录了 31 项仅存在于参考宿主、尚未完成映射证据的 Aster 断言。完整边界请查看 [GA 准备度](docs/ga-readiness.md) 和 [Aster 替代进度](docs/aster-replacement.md)。
+企业 GA 仍需要外部签发证据和评审权威。当前准备度报告还记录了 31 项仅存在于参考宿主、尚未完成映射证据的断言。完整边界请查看 [GA 准备度](docs/ga-readiness.md)。
 
 ## 真实产品截图
 
@@ -47,7 +47,7 @@ KOffice 当前是 **macOS arm64 开发预览版和集成候选版本**。桌面�
 | --- | --- | --- |
 | ![KOffice Word 编辑回放](docs/screenshots/koffice-word-edit.gif) | 追加文字，再添加 DOCX 批注 | `scripts/test_word_desktop.py`、`scripts/test_word_desktop_namespaces.py`，fixture 为 `verification/fixtures/docx/doc_01.docx` |
 | ![KOffice 表格编辑回放](docs/screenshots/koffice-spreadsheet-edit.gif) | 写入数字，再写入 `SUM` 公式 | `scripts/test_sheet_derived.py`、`scripts/gate_native_e2e.py`，fixture 为 `verification/fixtures/xlsx/sheet_01.xlsx` |
-| ![KOffice Markdown 编辑回放](docs/screenshots/koffice-markdown-edit.gif) | 插入 Markdown 文本并回放第二次编辑 | `scripts/test_aster_markdown_interactions.py`，fixture 为 `verification/fixtures/md/note_01.md` |
+| ![KOffice Markdown 编辑回放](docs/screenshots/koffice-markdown-edit.gif) | 插入 Markdown 文本并回放第二次编辑 | `just gate-bombadil-markdown`，fixture 为 `verification/fixtures/md/note_01.md` |
 | ![KOffice 演示编辑回放](docs/screenshots/koffice-presentation-edit.gif) | 连续新增两张演示页 | `scripts/gate_native_e2e.py`，fixture 为 `verification/fixtures/pptx/deck_01.pptx` |
 
 PDF 标记继续使用真实静态截图和专门的 [PDF 验证说明](docs/pdf.md)。当前公开 CLI schema 没有暴露原生拖选标记动作，因此 README 不会把 PDF 静态截图冒充成脚本回放 GIF。
@@ -96,7 +96,6 @@ python3 scripts/gate_ga.py --report-only
 
 ## 文档入口
 
-- [Aster 替代进度](docs/aster-replacement.md)
 - [GA 准备度与证据](docs/ga-readiness.md)
 - [SDK 接入手册](sdk/README.md)
 - [协作说明](docs/collaboration.md)

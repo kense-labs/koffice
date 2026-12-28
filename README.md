@@ -17,15 +17,15 @@ KOffice is designed for teams that need more than a document viewer. A document 
 
 ## Architecture
 
-KOffice uses pure K for product logic and KGPUI for the native presentation layer. The code follows direct DDD boundaries across document models, services, presentation, SDK, and verification. Dependencies are declared through K packages and locked in `k.lock`. Product execution does not depend on Aster.
+KOffice uses pure K for product logic and KGPUI for the native presentation layer. The code follows direct DDD boundaries across document models, services, presentation, SDK, and verification. Dependencies are declared through K packages and locked in `k.lock`.
 
-The project keeps compatibility and verification explicit. Aster is a read-only reference for comparison, while KOffice owns its document model, runtime, desktop application, services, and SDK.
+The project keeps compatibility and verification explicit. KOffice owns its document model, runtime, desktop application, services, and SDK.
 
 ## Current status
 
 KOffice is a **macOS arm64 developer preview and integration candidate**. The functional release gates and the documented desktop, SDK, collaboration, format, and formal verification suites are available for local reproduction.
 
-Enterprise GA remains gated by external signed evidence and review authority. The current readiness report also records 31 reference-host-only Aster assertions that still need mapped evidence. See [GA readiness](docs/ga-readiness.md) and [Aster replacement status](docs/aster-replacement.md) for the exact boundary.
+Enterprise GA remains gated by external signed evidence and review authority. The current readiness report also records 31 reference-host-only assertions that still need mapped evidence. See [GA readiness](docs/ga-readiness.md) for the exact boundary.
 
 ## Product screenshots
 
@@ -47,7 +47,7 @@ The GIFs are assembled from real KOffice `--script` operations and successive na
 | --- | --- | --- |
 | ![KOffice Word editing replay](docs/screenshots/koffice-word-edit.gif) | Append text, then add a DOCX comment | `scripts/test_word_desktop.py`, `scripts/test_word_desktop_namespaces.py`, fixture `verification/fixtures/docx/doc_01.docx` |
 | ![KOffice spreadsheet editing replay](docs/screenshots/koffice-spreadsheet-edit.gif) | Set a number, then write a `SUM` formula | `scripts/test_sheet_derived.py`, `scripts/gate_native_e2e.py`, fixture `verification/fixtures/xlsx/sheet_01.xlsx` |
-| ![KOffice Markdown editing replay](docs/screenshots/koffice-markdown-edit.gif) | Insert Markdown text and replay a second edit | `scripts/test_aster_markdown_interactions.py`, fixture `verification/fixtures/md/note_01.md` |
+| ![KOffice Markdown editing replay](docs/screenshots/koffice-markdown-edit.gif) | Insert Markdown text and replay a second edit | `just gate-bombadil-markdown`, fixture `verification/fixtures/md/note_01.md` |
 | ![KOffice presentation editing replay](docs/screenshots/koffice-presentation-edit.gif) | Add two slides to a presentation | `scripts/gate_native_e2e.py`, fixture `verification/fixtures/pptx/deck_01.pptx` |
 
 PDF markup remains documented with real static captures and the dedicated [PDF verification guide](docs/pdf.md). The current public CLI schema does not expose the native drag-markup action, so no PDF GIF is presented as if it were a scripted replay.
@@ -96,7 +96,6 @@ The current recorded evidence includes 199 passing K unit files with 747 tests, 
 
 ## Documentation
 
-- [Aster replacement status](docs/aster-replacement.md)
 - [GA readiness and evidence](docs/ga-readiness.md)
 - [SDK integration guide](sdk/README.md)
 - [Collaboration guide](docs/collaboration.md)
