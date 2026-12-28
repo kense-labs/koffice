@@ -328,15 +328,28 @@ class AsterJourneys(unittest.TestCase):
 
     def test_table_undo_and_focus_are_distinct_observations(self):
         row = self.rows["table-history-keeps-cell-selection"]
-        observed = {"table-created": 3, "table-undone": "", "first-cell-edited": "X",
+        observed = {"cell-focus": True, "table-created": 3, "table-undone": "", "first-cell-edited": "X",
                     "cell-edit-undone": "", "cell-edit-redone": "X", "table-intact": 3}
         probe = j.evaluate(row, observed)["probe"]
-        self.assertEqual(probe["unmapped"], ["cell-focus"])
+        self.assertEqual(probe["unmapped"], [])
         self.assertEqual(probe["mismatches"], [])
         observed["cell-edit-undone"] = "Column 1"
         self.assertEqual(j.evaluate(row, observed)["probe"]["mismatches"], ["cell-edit-undone"])
         with self.assertRaises(ValueError):
-            j.evaluate(row, {**observed, "cell-focus": True})
+            j.evaluate(row, {k: v for k, v in observed.items() if k != "cell-focus"})
+
+    def test_native_focus_requires_the_same_target_and_next_keystroke(self):
+        for name, (key, _, action, _) in j.FOCUS.items():
+            row = self.rows[name]
+            data = {k: j.expected(row, k) for k in j.PROBES[name][1].split()}
+            probe = j.evaluate(row, {**data, key: False})["probe"]
+            self.assertEqual(probe["mismatches"], [key])
+            self.assertEqual(probe["channel"], "desktop_and_appkit")
+            for ident in (key, action):
+                changed = deepcopy(row)
+                next(s for s in changed["steps"] if s["id"] == ident)["acl"] = "altered"
+                with self.assertRaises(ValueError):
+                    j.expected(changed, key)
 
     def test_report_rejects_changed_source_outputs_and_summary(self):
         # Use synthetic expected projections only to test the offline verifier.

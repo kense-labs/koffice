@@ -41,10 +41,30 @@ PROMPT_PROBE = ROOT / "verification/aster/prompt.k"
 MOTION_PROBE = ROOT / "verification/aster/sheet_motion.k"
 
 
+FOCUS = {"visual-to-source-history": ("editing-focus", "md-selection", "replace-original-selection", "Z"),
+         "table-history-keeps-cell-selection": ("cell-focus", "md-cell", "type-in-restored-cell", "X")}
+NATIVE = ROOT / "target/verification/native-e2e/report.json"
+
+
+def native_focus():
+    from package_release import check_markdown_focus
+    native = json.loads(NATIVE.read_bytes())
+    require(native.get("ok") is True and native.get("gate") == "native-e2e"
+            and native.get("input") == "AppKit NSEvent"
+            and native.get("production_sha256") == sha256_file(APP)
+            and native.get("build_manifest") == sha256_file(ROOT / "target/bin/build.json")
+            and native.get("driver_source_sha256") == sha256_file(ROOT / "scripts/native/workspace_events.m")
+            and native.get("driver_builder") == sha256_file(ROOT / "scripts/gate_native_e2e.py"),
+            "Missing or stale native Markdown input evidence")
+    return check_markdown_focus(native)
+
+
 def inputs():
-    paths = [ROOT / "verification/aster/pdf_status.k", BASELINE, PDF_TEXT_PROBE, DERIVED_PROBE, MOTION_PROBE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
+    native_focus()
+    paths = [NATIVE, ROOT / "scripts/native/workspace_events.m", ROOT / "target/bin/build.json",
+             ROOT / "verification/aster/pdf_status.k", BASELINE, PDF_TEXT_PROBE, DERIVED_PROBE, MOTION_PROBE, PROOFING_PROBE, PROMPT_PROBE, PHONE_PROBE, ROOT / "k.lock", APP, SDK / LIBRARY, SDK / "sdk.json", Path(__file__).resolve()]
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
-                 ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
+                 ("generate_fixtures", "gate_collaboration", "gate_native_e2e", "package_release", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
                   "aster_pdf_journeys", "pdf_save_labels", "test_pdf_desktop", "test_word_desktop_proofing", "test_word_desktop"))
     from aster_pdf_journeys import reader_inputs
@@ -732,7 +752,7 @@ PROBES = {
     "text-undo-redo-preserves-annotation": (pdf_events, "text-history-preserves-annotation"),
     "shortcuts-stay-inside-editor": (markdown_events, "no-link-dialog no-format no-save"),
     "table-history-keeps-cell-selection": (
-        markdown_events, "table-created table-undone first-cell-edited cell-edit-undone cell-edit-redone table-intact"),
+        markdown_events, "table-created table-undone cell-focus first-cell-edited cell-edit-undone cell-edit-redone table-intact"),
     "split-task-checkbox-history": (
         markdown_events, "checked-source undo-available unchecked-source redone-source"),
     "document-edit-history-docx": (document, "edited original-restored edit-restored docx-text-preserved"),
@@ -751,7 +771,7 @@ PROBES = {
     "presentation-native-notes-save-and-reopen": (
         presentation, "a-dirty b-clean clean actual-pptx notes-preserved names-preserved no-reopened-history"),
     "visual-to-source-history": (
-        markdown, "formatted history-retained undone redone selection-and-bold-retained typing-undone typing-redone"),
+        markdown, "formatted history-retained undone redone editing-focus selection-and-bold-retained typing-undone typing-redone"),
     "source-to-visual-history": (markdown, "formatted history-retained undone redone"),
     "unicode-history-and-save": (markdown, "typed undone redone source-undone source-redone source-intact saved"),
 }
@@ -854,6 +874,14 @@ def expected(row, key):
                    "text-history-preserves-annotation"}:
             return json.loads(scalar)
         return scalar
+    if row["name"] in FOCUS and key == FOCUS[row["name"]][0]:
+        _, _, action, letter = FOCUS[row["name"]]
+        index = next(i for i, step in enumerate(row["steps"]) if step["id"] == key)
+        after = row["steps"][index+1]
+        require('focused = role("textbox", "Markdown 编辑区")' in row["steps"][index]["acl"]
+                and after["id"] == action and after["action"] == "press"
+                and f'key = "{letter}"' in after["acl"], "Changed Markdown focus target or subsequent key")
+        return True
     if row["name"] in {"shortcuts-stay-inside-editor", "table-history-keeps-cell-selection",
                        "split-task-checkbox-history"}:
         acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
@@ -891,6 +919,8 @@ def evaluate(row, observed):
         channel = "desktop_and_pdfium"
     if row["name"] == "navigation-save-reopen":
         channel = "sdk_and_desktop"
+    if row["name"] in FOCUS:
+        channel = "desktop_and_appkit"
     if row["name"] in PDF_DRAFTS:
         channel = "desktop_raster"
     if item and item[0] == derived_import:
@@ -924,7 +954,7 @@ def summary(rows):
                 untested=sum(len(p["unmapped"]) for p in probes),
                 channels=dict(Counter(p["channel"] for p in probes)),
                 statuses=dict(Counter(p["status"] for p in probes)),
-                native=0, complete=sum(r["scenario_passed"] for r in rows))
+                native=sum(p["channel"] == "desktop_and_appkit" for p in probes), complete=sum(r["scenario_passed"] for r in rows))
 
 
 def exercise():
@@ -949,6 +979,10 @@ def exercise():
                     if item[0] == format_motion:
                         options = {"exe": motion}
                     observed = item[0](row, Path(temp), **options)
+            if row["name"] in FOCUS:
+                key, scenario, _, letter = FOCUS[row["name"]]
+                evidence = native_focus()[scenario]
+                observed[key] = evidence["window"] == evidence["responder"] and evidence["key"] == letter
             rows.append(evaluate(row, observed))
     report = dict(gate=OUT.name, ok=False, diagnostic_only=True, revision=revision,
                   inputs=hashes, summary=summary(rows), rows=rows)
