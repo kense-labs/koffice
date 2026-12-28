@@ -47,6 +47,7 @@ struct DocumentSession {
     save_cursor: i64 = 0,
     save_epoch: i64 = 0,
     save_exported: bool = false,
+    save_failed: bool = false,
     proposal: i64 = 0,
     base: i64 = 0,
     expires: i64 = 0,
@@ -394,6 +395,9 @@ fn acknowledge_save(rt: OfficeRuntime&, id: i64, expected: i64) -> i64 {
     if s.storage_version.len > 0 { return STORAGE_CONFLICT; }
     if expected != s.exported { return NO_EXPORT; }
     s.saved = s.cursor;
+    s.save_revision = s.revision;
+    s.save_epoch = s.access_epoch;
+    s.save_failed = false;
     s.exported = -1;
     rt.sessions[i] = s;
     emit(rt,s,"Saved");

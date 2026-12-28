@@ -163,6 +163,8 @@ def run_k_json(cmd: list, timeout: int = 300) -> dict:
 
 DESKTOP_ENTRY = "packages/koffice_surface/workspace.k"
 DESKTOP_CONTRACTS = {
+    "koffice_surface::pdf_save_feedback": ("koffice_surface/pdf_surface.k",
+                                         "bounded unavailable current clean rejected failure_visible success_visible"),
     "koffice_workspace::pdf_step_caret": ("koffice_surface/workspace.k", "bounded move left right"),
     "xlsx_ops::derived_delivery_count": ("koffice_xlsx/recalculate.k", "nonnegative suppressed complete"),
     "markdown::session_save_ready": ("koffice_markdown/markdown.k", "mode_valid no_preedit no_reentry available"),

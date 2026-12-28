@@ -146,6 +146,28 @@ fn pdf_organizer(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfDo
     }
 }
 
+// Feedback belongs to one revision and permission epoch. An in-flight
+// retry must not present an earlier error or a superseded acknowledgement.
+const PDF_SAVE_IDLE: i64 = 0;
+const PDF_SAVE_OK: i64 = 1;
+const PDF_SAVE_FAILED: i64 = 2;
+
+fn pdf_save_feedback(revision: i64, saved_revision: i64, epoch: i64, saved_epoch: i64,
+                     pending: bool, restricted: bool, failed: bool, dirty: bool) -> i64
+    ensures bounded: result >= 0 && result <= 2
+    ensures unavailable: (!pending && !restricted && saved_revision >= 0) || result == 0
+    ensures current: result == 0 || (revision == saved_revision && epoch == saved_epoch)
+    ensures clean: result != 1 || (!dirty && !failed)
+    ensures rejected: result != 2 || failed
+    ensures failure_visible: restricted || pending || saved_revision < 0 || revision != saved_revision || epoch != saved_epoch || !failed || result == 2
+    ensures success_visible: restricted || pending || saved_revision < 0 || revision != saved_revision || epoch != saved_epoch || failed || dirty || result == 1
+{
+    if restricted || pending || saved_revision < 0 || revision != saved_revision || epoch != saved_epoch { return PDF_SAVE_IDLE; }
+    if failed { return PDF_SAVE_FAILED; }
+    if dirty { return PDF_SAVE_IDLE; }
+    return PDF_SAVE_OK;
+}
+
 fn pdf_edit_tools(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfDocument&) {
     let p = kgpui_theme::palette(kgpui_theme::THEME_LIGHT, kgpui_theme::SURFACE_PDF);
     let w = spec.width;

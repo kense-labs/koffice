@@ -19,6 +19,7 @@ fn storage_bind(rt: OfficeRuntime&, id: i64, version: const u8[:]) -> i64 {
         return if s.storage_version[..] == version { OK } else { STORAGE_CONFLICT };
     }
     rt.sessions[i].storage_version.append(version);
+    rt.sessions[i].save_revision = -1;
     rt.sessions[i].exported = -1;
     return OK;
 }
@@ -78,6 +79,7 @@ fn storage_finish(rt: OfficeRuntime&, id: i64, ticket: i64, status: i64, version
         return INVALID_ARGUMENT;
     }
     let late = s.revision != s.save_revision || s.access_epoch != s.save_epoch;
+    s.save_failed = status != OK;
     s.save_ticket = 0;
     s.save_exported = false;
     rt.sessions[i] = s;

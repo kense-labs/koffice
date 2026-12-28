@@ -232,7 +232,11 @@ fn render(rt: const OfficeRuntime&, id: i64, fonts: const kgpui_window::FontBund
     var ws = koffice_workspace::DesktopWorkspace { active_tab: 0, theme_mode: if e.dark { kgpui_theme::THEME_DARK } else { kgpui_theme::THEME_LIGHT },
         locale: if e.english { i18n::LOCALE_EN_US } else { i18n::LOCALE_ZH_CN }, width: e.width, height: e.height, .. };
     ws.sources.append(content(rt,s));
+    let feedback = koffice_surface::pdf_save_feedback(s.revision,s.save_revision,s.access_epoch,s.save_epoch,
+        s.save_ticket != 0,e.viewer || s.readonly || s.kind[..] != "pdf",s.save_failed,is_dirty(s));
     ws.tabs.push(koffice_workspace::TabEntry { pdf_readonly: e.viewer || s.readonly,
+        pdf_save_failed: feedback == koffice_surface::PDF_SAVE_FAILED,
+        pdf_host_saved: feedback == koffice_surface::PDF_SAVE_OK,
         surface: surface, source_len: ws.sources.len,
         active_row: e.row, active_col: e.col, range_row: e.range_row, range_col: e.range_col, dirty: is_dirty(s),
         active_page: e.page, ribbon: ui_chrome::init_ribbon(surface,e.width,e.compact), .. });

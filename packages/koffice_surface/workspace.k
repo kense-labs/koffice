@@ -112,6 +112,7 @@ struct TabEntry {
     sheet_origin: koffice_surface::SheetOrigin = koffice_surface::SheetOrigin { .. },
     pdf_readonly: bool = false,
     pdf_save_failed: bool = false,
+    pdf_host_saved: bool = false,
     pdf_organizer: bool = false,
     pdf_confirm: bool = false,
     pdf_search: koffice_surface::PdfSearch = koffice_surface::PdfSearch { .. },
@@ -2552,7 +2553,7 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
             ribbon_collapsed: t.ribbon.collapsed, show_thumbnails: true, english: ws.locale == i18n::LOCALE_EN_US,
             search: t.pdf_search, editing: t.pdf_id, anchor_byte: t.pdf_anchor, caret_byte: t.pdf_caret, organizer: t.pdf_organizer,
             confirm_delete: t.pdf_confirm, undo: t.undo_depth > 0, redo: t.redo_depth > 0,
-            readonly: t.pdf_readonly, save_failed: t.pdf_save_failed, saved: !t.dirty && t.save_count > 0,
+            readonly: t.pdf_readonly, save_failed: t.pdf_save_failed, saved: !t.dirty && (t.pdf_host_saved || t.save_count > 0),
         };
         ok = koffice_surface::render_pdf_surface(frame, spec, pdoc);
     }
