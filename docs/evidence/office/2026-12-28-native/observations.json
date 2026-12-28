@@ -1,0 +1,268 @@
+{
+  "system": "macOS-27.2.1-arm64-arm-64bit",
+  "input": "AppKit NSEvent",
+  "driver_source_sha256": "38330b93226dc444ecd5893dd578a5d0f5e8a09a3f84017e679631c9714d4151",
+  "driver_builder": "e1ada8bca1cadae118c1faba8d59cfa5c311babd61aaba7e38ff3710b75f9c0a",
+  "production_sha256": "25515eaf50c9e93678ee9f39639ca87c1c2b5b7e130dcdab6454bbca1f13ffc2",
+  "driver_sha256": "bb0ca0c4e09549177af96ca7b9593647eb0bbf3e4fdea0fb13bfecefe21ad9b0",
+  "build_manifest": "40acd8e242ab424aa20f53303b9a1b227ccc061a687d59f173ae0e78576d7c34",
+  "word_narrow_zoom": [
+    {
+      "width": 320,
+      "action": "word-minus",
+      "zoomPct": 80
+    },
+    {
+      "width": 320,
+      "action": "word-plus",
+      "zoomPct": 100
+    },
+    {
+      "width": 320,
+      "action": "word-view",
+      "zoomPct": 110
+    },
+    {
+      "width": 375,
+      "action": "word-minus",
+      "zoomPct": 80
+    },
+    {
+      "width": 375,
+      "action": "word-plus",
+      "zoomPct": 100
+    },
+    {
+      "width": 375,
+      "action": "word-view",
+      "zoomPct": 110
+    },
+    {
+      "width": 420,
+      "action": "word-minus",
+      "zoomPct": 80
+    },
+    {
+      "width": 420,
+      "action": "word-plus",
+      "zoomPct": 100
+    },
+    {
+      "width": 420,
+      "action": "word-view",
+      "zoomPct": 110
+    }
+  ],
+  "word_narrow_find": [
+    {
+      "width": 320,
+      "dialog": 1
+    },
+    {
+      "width": 375,
+      "dialog": 1
+    },
+    {
+      "width": 420,
+      "dialog": 1
+    }
+  ],
+  "word_narrow_proofing": [
+    {
+      "width": 320,
+      "phase": "open",
+      "dialog": 7,
+      "locale": "zh-CN"
+    },
+    {
+      "width": 320,
+      "phase": "close",
+      "dialog": 0,
+      "locale": "zh-CN"
+    },
+    {
+      "width": 320,
+      "phase": "return",
+      "dialog": 7,
+      "locale": "zh-CN"
+    },
+    {
+      "width": 375,
+      "phase": "open",
+      "dialog": 7,
+      "locale": "en-US"
+    },
+    {
+      "width": 375,
+      "phase": "close",
+      "dialog": 0,
+      "locale": "en-US"
+    },
+    {
+      "width": 375,
+      "phase": "return",
+      "dialog": 7,
+      "locale": "en-US"
+    },
+    {
+      "width": 420,
+      "phase": "open",
+      "dialog": 7,
+      "locale": "zh-CN"
+    },
+    {
+      "width": 420,
+      "phase": "close",
+      "dialog": 0,
+      "locale": "zh-CN"
+    },
+    {
+      "width": 420,
+      "phase": "return",
+      "dialog": 7,
+      "locale": "zh-CN"
+    }
+  ],
+  "sheet_format_dialog": [
+    {
+      "phase": "open",
+      "dialog": 5,
+      "reduced": false
+    },
+    {
+      "phase": "close",
+      "dialog": 0,
+      "reduced": false
+    },
+    {
+      "phase": "return",
+      "dialog": 5,
+      "reduced": false
+    }
+  ],
+  "live_pptx_notes": {
+    "window": 91183,
+    "versions": 2,
+    "receiver": "production",
+    "viewer_disk_unchanged": true,
+    "editor_saved": true
+  },
+  "native_markdown_link": {
+    "window": 91235,
+    "saves": 1,
+    "reopened": true,
+    "utf16_selection": [
+      1,
+      7
+    ],
+    "sha256": "9b092ed17848aa8b6f845444fce5fd33b188a0e422a1515a035fd74a19f087a1"
+  },
+  "native_history": {
+    "restored": 0,
+    "version": 2,
+    "reader_synced": true
+  },
+  "native_fill": {
+    "cells": 3,
+    "history_entries": 2
+  },
+  "native_format": {
+    "styles": 4,
+    "graphemes": 2,
+    "reopened": true
+  },
+  "bombadil": {
+    "version": "0.9.0",
+    "driver_sha256": "bb0ca0c4e09549177af96ca7b9593647eb0bbf3e4fdea0fb13bfecefe21ad9b0",
+    "traces": {
+      "walk": {
+        "file": "run-pxu7gw3g/walk.bin",
+        "sha256": "d0d5441352b67a02ff9be0fd56f930c1d717c3e08cf501e3165ae07709bb16b3"
+      },
+      "replay": {
+        "file": "run-pxu7gw3g/replay.bin",
+        "sha256": "6ba3cb89a9a95697c8f990238ffc8ba96b43c9f8e4c39a63d26f24385dccc0f1"
+      },
+      "negative": {
+        "file": "run-pxu7gw3g/negative.bin",
+        "sha256": "ec77f2a1df9ac584197917fb02e402bc16c1120e1c9042b124fd6a29c378fe48"
+      }
+    },
+    "steps": 124,
+    "replayed": 124,
+    "coverage": {
+      "md.append": 2,
+      "tabs.xlsx": 2,
+      "ai.md": 2,
+      "md.branch": 2,
+      "tabs.pdf": 2,
+      "files.pdf": 2,
+      "room.restore": 2,
+      "files.docx": 2,
+      "tabs.pptx": 2,
+      "tabs.docx": 2,
+      "ai.docx": 2,
+      "docx.splice": 2,
+      "sdk.md": 2,
+      "native.pptx": 2,
+      "pdf.revise": 2,
+      "xlsx.paste": 2,
+      "mcp.sheet": 2,
+      "xlsx.fill": 2,
+      "pptx.notes": 2,
+      "docx.append": 2,
+      "files.xlsx": 2,
+      "cli.replace": 2,
+      "docx.format": 2,
+      "files.pptx": 2,
+      "room.revoke": 2,
+      "sdk.pdf": 2,
+      "native.xlsx": 2,
+      "cli.validate": 2,
+      "ai.contract": 2,
+      "tabs.md": 2,
+      "files.md": 2,
+      "sdk.docx": 2,
+      "mcp.edit": 2,
+      "native.docx": 2,
+      "room.write": 2,
+      "sdk.xlsx": 2,
+      "pptx.slide": 2,
+      "mcp.rollback": 2,
+      "room.restart": 2,
+      "room.deny": 2,
+      "md.ime": 2,
+      "ai.pdf": 2,
+      "mcp.readonly": 2,
+      "ai.report": 2,
+      "room.resolve": 2,
+      "room.comment": 2,
+      "ai.pptx": 2,
+      "sdk.pptx": 2,
+      "room.reply": 2,
+      "pptx.text": 2,
+      "pdf.rotate": 2,
+      "pdf.annotate": 2,
+      "docx.review": 2,
+      "ai.xlsx": 2,
+      "files.export": 2,
+      "cli.collab": 2,
+      "native.pdf": 2,
+      "mcp.merge": 2,
+      "room.retry": 2,
+      "native.md": 2,
+      "xlsx.formula": 2,
+      "mcp.slides": 2
+    },
+    "negative_control": "savedAndReopened"
+  },
+  "reports": {
+    "native-e2e": "e6bdbab70942742c08bdec0faca2efed66ca527a05161cb0516513d51af31014",
+    "bombadil": "6cb34237aed75b77fe72b4b3470c33ba5a6bdcfc9f809cf35b7251c259a4b407",
+    "unit": "0c4287e039335ffcdb7d818e0787f509a0bd1a265d04b32128ecf197669e4cec",
+    "formal": "af7139d5781640a926410235ecbef987b440a26f38d62b88207ddc116c8b0255",
+    "aster": "ac353b5497c9500e810007f7ec2d2158d1a5ebe25b68366c7ace4c4b0c3423ba",
+    "ga": "b4f2882fde8276f4ee72db3d863479599a044d010e880c213bcecbd243196005",
+    "aster-journeys": "370637d439cb9bf33c74eae64e25a47f11e635be11cbd01ded42aedaa2fd8982"
+  }
+}
