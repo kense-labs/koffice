@@ -91,6 +91,19 @@ static void exercise(NSWindow *window) {
         }
         return;
     }
+    if ([scenario hasPrefix:@"word-proof-"]) {
+        CGFloat width = NSWidth(window.contentView.bounds);
+        click(window, 160, 230);
+        key(window, @"\uf72b", 119, 0); // End
+        key(window, @"\uf702", 123, NSEventModifierFlagShift);
+        click(window, 56, 709);
+        if (![scenario isEqualToString:@"word-proof-open"]) {
+            click(window, width == 420 ? 364 : width - 50, 154);
+            if ([scenario isEqualToString:@"word-proof-return"]) key(window, @"\r", 36, 0);
+        }
+        fprintf(stderr, "KOFFICE_PROOF window=%ld width=%ld\n", (long)window.windowNumber, (long)width);
+        return;
+    }
     if ([scenario isEqualToString:@"word-view"]) {
         CGFloat width = window.contentView.bounds.size.width;
         int pages = width == 320 ? 3 : width == 375 ? 2 : 0;
@@ -229,9 +242,22 @@ static void exercise(NSWindow *window) {
 __attribute__((constructor))
 static void registerDriver(void) {
     @autoreleasepool {
-        for (NSString *name in @[NSWindowDidBecomeKeyNotification, NSWindowDidUpdateNotification]) {
-            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil
-                usingBlock:^(NSNotification *note) { exercise(note.object); }];
-        }
+        // Becoming key can precede application activation. Observe the same
+        // active responder on two run-loop turns before posting any input.
+        __block NSInteger candidate = 0;
+        [NSTimer scheduledTimerWithTimeInterval:0.025 repeats:YES block:^(NSTimer *timer) {
+            NSWindow *win = NSApp.keyWindow;
+            if (!NSApp.isActive || !win.isVisible || !win.isKeyWindow ||
+                ![win.title isEqualToString:@"KOffice"] || win.firstResponder != win.contentView) {
+                candidate = 0;
+                return;
+            }
+            if (candidate > 0 && candidate == win.windowNumber) {
+                [timer invalidate];
+                exercise(win);
+            } else {
+                candidate = win.windowNumber;
+            }
+        }];
     }
 }

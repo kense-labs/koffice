@@ -145,6 +145,7 @@ def check_narrow_word(driver, stage, env, report):
     original = sha256_file(doc)
     results = report["word_narrow_zoom"] = []
     searches = report["word_narrow_find"] = []
+    proofing = report["word_narrow_proofing"] = []
     for width in (320, 375, 420):
         for scenario, expected in (("word-minus", 80), ("word-plus", 100), ("word-view", 110), ("word-find", 90)):
             out = stage / f"{scenario}-{width}.json"
@@ -165,6 +166,22 @@ def check_narrow_word(driver, stage, env, report):
                 searches.append({"width": width, "dialog": state["dialog"]})
             else:
                 results.append({"width": width, "action": scenario, "zoomPct": state["zoomPct"]})
+
+        for phase, dialog in (("open", 7), ("close", 0), ("return", 7)):
+            scenario = "word-proof-" + phase
+            locale = "en-US" if width == 375 else "zh-CN"
+            launch = run_driver([driver, "--gui", "--gui-max-frames", "100", "--width", str(width),
+                                 "--height", "720", "--locale", locale, "--open", doc],
+                                stage, dict(env, KOFFICE_APPKIT_SCENARIO=scenario), 60)
+            windows = re.findall(r"KOFFICE_PROOF window=(\d+) width=(\d+)", launch.stderr)
+            require(len(windows) == 1 and int(windows[0][0]) > 0 and int(windows[0][1]) == width,
+                    f"{scenario} missing key window at {width}px")
+            state = json.loads(launch.stdout)
+            require(state["ok"] and state["surface"] == "document" and state["path"] == str(doc)
+                    and state["dialog"] == dialog and not state["dirty"] and state["zoomPct"] == 90
+                    and state["saveCount"] == state["undoDepth"] == 0 and sha256_file(doc) == original,
+                    f"{scenario} at {width}px: {state}")
+            proofing.append(dict(width=width, phase=phase, dialog=state["dialog"], locale=locale))
 
 
 def check_review_window(driver, stage, env, report):
@@ -235,7 +252,8 @@ def check_live_notes(driver, stage, env, report):
             require(len(event) == 1 and int(event[0]) > 0, "No native notes events")
             written = json.loads(run_editor.stdout)
             require(written["saveCount"] == 1 and not written["dirty"] and written["noteBytes"] == 2,
-                    "PPTX notes were not saved")
+                    f"PPTX notes were not saved: focused={written['notesFocused']} bytes={written['noteBytes']} "
+                    f"saves={written['saveCount']} dirty={written['dirty']} revision={written['room']['revision']}")
             received, _ = listener.communicate(timeout=60)
             require(listener.returncode == 0, "Reader process failed")
             reader = json.loads(received)

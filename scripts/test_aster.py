@@ -105,8 +105,11 @@ class ReplacementChecks(unittest.TestCase):
                     a.package_release.check_sheet_format(dict(sheet_format_dialog=bad))
 
     def test_native_word_requires_both_directions_and_find_at_all_widths(self):
-        native = dict(word_narrow_zoom=[], word_narrow_find=[])
+        native = dict(word_narrow_zoom=[], word_narrow_find=[], word_narrow_proofing=[])
         for width in (320, 375, 420):
+            for phase, dialog in (("open", 7), ("close", 0), ("return", 7)):
+                native["word_narrow_proofing"].append(dict(width=width, phase=phase, dialog=dialog,
+                                                           locale="en-US" if width == 375 else "zh-CN"))
             native["word_narrow_find"].append(dict(width=width, dialog=1))
             for name, pct in (("minus", 80), ("plus", 100), ("view", 110)):
                 native["word_narrow_zoom"].append(dict(width=width, action="word-"+name, zoomPct=pct))
@@ -117,6 +120,12 @@ class ReplacementChecks(unittest.TestCase):
                 del data[field][index]
                 with self.assertRaises(SystemExit):
                     a.package_release.check_native_word(data)
+        for index, change in ((1, {"dialog": False}), (2, {"dialog": 0}), (4, {"locale": "zh-CN"}),
+                              (7, {"phase": "return"}), (8, {"width": 420.0})):
+            data = copy.deepcopy(native)
+            data["word_narrow_proofing"][index].update(change)
+            with self.assertRaises(SystemExit):
+                a.package_release.check_native_word(data)
         for value in (True, 0, 1.0):
             native["word_narrow_find"][0]["dialog"] = value
             with self.assertRaises(SystemExit):

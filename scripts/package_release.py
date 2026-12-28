@@ -89,6 +89,10 @@ def check_native_word(native):
     expected = [dict(width=w, action=action, zoomPct=pct) for w in widths
                 for action, pct in (("word-minus", 80), ("word-plus", 100), ("word-view", 110))]
     dialogs = [dict(width=w, dialog=1) for w in widths]
+    proofing = [dict(width=w, locale="en-US" if w == 375 else "zh-CN", phase=phase, dialog=dialog)
+                for w in widths for phase, dialog in (("open", 7), ("close", 0), ("return", 7))]
+    if json.dumps(native.get("word_narrow_proofing"), sort_keys=True) != json.dumps(proofing, sort_keys=True):
+        raise SystemExit("Missing native narrow Word proofing open, close or focus return")
     # JSON equality also distinguishes booleans from dialog 1 and integer widths.
     if json.dumps([zoom, find], sort_keys=True) != json.dumps([expected, dialogs], sort_keys=True):
         raise SystemExit("Missing native narrow Word zoom or Find evidence")
