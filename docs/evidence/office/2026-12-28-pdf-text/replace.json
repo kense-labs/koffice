@@ -1,0 +1,7 @@
+[
+  {"action":"input","type":"ime_commit","text":"合同👩‍💻版"},
+  {"action":"input","type":"key","key":"ArrowLeft","mods":0},
+  {"action":"input","type":"key","key":"ArrowLeft","mods":4},
+  {"action":"input","type":"ime_commit","text":"审阅"},
+  {"action":"save"}
+]
