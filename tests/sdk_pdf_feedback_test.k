@@ -20,7 +20,7 @@ fn test_pdf_editor_rejects_stale_feedback_and_hides_it_from_viewers() {
     var out: u8[>..] = [];
     var fonts = kgpui_window::FontBundle { .. };
     assert(kgpui_window::load_fonts(fonts,"assets/fonts"));
-    assert(office::initialize(rt) > 0 && read_file("verification/fixtures/pdf/page_01.pdf",data));
+    assert(office::initialize(rt) > 0 && read_file("tests/fixtures/pdf/ent_flate_vec_01.pdf",data));
     let doc = office::open_bytes(rt,"pdf",data[..]);
     assert(doc > 0);
     let edit = office::create_editor(rt,doc);
