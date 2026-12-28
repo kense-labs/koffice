@@ -131,6 +131,25 @@ static void exercise(NSWindow *window) {
                 (long)window.windowNumber, (long)size.width);
         return;
     }
+    if ([scenario isEqualToString:@"pdf-text-edit"]) {
+        click(window, 434, 15);
+        click(window, 610, 260);
+        key(window, @"a", 0, 0);
+        key(window, @"b", 11, 0);
+        key(window, @"d", 2, 0);
+        key(window, @"\uf702", 123, 0);
+        key(window, @"\uf702", 123, NSEventModifierFlagShift);
+        key(window, @"c", 8, 0);
+        key(window, @"z", 6, cmd);
+        key(window, @"z", 6, cmd | NSEventModifierFlagShift);
+        key(window, @"s", 1, cmd);
+        key(window, @"x", 7, 0);
+        key(window, @"\x7f", 51, 0);
+        key(window, @"b", 11, 0);
+        key(window, @"s", 1, cmd);
+        fprintf(stderr, "KOFFICE_PDF_TEXT window=%ld\n", (long)window.windowNumber);
+        return;
+    }
     if ([scenario isEqualToString:@"md-link-edit"]) {
         key(window, @"2", 19, cmd);
         key(window, @"a", 0, cmd);

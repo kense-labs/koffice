@@ -37,7 +37,12 @@ def run_driver(command, cwd, env, timeout):
     for attempt in range(3):
         if "--output-state" in command:
             Path(command[command.index("--output-state") + 1]).unlink(missing_ok=True)
-        process = run(command, cwd, env, timeout)
+        launch = list(command)
+        if attempt and "--gui-max-frames" in launch:
+            index = launch.index("--gui-max-frames") + 1
+            # Let an idle retry wait for normal AppKit activation on a busy desktop.
+            launch[index] = str(max(int(launch[index]), 250 * attempt))
+        process = run(launch, cwd, env, timeout)
         if "KOFFICE_APPKIT_READY" in process.stderr:
             windows = re.findall(r"KOFFICE_APPKIT_READY window=(\d+)", process.stderr)
             require(len(windows) == 1 and int(windows[0]) > 0, "Expected exactly one key window")
@@ -325,6 +330,34 @@ def check_native_edits(driver, stage, env, report):
     report["native_history"] = dict(restored=0, version=2, reader_synced=True)
 
 
+def check_pdf_text(driver, stage, env, report):
+    from test_pdf_desktop import fixture, inspect
+    path = stage / "edit.pdf"
+    source = fixture()
+    path.write_bytes(source)
+    proc = run_driver([driver, "--gui", "--gui-max-frames", "100", "--width", "1280",
+                       "--height", "900", "--open", path], stage,
+                      dict(env, KOFFICE_APPKIT_SCENARIO="pdf-text-edit"), 60)
+    windows = re.findall(r"KOFFICE_PDF_TEXT window=(\d+)", proc.stderr)
+    require(len(windows) == 1 and int(windows[0]) > 0, "Missing PDF annotation window")
+    state = json.loads(proc.stdout)
+    require(state["ok"] and state["path"] == str(path) and state["surface"] == "pdf"
+            and state["saveCount"] == 2 and state["pdfEditing"] > 0 and not state["dirty"]
+            and state["pdfTextBytes"] == 4 and state["pdfAnchorByte"] == state["pdfCaretByte"] == 3
+            and state["undoDepth"] == 8 and not state["redoDepth"], f"PDF text editing failed: {state}")
+    saved = path.read_bytes()
+    pages = inspect(source)
+    pages[0][2].append("acbd")
+    require(saved.startswith(source) and inspect(saved) == pages, "PDF text or annotation owner changed")
+    again = json.loads(run([PRODUCTION, "--open", path], stage, env, 30).stdout)
+    require(again["ok"] and again["pdfAnnotations"] == 4 and not again["dirty"]
+            and again["pdfEditing"] == again["saveCount"] == again["undoDepth"] == 0
+            and "pdfCaretByte" not in again and path.read_bytes() == saved, "PDF reopen failed")
+    report["native_pdf_text"] = dict(window=int(windows[0]), saves=state["saveCount"],
+                                    caret=state["pdfCaretByte"], text=pages[0][2][-1],
+                                    reopened=True, sha256=sha256_file(path))
+
+
 def check_markdown_window(driver, stage, env, report):
     original = "合同📋审阅"
     selected_units = len(original.encode("utf-16-le")) // 2
@@ -431,6 +464,7 @@ def check_window(stage, env, report):
     check_live_notes(driver, stage, env, report)
     check_native_edits(driver, stage, env, report)
     check_markdown_window(driver, stage, env, report)
+    check_pdf_text(driver, stage, env, report)
     require(report["production_sha256"] == sha256_file(PRODUCTION), "Production binary changed during gate")
 
 

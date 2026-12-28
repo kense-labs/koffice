@@ -104,6 +104,30 @@ class ReplacementChecks(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     a.package_release.check_sheet_format(dict(sheet_format_dialog=bad))
 
+    def test_native_driver_waits_only_before_first_dispatch(self):
+        import gate_native_e2e as native
+        from subprocess import CompletedProcess
+        args = ["koffice", "--gui-max-frames", "100"]
+        idle = CompletedProcess(args, 0, stderr="")
+        ready = CompletedProcess(args, 0, stderr="KOFFICE_APPKIT_READY window=7")
+        with patch.object(native, "run", side_effect=[idle, idle, ready]) as run:
+            self.assertIs(native.run_driver(args, ".", {}, 60), ready)
+            self.assertEqual([call.args[0][-1] for call in run.call_args_list], ["100", "250", "500"])
+            self.assertEqual(args[-1], "100")
+        invalid = CompletedProcess(args, 0, stderr="KOFFICE_APPKIT_READY window=0")
+        with patch.object(native, "run", return_value=invalid) as run:
+            with self.assertRaises(RuntimeError):
+                native.run_driver(args, ".", {}, 60)
+            self.assertEqual(run.call_count, 1)
+
+    def test_native_pdf_text_needs_caret_and_reopen(self):
+        sample = dict(window=7, saves=2, caret=3, reopened=True, text="acbd", sha256="4"*64)
+        a.package_release.check_pdf_text(dict(native_pdf_text=sample))
+        for change in (dict(window=True), dict(saves=1), dict(caret=4), dict(reopened=False),
+                       dict(caret=3.0), dict(text="acdb"), dict(sha256="0"*63)):
+            with self.assertRaises(SystemExit):
+                a.package_release.check_pdf_text(dict(native_pdf_text={**sample, **change}))
+
     def test_native_word_requires_both_directions_and_find_at_all_widths(self):
         native = dict(word_narrow_zoom=[], word_narrow_find=[], word_narrow_proofing=[])
         for width in (320, 375, 420):
