@@ -47,7 +47,8 @@ def inputs():
                  ("generate_fixtures", "gate_collaboration", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
                   "aster_pdf_journeys", "test_pdf_desktop", "test_word_desktop_proofing", "test_word_desktop"))
-    return {str(path.relative_to(ROOT)): sha256_file(path) for path in paths}
+    from aster_pdf_journeys import reader_inputs
+    return {**{str(path.relative_to(ROOT)): sha256_file(path) for path in paths}, **reader_inputs()}
 
 
 def reference():
@@ -715,7 +716,7 @@ PROBES = {
     "merge-file-upload-and-undo": (pdf_events, "merged-page-rotation-preserved original-rotations"),
     "navigation-save-reopen": (pdf_events, "page-two source-widths all-pages"),
     "rotation-undo-redo-file-fidelity": (pdf_events, "page-order-and-sizes three-real-saves"),
-    "page-reorder-file-fidelity": (pdf_events, "rotations-follow-pages two-saves"),
+    "page-reorder-file-fidelity": (pdf_events, "rotations-follow-pages two-saves order-survives-pdfium-reopen"),
     "page-deletion-and-undo": (pdf_events, "surviving-rotations all-rotations-restored"),
     "blank-page-insertion-and-undo": (pdf_events, "rotations-preserved four-pages original-rotations"),
     "search-navigation-and-clear": (pdf_events, "second-page first-page last-page query-cleared search-focus-returned results-disabled no-write"),
@@ -807,6 +808,9 @@ def expected(row, key):
         require(f"{predicate} = role(" in acl, f"Missing {predicate} assertion")
         return True
     if row["suite"].startswith("pdf-"):
+        if key == "order-survives-pdfium-reopen":
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            require("""target = css("output[aria-label='Saved widths']")""" in acl, "Changed PDF width target")
         if PDF_DRAFTS.get(row["name"]) == key:
             acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
             require('target = role("textbox", "Annotation input")' in acl, "Changed PDF input target")
@@ -873,6 +877,8 @@ def evaluate(row, observed):
     if item and (item[0] in (pdf_phone, prompt_escape, format_motion) or row["name"] == "spreadsheet-remains-editable-after-xlsx"
                  or item[0] == proofing_events and row["name"] != "picker-search-and-nested-escape"):
         channel = "desktop_raster"
+    if row["name"] == "page-reorder-file-fidelity":
+        channel = "desktop_and_pdfium"
     if row["name"] in PDF_DRAFTS:
         channel = "desktop_raster"
     if item and item[0] == derived_import:

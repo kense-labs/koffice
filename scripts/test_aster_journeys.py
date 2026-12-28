@@ -221,6 +221,31 @@ class AsterJourneys(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rail_frame(broken, 3, 1, j.require)
 
+    def test_pdf_reorder_needs_independent_page_identity_and_save(self):
+        from aster_pdf_journeys import check_reordered_pages, reader_inputs
+        loaded = [dict(width=w, height=595, rotation=r, text=f"Alpha page {n}")
+                  for w, r, n in ((421, 90, 2), (420, 0, 1), (422, 180, 3))]
+        saved = [dict(width=p["width"], height=p["height"], rotation=p["rotation"], annotations=[])
+                 for p in loaded]
+        self.assertEqual(check_reordered_pages(loaded, saved), "421,420,422")
+        for target in (loaded, saved):
+            for prop, value in (("width", 420), ("height", 594), ("rotation", 0), ("text", "Alpha page 1")):
+                with patch.dict(target[0], {prop: value}), self.assertRaises(ValueError):
+                    check_reordered_pages(loaded, saved)
+        with self.assertRaises(ValueError):
+            check_reordered_pages(loaded, saved[::-1])
+        with patch("aster_pdf_journeys.sha256_file", return_value="0"*64), self.assertRaises(ValueError):
+            reader_inputs()
+        row = self.rows["page-reorder-file-fidelity"]
+        data = {key: j.expected(row, key) for key in j.PROBES[row["name"]][1].split()}
+        self.assertEqual(j.evaluate(row, data)["probe"]["channel"], "desktop_and_pdfium")
+        key = "order-survives-pdfium-reopen"
+        data[key] = "420,421,422"
+        self.assertEqual(j.evaluate(row, data)["probe"]["mismatches"], [key])
+        del data[key]
+        with self.assertRaises(ValueError):
+            j.evaluate(row, data)
+
     def test_pdf_rail_does_not_establish_retry_or_host_load_count(self):
         for name, missing in (("source-failure-retry", "retry-available"),
                               ("navigation-save-reopen", "loaded-twice")):

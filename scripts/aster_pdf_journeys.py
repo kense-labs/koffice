@@ -1,9 +1,46 @@
-"""Local PDF projections. No browser focus, PDFium or host callbacks are inferred."""
+"""Local PDF projections with an independent reader for reordered pages."""
 import json
 import subprocess
 
 from test_pdf_desktop import click, text
-from toolchain import ASTER_ROOT
+from toolchain import ASTER_ROOT, ROOT, sha256_file
+
+
+PDF_READER = ROOT / "scripts/aster_pdf_reopen.js"
+OFFICE = ASTER_ROOT / "packages/office"
+
+
+def reader_inputs():
+    # Pin the external test reader as well as the actor and the app under test.
+    files = {"dist/pdfium.wasm": "745cae5512b274bd692ffc565190336e6ed292f1d079bd7cc490e026feebab0a",
+             "node_modules/@embedpdf/pdfium/dist/index.js": "5b4b66b29f28a28f755133bf7fe06c83e0111673ed871d2746c50aee79600c89"}
+    for name, digest in files.items():
+        if sha256_file(OFFICE / name) != digest:
+            raise ValueError(f"Changed Aster PDF reader: {name}")
+    return {"scripts/aster_pdf_reopen.js": sha256_file(PDF_READER),
+            **{"aster/packages/office/" + name: digest for name, digest in files.items()}}
+
+
+def check_reordered_pages(loaded, saved):
+    expected = [dict(width=420+i, height=595, rotation=90*i) for i in (1, 0, 2)]
+    if loaded != [dict(page, text=f"Alpha page {i+1}") for page, i in zip(expected, (1, 0, 2))]:
+        raise ValueError("PDFium lost the page dimensions, rotation or text association")
+    if saved != [dict(page, annotations=[]) for page in expected]:
+        raise ValueError("PDFium export did not preserve the reordered pages")
+    return ",".join(str(p["width"]) for p in saved)
+
+
+def reference_resave(path, structure):
+    reader_inputs()
+    before = path.read_bytes()
+    copy = path.with_name("pdfium-copy.pdf")
+    if copy.exists():
+        raise ValueError("Stale reference output")
+    loaded = json.loads(subprocess.check_output(["bun", "-e", PDF_READER.read_text(), path, copy],
+                                               cwd=OFFICE, timeout=30))
+    if path.read_bytes() != before or not copy.is_file():
+        raise ValueError("Reference reader modified the source or failed to write")
+    return check_reordered_pages(loaded, structure(copy))
 
 
 def reference_file(row, name):
@@ -127,9 +164,12 @@ def project(row, directory, desktop, reopen, require, observe):
         first = run([organize, click(641, 141), save])
         require(sequence("width") == "421,420,422", "Reorder not persisted")
         rotations = sequence("rotation")
+        widths = reference_resave(path, structure)
         second = run([save], fresh=False)
         require(sequence("width") == "421,420,422", "Reopen lost page order")
-        return {"rotations-follow-pages": rotations, "two-saves": str(first["saveCount"] + second["saveCount"])}
+        require(first["saveCount"] == second["saveCount"] == 1, "Each desktop session must save once")
+        return {"rotations-follow-pages": rotations, "two-saves": str(first["saveCount"] + second["saveCount"]),
+                "order-survives-pdfium-reopen": widths}
     if name == "page-deletion-and-undo":
         delete = [organize, click(742, 100), click(744, 142), key("Enter"), save]
         run(delete)
