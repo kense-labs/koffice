@@ -27,6 +27,20 @@ KOffice is a **macOS arm64 developer preview and integration candidate**. The fu
 
 Enterprise GA remains gated by external signed evidence and review authority. The current readiness report also records 31 reference-host-only Aster assertions that still need mapped evidence. See [GA readiness](docs/ga-readiness.md) and [Aster replacement status](docs/aster-replacement.md) for the exact boundary.
 
+## Product screenshots
+
+These are real KOffice desktop captures from the visual-parity verification suite. They show the current macOS application across document, spreadsheet, presentation, PDF, and Markdown workflows.
+
+| Document | Spreadsheet |
+| --- | --- |
+| ![KOffice document editor](docs/screenshots/koffice-word.png) | ![KOffice spreadsheet editor](docs/screenshots/koffice-spreadsheet.png) |
+
+| Presentation | PDF |
+| --- | --- |
+| ![KOffice presentation editor](docs/screenshots/koffice-presentation.png) | ![KOffice PDF editor](docs/screenshots/koffice-pdf.png) |
+
+![KOffice Markdown editor](docs/screenshots/koffice-markdown.png)
+
 ## Quick start
 
 Requirements are macOS arm64, K 0.9.2, Python 3.9 or newer, `just`, and the native macOS build tools. Set `KOFFICE_K_COMPILER` when the K compiler is outside `PATH`.

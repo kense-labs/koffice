@@ -27,6 +27,20 @@ KOffice 当前是 **macOS arm64 开发预览版和集成候选版本**。桌面�
 
 企业 GA 仍需要外部签发证据和评审权威。当前准备度报告还记录了 31 项仅存在于参考宿主、尚未完成映射证据的 Aster 断言。完整边界请查看 [GA 准备度](docs/ga-readiness.md) 和 [Aster 替代进度](docs/aster-replacement.md)。
 
+## 真实产品截图
+
+以下图片来自 KOffice 视觉对照验收套件中的真实 macOS 桌面截图，展示文档、表格、演示、PDF 和 Markdown 工作流。
+
+| 文档 | 表格 |
+| --- | --- |
+| ![KOffice 文档编辑器](docs/screenshots/koffice-word.png) | ![KOffice 表格编辑器](docs/screenshots/koffice-spreadsheet.png) |
+
+| 演示文稿 | PDF |
+| --- | --- |
+| ![KOffice 演示编辑器](docs/screenshots/koffice-presentation.png) | ![KOffice PDF 编辑器](docs/screenshots/koffice-pdf.png) |
+
+![KOffice Markdown 编辑器](docs/screenshots/koffice-markdown.png)
+
 ## 快速开始
 
 需要 macOS arm64、K 0.9.2、Python 3.9 或更高版本、`just` 和 macOS 原生编译工具。K 编译器不在 `PATH` 时设置 `KOFFICE_K_COMPILER`。
