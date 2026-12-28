@@ -66,7 +66,7 @@ def inputs():
     paths.extend(ROOT / "scripts" / (name + ".py") for name in
                  ("generate_fixtures", "gate_collaboration", "gate_native_e2e", "package_release", "sdk_walk", "sdk_build", "toolchain",
                   "test_aster_markdown_journeys", "test_aster_markdown_interactions",
-                  "aster_pdf_journeys", "pdf_save_labels", "test_pdf_desktop", "test_word_desktop_proofing", "test_word_desktop"))
+                  "aster_pdf_journeys", "pdf_save_labels", "test_pdf_desktop", "test_word_desktop_proofing", "test_word_fonts", "test_word_desktop"))
     from aster_pdf_journeys import reader_inputs
     return {**{str(path.relative_to(ROOT)): sha256_file(path) for path in paths}, **reader_inputs()}
 
@@ -662,7 +662,13 @@ def proofing_events(row, directory, *, exe=None, prompt=None):
                 "localized-confirm": ok, "localized-cancel": cancel, "prompt-invoker-focus": returned == "returned"}
     require(dialog([]), "Proofing did not open")
     if name == "picker-search-and-nested-escape":
-        return {"dialog-retained": dialog([escape]), "dialog-closed": not dialog([escape, escape])}
+        from test_word_fonts import search
+        choose_step = next(s["acl"] for s in row["steps"] if s["id"] == "choose")
+        require('key = "Enter"' in choose_step, "Changed font activation")
+        # Keep the independent proofing dialog on the original bytes.
+        result = {"dialog-retained": dialog([escape]), "dialog-closed": not dialog([escape, escape])}
+        result.update(search(APP, path, select, value(row, "search-by-keyword")))
+        return result
     if name == "proofing-keyboard-without-query":
         edit = [key("ArrowDown"), key("Enter")]
     elif name == "proofing-custom-draft-and-tab":
@@ -724,7 +730,7 @@ PROBES = {
     "localized-dialog-close": (
         proofing_events, "localized-title localized-close dialog-closed invoker-focus "
         "localized-confirm localized-cancel prompt-invoker-focus"),
-    "picker-search-and-nested-escape": (proofing_events, "dialog-retained dialog-closed"),
+    "picker-search-and-nested-escape": (proofing_events, "one-suggestion picker-closed trigger-focus dialog-retained dialog-closed"),
     "proofing-pointer-close": (proofing_events, "input-collapsed menu-stays-closed value-preserved input-focus exact-editor-patch"),
     "proofing-keyboard-without-query": (proofing_events, "input-collapsed menu-closed value-preserved exact-editor-patch"),
     "proofing-custom-draft-and-tab": (proofing_events, "input-collapsed menu-closed draft-preserved next-control-focus exact-editor-patch"),
@@ -795,6 +801,15 @@ def expected(row, key):
         require(match and "[role=img]" in acl, f"Missing tab badge expectation {key}")
         return int(match[1])
     if row["suite"] == "controls-journeys":
+        if row["name"] == "picker-search-and-nested-escape" and key in ("one-suggestion", "picker-closed", "trigger-focus"):
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            if key == "one-suggestion":
+                count = re.search(r"visible_count = ([0-9]+)", acl)
+                require(count and """target = css("[role='option']")""" in acl, "Changed font option count")
+                return int(count[1])
+            predicate = 'hidden = role("listbox", "Font")' if key == "picker-closed" else 'focused = role("combobox", "Font")'
+            require(predicate in acl, "Changed font control")
+            return True
         if key == "exact-editor-patch":
             return json.loads(value(row, key))
         if key in ("invoker-focus", "prompt-invoker-focus"):
@@ -913,7 +928,7 @@ def evaluate(row, observed):
     item = PROBES.get(row["name"])
     channel = "uncovered" if not item else ("sdk_c_abi" if item[0] in (word, pdf_host) else "desktop_script")
     if item and (item[0] in (pdf_phone, prompt_escape, format_motion) or row["name"] == "spreadsheet-remains-editable-after-xlsx"
-                 or item[0] == proofing_events and row["name"] != "picker-search-and-nested-escape"):
+                 or item[0] == proofing_events):
         channel = "desktop_raster"
     if row["name"] == "page-reorder-file-fidelity":
         channel = "desktop_and_pdfium"

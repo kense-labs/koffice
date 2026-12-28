@@ -112,6 +112,16 @@ class AsterJourneys(unittest.TestCase):
         with self.assertRaises(ValueError):
             j.evaluate(row, observed)
 
+    def test_font_picker_observations_do_not_establish_css_family_or_nested_menu(self):
+        row = self.rows["picker-search-and-nested-escape"]
+        observed = {k: j.expected(row, k) for k in j.PROBES[row["name"]][1].split()}
+        probe = j.evaluate(row, observed)["probe"]
+        self.assertIn("chosen", probe["unmapped"])
+        self.assertIn("nested-trigger-focus", probe["unmapped"])
+        for key, wrong in (("one-suggestion", True), ("one-suggestion", 2),
+                           ("trigger-focus", False), ("picker-closed", False)):
+            self.assertEqual(j.evaluate(row, {**observed, key: wrong})["probe"]["mismatches"], [key])
+
     def test_proofing_patch_is_checked_independently_of_focus(self):
         row = self.rows["proofing-custom-draft-and-tab"]
         observed = {"input-collapsed": True, "menu-closed": True, "draft-preserved": "pt-BR", "next-control-focus": True,
