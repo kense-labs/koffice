@@ -29,17 +29,28 @@ Enterprise GA remains gated by external signed evidence and review authority. Th
 
 ## Product screenshots
 
-These are real KOffice desktop captures from the visual-parity verification suite. They show the current macOS application across document, spreadsheet, presentation, PDF, and Markdown workflows.
+These are real KOffice desktop captures from the visual-parity verification suite. Each image is retained with the scenario and source that produced it.
 
-| Document | Spreadsheet |
-| --- | --- |
-| ![KOffice document editor](docs/screenshots/koffice-word.png) | ![KOffice spreadsheet editor](docs/screenshots/koffice-spreadsheet.png) |
+| Product capture | Verification scenario | Source |
+| --- | --- | --- |
+| ![KOffice document editor](docs/screenshots/koffice-word.png) | DOCX stable first screen at 1280×800, English light theme | `target/verification/visual-parity/document-1280x800-en-US-light-2x.actual.png`, produced by `just gate-visual-parity` |
+| ![KOffice spreadsheet editor](docs/screenshots/koffice-spreadsheet.png) | XLSX stable first screen at 1280×800, Chinese light theme | `target/verification/visual-parity/spreadsheet-1280x800-zh-CN-light-2x.actual.png`, produced by `just gate-visual-parity` |
+| ![KOffice presentation editor](docs/screenshots/koffice-presentation.png) | PPTX stable first screen at 900×800, English light theme | `target/verification/visual-parity/presentation-900x800-en-US-light-1x.actual.png`, produced by `just gate-visual-parity` |
+| ![KOffice PDF editor](docs/screenshots/koffice-pdf.png) | PDF page view at 900×800, English light theme | `target/verification/visual-parity/pdf-900x800-en-US-light-1x.actual.png`, produced by `just gate-visual-parity` |
+| ![KOffice Markdown editor](docs/screenshots/koffice-markdown.png) | Markdown stable first screen at 900×800, Chinese light theme | `target/verification/visual-parity/markdown-900x800-zh-CN-light-1x.actual.png`, produced by `just gate-visual-parity` |
 
-| Presentation | PDF |
-| --- | --- |
-| ![KOffice presentation editor](docs/screenshots/koffice-presentation.png) | ![KOffice PDF editor](docs/screenshots/koffice-pdf.png) |
+### Real operation GIFs
 
-![KOffice Markdown editor](docs/screenshots/koffice-markdown.png)
+The GIFs are assembled from real KOffice `--script` operations and successive native surface captures on copies of the listed fixtures. They are short replayable demonstrations, not animated mockups.
+
+| GIF | Operation shown | Validation source |
+| --- | --- | --- |
+| ![KOffice Word editing replay](docs/screenshots/koffice-word-edit.gif) | Append text, then add a DOCX comment | `scripts/test_word_desktop.py`, `scripts/test_word_desktop_namespaces.py`, fixture `verification/fixtures/docx/doc_01.docx` |
+| ![KOffice spreadsheet editing replay](docs/screenshots/koffice-spreadsheet-edit.gif) | Set a number, then write a `SUM` formula | `scripts/test_sheet_derived.py`, `scripts/gate_native_e2e.py`, fixture `verification/fixtures/xlsx/sheet_01.xlsx` |
+| ![KOffice Markdown editing replay](docs/screenshots/koffice-markdown-edit.gif) | Insert Markdown text and replay a second edit | `scripts/test_aster_markdown_interactions.py`, fixture `verification/fixtures/md/note_01.md` |
+| ![KOffice presentation editing replay](docs/screenshots/koffice-presentation-edit.gif) | Add two slides to a presentation | `scripts/gate_native_e2e.py`, fixture `verification/fixtures/pptx/deck_01.pptx` |
+
+PDF markup remains documented with real static captures and the dedicated [PDF verification guide](docs/pdf.md). The current public CLI schema does not expose the native drag-markup action, so no PDF GIF is presented as if it were a scripted replay.
 
 ## Quick start
 

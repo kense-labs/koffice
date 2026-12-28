@@ -29,17 +29,28 @@ KOffice 当前是 **macOS arm64 开发预览版和集成候选版本**。桌面�
 
 ## 真实产品截图
 
-以下图片来自 KOffice 视觉对照验收套件中的真实 macOS 桌面截图，展示文档、表格、演示、PDF 和 Markdown 工作流。
+以下图片来自 KOffice 视觉对照验收套件中的真实 macOS 桌面截图。每张图片都标注了对应场景和生成来源。
 
-| 文档 | 表格 |
-| --- | --- |
-| ![KOffice 文档编辑器](docs/screenshots/koffice-word.png) | ![KOffice 表格编辑器](docs/screenshots/koffice-spreadsheet.png) |
+| 产品截图 | 验证场景 | 来源 |
+| --- | --- | --- |
+| ![KOffice 文档编辑器](docs/screenshots/koffice-word.png) | 1280×800、英文浅色主题下的 DOCX 稳定首屏 | `target/verification/visual-parity/document-1280x800-en-US-light-2x.actual.png`，由 `just gate-visual-parity` 生成 |
+| ![KOffice 表格编辑器](docs/screenshots/koffice-spreadsheet.png) | 1280×800、中文浅色主题下的 XLSX 稳定首屏 | `target/verification/visual-parity/spreadsheet-1280x800-zh-CN-light-2x.actual.png`，由 `just gate-visual-parity` 生成 |
+| ![KOffice 演示编辑器](docs/screenshots/koffice-presentation.png) | 900×800、英文浅色主题下的 PPTX 稳定首屏 | `target/verification/visual-parity/presentation-900x800-en-US-light-1x.actual.png`，由 `just gate-visual-parity` 生成 |
+| ![KOffice PDF 编辑器](docs/screenshots/koffice-pdf.png) | 900×800、英文浅色主题下的 PDF 页面视图 | `target/verification/visual-parity/pdf-900x800-en-US-light-1x.actual.png`，由 `just gate-visual-parity` 生成 |
+| ![KOffice Markdown 编辑器](docs/screenshots/koffice-markdown.png) | 900×800、中文浅色主题下的 Markdown 稳定首屏 | `target/verification/visual-parity/markdown-900x800-zh-CN-light-1x.actual.png`，由 `just gate-visual-parity` 生成 |
 
-| 演示文稿 | PDF |
-| --- | --- |
-| ![KOffice 演示编辑器](docs/screenshots/koffice-presentation.png) | ![KOffice PDF 编辑器](docs/screenshots/koffice-pdf.png) |
+### 真实操作 GIF
 
-![KOffice Markdown 编辑器](docs/screenshots/koffice-markdown.png)
+这些 GIF 由 KOffice 对列出的 fixture 副本执行真实 `--script` 操作，并连续采集原生桌面画面生成。它们是可回放的短流程，不是动画化的示意图。
+
+| GIF | 展示的操作 | 验证来源 |
+| --- | --- | --- |
+| ![KOffice Word 编辑回放](docs/screenshots/koffice-word-edit.gif) | 追加文字，再添加 DOCX 批注 | `scripts/test_word_desktop.py`、`scripts/test_word_desktop_namespaces.py`，fixture 为 `verification/fixtures/docx/doc_01.docx` |
+| ![KOffice 表格编辑回放](docs/screenshots/koffice-spreadsheet-edit.gif) | 写入数字，再写入 `SUM` 公式 | `scripts/test_sheet_derived.py`、`scripts/gate_native_e2e.py`，fixture 为 `verification/fixtures/xlsx/sheet_01.xlsx` |
+| ![KOffice Markdown 编辑回放](docs/screenshots/koffice-markdown-edit.gif) | 插入 Markdown 文本并回放第二次编辑 | `scripts/test_aster_markdown_interactions.py`，fixture 为 `verification/fixtures/md/note_01.md` |
+| ![KOffice 演示编辑回放](docs/screenshots/koffice-presentation-edit.gif) | 连续新增两张演示页 | `scripts/gate_native_e2e.py`，fixture 为 `verification/fixtures/pptx/deck_01.pptx` |
+
+PDF 标记继续使用真实静态截图和专门的 [PDF 验证说明](docs/pdf.md)。当前公开 CLI schema 没有暴露原生拖选标记动作，因此 README 不会把 PDF 静态截图冒充成脚本回放 GIF。
 
 ## 快速开始
 
