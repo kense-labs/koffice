@@ -85,7 +85,7 @@ fn describe(steps: Step[>..]&) {
     add(steps,"open_pane","","pane:paneKind");
     add(steps,"open_context_menu","","x:int32 y:int32");
     add(steps,"export_pdf","output");
-    for event in ["move","click","mousedown","mouseup","resize"] {
+    for event in ["move","click","mousedown","mouseup","right_click","resize"] {
         add(steps,"input","x:int32 y:int32","mods:uint8",event);
     }
     add(steps,"input","deltaY:int32","x:int32 y:int32 mods:uint8","wheel");

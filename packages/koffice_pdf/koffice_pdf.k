@@ -1,4 +1,5 @@
 import .flate;
+import .cmap;
 import .vector_render;
 import .pdf;
 import .objects;

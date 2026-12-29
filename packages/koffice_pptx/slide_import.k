@@ -149,6 +149,48 @@ fn related(book: const opc::Book&, part: const u8[:], suffix: const u8[:]) -> u8
     }
 }
 
+fn related_by_id(book: const opc::Book&, part: const u8[:], rid: const u8[:]) -> u8[>..] {
+    if rid.len == 0 { return []; }
+    let slash = rfind(part, "/");
+    if slash < 0 { return []; }
+    let key = str(part[..slash + 1], "_rels/", part[slash + 1..], ".rels");
+    let rels = opc::read(book, key[..]);
+    var p = xml::parser_new(rels);
+    loop {
+        let tok = xml::next_token(p);
+        if tok.kind == xml::TOK_ERR || tok.kind == xml::TOK_EOF { return []; }
+        if tok.kind != xml::TOK_START_ELEM && tok.kind != xml::TOK_SELF_CLOSE { continue; }
+        if xml_dom::local_name(rels[tok.name_start..tok.name_start + tok.name_len]) != "Relationship" { continue; }
+        let attrs = rels[tok.data_start..tok.data_start + tok.data_len];
+        if xml_dom::get_attr(attrs, "Id")[..] != rid || xml_dom::get_attr(attrs, "TargetMode")[..] == "External" { continue; }
+        let target = xml_dom::get_attr(attrs, "Target");
+        if target.len == 0 || contains(target[..], ':') || contains(target[..], '\\') { return []; }
+        if target[0] == '/' { return str(target[1..]); }
+        var end = slash + 1;
+        var at = 0;
+        while starts_with(target[at..], "../") {
+            if end == 0 { return []; }
+            end = rfind(part[..end - 1], "/") + 1;
+            at += 3;
+        }
+        if starts_with(target[at..], "./") { at += 2; }
+        return str(part[..end], target[at..]);
+    }
+}
+
+fn attr_local_node(t: Tree, i: i64, local: const u8[:]) -> u8[>..] {
+    if i < 0 { return []; }
+    let tok = t.nodes[i].token;
+    let attrs = t.src[tok.data_start..tok.data_start + tok.data_len];
+    var pos = 0;
+    var k: u8[>..] = [];
+    var v: u8[>..] = [];
+    while xml::next_attr(attrs, pos, k, v) {
+        if xml_dom::local_name(k[..]) == local { return v; }
+    }
+    return [];
+}
+
 fn collect_places(book: const opc::Book&, part: const u8[:], places: Placeholder[>..]&) -> bool {
     if part.len == 0 || opc::index(book,part) < 0 { return true; }
     let src = opc::read(book,part);
@@ -260,7 +302,7 @@ fn table_text(t: Tree, table: i64, text: u8[>..]&) -> bool {
     return true;
 }
 
-fn element(t: Tree, i: i64, map: Mapping, places: const Placeholder[:],
+fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapping, places: const Placeholder[:],
     deck: pptx::PresentationDeck&, slide: i64) -> bool {
     let tag = name(t,i);
     let ph = child(t,i,"ph",true);
@@ -324,6 +366,32 @@ fn element(t: Tree, i: i64, map: Mapping, places: const Placeholder[:],
     deck.elements[at].rotation_deg = pptx::normalize_deg(b.rotation + map.rotation);
     if solid { deck.elements[at].fill_rgb = ((r << 16) | (g << 8) | blue) as u32; }
     else if kind == pptx::ELEM_SHAPE { deck.elements[at].fill_rgb = 0xDCE6FB; }
+    let prst_node = child(t, i, "prstGeom", true);
+    if prst_node >= 0 {
+        let prst = attr_local_node(t, prst_node, "prst");
+        if prst[..] == "roundRect" { deck.elements[at].shape_geom = 1; }
+        else if prst[..] == "ellipse" { deck.elements[at].shape_geom = 2; }
+        else if prst[..] == "rightArrow" || prst[..] == "arrow" { deck.elements[at].shape_geom = 3; }
+    }
+    if kind == pptx::ELEM_IMAGE {
+        let blip = child(t, i, "blip", true);
+        let rid = attr_local_node(t, blip, "embed");
+        let media_part = related_by_id(book, part, rid[..]);
+        if media_part.len > 0 {
+            let raw = opc::read(book, media_part[..]);
+            if raw.len >= 24 {
+                deck.elements[at].media_off = deck.media_pool.len;
+                deck.elements[at].media_len = raw.len;
+                deck.media_pool.append(raw);
+            }
+        }
+    } else if kind != pptx::ELEM_TABLE {
+        let tx_body = child(t, i, "txBody");
+        let ppr = child(t, tx_body, "pPr", true);
+        let algn = attr(t, ppr, "algn");
+        if algn[..] == "ctr" { deck.elements[at].align = 1; }
+        else if algn[..] == "r" { deck.elements[at].align = 2; }
+    }
     let nv = child(t,i,"cNvPr",true);
     let descr = attr(t,nv,"descr");
     let title = attr(t,nv,"title");
@@ -332,7 +400,7 @@ fn element(t: Tree, i: i64, map: Mapping, places: const Placeholder[:],
     return true;
 }
 
-recursive fn project(t: Tree, root: i64, map: Mapping, places: const Placeholder[:],
+recursive fn project(book: const opc::Book&, part: const u8[:], t: Tree, root: i64, map: Mapping, places: const Placeholder[:],
     deck: pptx::PresentationDeck&, slide: i64) -> bool {
     var i = root + 1;
     while i < t.nodes[root].next {
@@ -354,13 +422,45 @@ recursive fn project(t: Tree, root: i64, map: Mapping, places: const Placeholder
                 rotation: if map.group == 0 { (number(t,xf,"rot") / 60000.0) as i64 } else { map.rotation },
             };
             deck.next_group_id++;
-            if !project(t,i,group,places,deck,slide) { return false; }
+            if !project(book,part,t,i,group,places,deck,slide) { return false; }
         } else if tag == "sp" || tag == "pic" || tag == "cxnSp" || tag == "graphicFrame" {
-            if !element(t,i,map,places,deck,slide) { return false; }
+            if !element(book,part,t,i,map,places,deck,slide) { return false; }
         }
         i = t.nodes[i].next;
     }
     return true;
+}
+
+fn read_bg_rgb(t: Tree, csld: i64) -> u32, bool {
+    let bg = child(t, csld, "bg");
+    if bg < 0 { return 0xFFFFFF, false; }
+    let pr = child(t, bg, "bgPr");
+    if pr < 0 { return 0xFFFFFF, false; }
+    let solid = child(t, pr, "solidFill");
+    if solid >= 0 {
+        let color = attr(t, child(t, solid, "srgbClr"), "val");
+        let r, g, b, ok = ooxml_issues::parse_rgb_hex(color[..]);
+        if ok { return ((r << 16) | (g << 8) | b) as u32, true; }
+    }
+    let grad = child(t, pr, "gradFill");
+    if grad >= 0 {
+        let srgb = child(t, grad, "srgbClr", true);
+        if srgb >= 0 {
+            let color = attr(t, srgb, "val");
+            let r, g, b, ok = ooxml_issues::parse_rgb_hex(color[..]);
+            if ok { return ((r << 16) | (g << 8) | b) as u32, true; }
+        }
+    }
+    return 0xFFFFFF, false;
+}
+
+fn read_part_bg(book: const opc::Book&, part: const u8[:]) -> u32, bool {
+    if part.len == 0 || opc::index(book, part) < 0 { return 0xFFFFFF, false; }
+    let src = opc::read(book, part);
+    var nodes: Node[>..] = [];
+    if !index_xml(src, nodes) { return 0xFFFFFF, false; }
+    let t = Tree { src: src, nodes: nodes[..] };
+    return read_bg_rgb(t, child(t, 0, "cSld"));
 }
 
 fn load(book: const opc::Book&, deck: pptx::PresentationDeck&) -> bool {
@@ -382,14 +482,22 @@ fn load(book: const opc::Book&, deck: pptx::PresentationDeck&) -> bool {
         var nodes: Node[>..] = [];
         if !index_xml(src,nodes) { return false; }
         let t = Tree { src: src, nodes: nodes[..] };
-        let root = child(t,child(t,0,"cSld"),"spTree");
+        let csld = child(t,0,"cSld");
+        let root = child(t,csld,"spTree");
         if name(t,0) != "sld" || root < 0 { return false; }
         let layout = related(book,part,"/slideLayout");
         let master = related(book,layout[..],"/slideMaster");
         var places: Placeholder[>..] = [];
         if !collect_places(book,master[..],places) || !collect_places(book,layout[..],places) { return false; }
         let slide = pptx::add_slide(deck,pptx::LAYOUT_BLANK);
-        if !project(t,root,Mapping { .. },places[..],deck,slide) { return false; }
+        var bg_rgb, has_bg = read_bg_rgb(t, csld);
+        if !has_bg { bg_rgb, has_bg = read_part_bg(book, layout[..]); }
+        if !has_bg { bg_rgb, has_bg = read_part_bg(book, master[..]); }
+        if has_bg {
+            deck.slides[slide].bg_override = true;
+            deck.slides[slide].bg_rgb = bg_rgb;
+        }
+        if !project(book,part,t,root,Mapping { .. },places[..],deck,slide) { return false; }
     }
     deck.dirty = false;
     return true;

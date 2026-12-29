@@ -15,6 +15,7 @@ const EVT_IME_COMMIT: i64 = 8;
 const EVT_IME_CANCEL: i64 = 9;
 const EVT_RESIZE: i64 = 10;
 const EVT_COMMAND: i64 = 11;
+const EVT_RIGHT_CLICK: i64 = 12;
 
 const MOD_NONE: i64 = 0;
 const MOD_CMD: i64 = 1;
@@ -92,6 +93,7 @@ fn push_json_event(item: json::Node&, q: EventQueue&) {
     else if t == "ime_cancel" { ev.kind = EVT_IME_CANCEL; }
     else if t == "resize" { ev.kind = EVT_RESIZE; }
     else if t == "command" { ev.kind = EVT_COMMAND; }
+    else if t == "right_click" || t == "contextmenu" { ev.kind = EVT_RIGHT_CLICK; }
     else { return; }
     q.events.push(ev);
 }

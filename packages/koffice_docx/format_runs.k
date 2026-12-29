@@ -17,6 +17,10 @@ struct Span {
     count: i64 = 0,
     flags: i64 = 0,
     family: u8[..63] = "",
+    rgb_set: bool = false,
+    rgb: u32 = 0,
+    highlight_set: bool = false,
+    highlight_rgb: u32 = 0xFFF066,
 }
 
 struct Run {
@@ -32,6 +36,41 @@ struct Run {
     last: i64 = 0,
     flags: i64 = 0,
     family: u8[..63] = "",
+    rgb_set: bool = false,
+    rgb: u32 = 0,
+    highlight_set: bool = false,
+    highlight_rgb: u32 = 0xFFF066,
+}
+
+fn run_hex_nibble(ch: u8) -> i64 {
+    if ch >= '0' && ch <= '9' { return (ch - '0') as i64; }
+    if ch >= 'a' && ch <= 'f' { return 10 + (ch - 'a') as i64; }
+    if ch >= 'A' && ch <= 'F' { return 10 + (ch - 'A') as i64; }
+    return -1;
+}
+
+fn parse_run_rgb(s: const u8[:]) -> u32, bool {
+    if s.len != 6 { return 0, false; }
+    var v: i64 = 0;
+    for i in 6 {
+        let d = run_hex_nibble(s[i]);
+        if d < 0 { return 0, false; }
+        v = (v << 4) | d;
+    }
+    return v as u32, true;
+}
+
+fn highlight_named_rgb(name: const u8[:]) -> u32, bool {
+    if name == "yellow" { return 0xFFF066, true; }
+    if name == "green" { return 0x86EFAC, true; }
+    if name == "cyan" { return 0x67E8F9, true; }
+    if name == "magenta" { return 0xF5D0FE, true; }
+    if name == "blue" { return 0x93C5FD, true; }
+    if name == "red" { return 0xFCA5A5, true; }
+    if name == "darkYellow" { return 0xFDE047, true; }
+    if name == "lightGray" { return 0xE2E8F0, true; }
+    if name == "darkGray" { return 0xCBD5E1, true; }
+    return 0, false;
 }
 
 fn property(style: i64) -> const u8[:] {
@@ -177,6 +216,27 @@ fn scan(src: const u8[:], runs: Run[>..]&, text: u8[>..]&, inherited: const u8[:
                     }
                     run.has_language = true;
                 }
+                if tag == "color" {
+                    let key = word_val_key(attrs, scope[..]);
+                    if key.len > 0 {
+                        let cv = xml_dom::get_attr(attrs, key[..]);
+                        let rgb, ok = parse_run_rgb(cv[..]);
+                        if ok { run.rgb_set = true; run.rgb = rgb; }
+                    }
+                }
+                if tag == "highlight" {
+                    let key = word_val_key(attrs, scope[..]);
+                    if key.len > 0 {
+                        let hv = xml_dom::get_attr(attrs, key[..]);
+                        let hrgb, ok = highlight_named_rgb(hv[..]);
+                        if ok { run.highlight_set = true; run.highlight_rgb = hrgb; }
+                    }
+                }
+                if tag == "shd" && !run.highlight_set {
+                    let fv = xml_dom::get_attr(attrs, "w:fill");
+                    let hrgb, ok = parse_run_rgb(fv[..]);
+                    if ok && hrgb != 0xFFFFFF { run.highlight_set = true; run.highlight_rgb = hrgb; }
+                }
                 let bit = flag(str("w:",tag)[..]);
                 if bit != 0 {
                     if (run.seen & bit) != 0 { run.duplicate = true; }
@@ -212,13 +272,20 @@ fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
     for p, i in paragraphs {
         if !scan(src[p.start..p.end],runs,text,bindings[..]) { out.clear(); return false; }
         for run in runs {
-            if run.flags == 0 && run.family.len == 0 { continue; }
+            if run.flags == 0 && run.family.len == 0 && !run.rgb_set && !run.highlight_set { continue; }
             let last = out.len - 1;
             if last >= 0 && out[last].paragraph == i+1 && out[last].flags == run.flags && out[last].family[..] == run.family[..] &&
+                out[last].rgb_set == run.rgb_set && out[last].rgb == run.rgb &&
+                out[last].highlight_set == run.highlight_set && out[last].highlight_rgb == run.highlight_rgb &&
                 out[last].first + out[last].count == run.first {
                 out[last].count += run.last-run.first;
             } else {
-                out.push(Span { paragraph: i+1, first: run.first, count: run.last-run.first, flags: run.flags, family: run.family });
+                out.push(Span {
+                    paragraph: i+1, first: run.first, count: run.last-run.first,
+                    flags: run.flags, family: run.family,
+                    rgb_set: run.rgb_set, rgb: run.rgb,
+                    highlight_set: run.highlight_set, highlight_rgb: run.highlight_rgb,
+                });
             }
         }
     }

@@ -1,10 +1,14 @@
 import .office_ribbon;
+import .scrollbar;
+import .color_picker;
 import .word_tabs;
 import .dialog_motion;
 import .markdown_surface;
 import .md_prompt;
 import .document_surface;
+import .word_table_edit;
 import .spreadsheet_surface;
+import .slide_ribbon;
 import .presentation_surface;
 import .pdf_surface;
 import .overlay_render;

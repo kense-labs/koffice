@@ -80,7 +80,11 @@ struct SlideElement {
     rotation_deg: i64 = 0,
     group_id: i64 = 0, // 0 = ungrouped
     z_order: i64 = 0,
+    shape_geom: i64 = 0, // 0=rect, 1=roundRect, 2=ellipse, 3=rightArrow
     fill_rgb: u32 = 0xF5F5F5,
+    align: i64 = 0, // 0=left, 1=center, 2=right
+    media_off: i64 = 0,
+    media_len: i64 = 0,
     run_start: i64 = 0,
     run_end: i64 = 0,
     text: u8[..256] = "",
@@ -128,6 +132,7 @@ root struct PresentationDeck {
     master: MasterTheme = MasterTheme { .. },
     slides: SlideItem[>..] = [],
     elements: SlideElement[>..] = [],
+    media_pool: u8[>..] = [],
     text_runs: SlideTextRun[>..] = [],
     animations: SlideAnimation[>..] = [],
     comments: SlideComment[>..] = [],
@@ -147,6 +152,7 @@ fn deck_init(d: PresentationDeck&) {
     d.master = MasterTheme { .. };
     d.slides.clear();
     d.elements.clear();
+    d.media_pool.clear();
     d.text_runs.clear();
     d.animations.clear();
     d.comments.clear();

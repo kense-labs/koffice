@@ -1347,7 +1347,7 @@ recursive fn eval_function(wb: Workbook&, fname: const u8[:], raw_args: const u8
         } else if !collect_arg_values(wb,arg,sheet,depth,base,cur_row,cur_col) { return text_error(); }
     }
     let vals = wb.arguments[base..];
-    if name != "ISERROR" && name != "ISNA" && name != "ISBLANK" && name != "ISNUMBER" && name != "ISTEXT" && name != "ISNONTEXT" && name != "ISLOGICAL" && name != "TYPE" {
+    if name != "ISERROR" && name != "ISERR" && name != "ERROR.TYPE" && name != "ISNA" && name != "ISBLANK" && name != "ISNUMBER" && name != "ISTEXT" && name != "ISNONTEXT" && name != "ISLOGICAL" && name != "TYPE" {
         for v in vals { if v.kind == VAL_ERROR { return v; } }
     }
 

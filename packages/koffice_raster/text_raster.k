@@ -567,31 +567,58 @@ const ICON_PLAY: i64 = 9;
 const ICON_HIGHLIGHT: i64 = 10;
 const ICON_COMMENT: i64 = 11;
 const ICON_AI_SPARKLE: i64 = 12;
+const ICON_PASTE: i64 = 13;
+const ICON_CUT: i64 = 14;
+const ICON_COPY: i64 = 15;
+const ICON_FORMAT_PAINTER: i64 = 16;
+const ICON_STRIKETHROUGH: i64 = 17;
+const ICON_FONT_COLOR: i64 = 18;
+const ICON_FILL_COLOR: i64 = 19;
+const ICON_BORDERS: i64 = 20;
+const ICON_MERGE_CENTER: i64 = 21;
+const ICON_TEXT_DIR: i64 = 22;
+const ICON_BULLETS: i64 = 23;
+const ICON_NUMBERING: i64 = 24;
+const ICON_TEXT_HIGHLIGHT: i64 = 25;
 
 fn draw_icon(c: Canvas&, kind: i64, x: i64, y: i64, size: i64, color: Rgba) {
     let s = clamp(size, 8, 32);
     if kind == ICON_BOLD {
-        draw_text(c, x + 2, y, "B", s, color);
-        draw_text(c, x + 3, y, "B", s, color);
+        draw_text_clipped(c, x + 2, y - 1, "B", s, color, 0, 0, c.width, c.height, true, false);
     } else if kind == ICON_ITALIC {
-        draw_text(c, x + 3, y, "I", s, color);
+        draw_text_clipped(c, x + 4, y - 1, "I", s, color, 0, 0, c.width, c.height, false, true);
     } else if kind == ICON_UNDERLINE {
-        draw_text(c, x + 2, y, "U", s - 2, color);
-        fill_rect(c, x + 2, y + s - 2, s - 4, 1, color);
+        draw_text_clipped(c, x + 2, y - 2, "U", max(8, s - 2), color, 0, 0, c.width, c.height);
+        fill_rect(c, x + 2, y + s - 1, s - 4, 1, color);
     } else if kind == ICON_UNDO {
-        draw_line(c, x + 2, y + s / 2, x + s - 3, y + s / 2, color);
-        draw_line(c, x + 2, y + s / 2, x + 5, y + s / 2 - 3, color);
-        draw_line(c, x + 2, y + s / 2, x + 5, y + s / 2 + 3, color);
+        // Curved undo arrow (left arrowhead + return arc)
+        let mid = y + s / 2 - 1;
+        draw_line(c, x + 2, mid, x + s - 4, mid, color);
+        draw_line(c, x + 2, mid, x + 5, mid - 3, color);
+        draw_line(c, x + 2, mid, x + 5, mid + 3, color);
+        draw_line(c, x + s - 4, mid, x + s - 2, mid + 2, color);
+        draw_line(c, x + s - 2, mid + 2, x + s - 4, mid + 5, color);
+        draw_line(c, x + s - 4, mid + 5, x + 5, mid + 5, color);
     } else if kind == ICON_REDO {
-        draw_line(c, x + 2, y + s / 2, x + s - 3, y + s / 2, color);
-        draw_line(c, x + s - 3, y + s / 2, x + s - 6, y + s / 2 - 3, color);
-        draw_line(c, x + s - 3, y + s / 2, x + s - 6, y + s / 2 + 3, color);
+        let mid = y + s / 2 - 1;
+        draw_line(c, x + 3, mid, x + s - 3, mid, color);
+        draw_line(c, x + s - 3, mid, x + s - 6, mid - 3, color);
+        draw_line(c, x + s - 3, mid, x + s - 6, mid + 3, color);
+        draw_line(c, x + 3, mid, x + 1, mid + 2, color);
+        draw_line(c, x + 1, mid + 2, x + 3, mid + 5, color);
+        draw_line(c, x + 3, mid + 5, x + s - 6, mid + 5, color);
     } else if kind == ICON_SAVE {
         stroke_rect(c, x + 2, y + 2, s - 4, s - 4, 1, color);
         fill_rect(c, x + 4, y + 2, s - 8, 4, color);
+        stroke_rect(c, x + 4, y + s - 6, s - 8, 4, 1, color);
     } else if kind == ICON_SEARCH {
-        stroke_rect(c, x + 2, y + 2, s - 6, s - 6, 1, color);
-        draw_line(c, x + s - 5, y + s - 5, x + s - 2, y + s - 2, color);
+        let r = max(4, s - 6);
+        fill_rounded_rect(c, x + 1, y + 1, r, r, r / 2, color);
+        // Hollow ring interior using subtle stroke approximation
+        stroke_rect(c, x + 2, y + 2, r - 2, r - 2, 1, color);
+        fill_rect(c, x + 3, y + 3, max(1, r - 4), max(1, r - 4), rgba(255, 255, 255, 220));
+        draw_line(c, x + r, y + r, x + s - 2, y + s - 2, color);
+        draw_line(c, x + r - 1, y + r, x + s - 3, y + s - 2, color);
     } else if kind == ICON_TABLE {
         stroke_rect(c, x + 1, y + 2, s - 2, s - 4, 1, color);
         fill_rect(c, x + 1, y + s / 2, s - 2, 1, color);
@@ -601,8 +628,10 @@ fn draw_icon(c: Canvas&, kind: i64, x: i64, y: i64, size: i64, color: Rgba) {
         draw_line(c, x + 3, y + 2, x + s - 3, y + s / 2, color);
         draw_line(c, x + 3, y + s - 3, x + s - 3, y + s / 2, color);
     } else if kind == ICON_HIGHLIGHT {
-        fill_rect(c, x + 2, y + s - 4, s - 4, 3, color);
-        draw_line(c, x + 3, y + s - 5, x + s - 3, y + 2, color);
+        fill_rect(c, x + 2, y + s - 3, s - 4, 2, hex(0xF59E0B));
+        draw_line(c, x + 3, y + s - 5, x + s - 4, y + 2, color);
+        draw_line(c, x + 6, y + s - 5, x + s - 1, y + 4, color);
+        draw_line(c, x + 3, y + s - 5, x + 6, y + s - 5, color);
     } else if kind == ICON_COMMENT {
         stroke_rect(c, x + 2, y + 2, s - 4, s - 6, 1, color);
         draw_line(c, x + 4, y + s - 4, x + 3, y + s - 2, color);
@@ -611,5 +640,84 @@ fn draw_icon(c: Canvas&, kind: i64, x: i64, y: i64, size: i64, color: Rgba) {
         draw_line(c, x + m, y + 1, x + m, y + s - 2, color);
         draw_line(c, x + 1, y + m, x + s - 2, y + m, color);
         draw_line(c, x + 3, y + 3, x + s - 4, y + s - 4, color);
+    } else if kind == ICON_PASTE {
+        // Clipboard frame + top clip + two content lines
+        stroke_rect(c, x + 2, y + 3, s - 4, s - 4, 1, color);
+        fill_rect(c, x + 4, y + 1, s - 8, 3, color);
+        fill_rect(c, x + 4, y + 7, s - 8, 1, color);
+        fill_rect(c, x + 4, y + 10, max(2, s - 10), 1, color);
+    } else if kind == ICON_CUT {
+        // Scissors: two handle loops on left + crossing blades to right
+        stroke_rect(c, x + 1, y + 1, 5, 5, 1, color);
+        stroke_rect(c, x + 1, y + s - 6, 5, 5, 1, color);
+        draw_line(c, x + 5, y + 4, x + s - 2, y + s - 3, color);
+        draw_line(c, x + 5, y + s - 4, x + s - 2, y + 2, color);
+    } else if kind == ICON_COPY {
+        // Two overlapping document sheets
+        stroke_rect(c, x + 1, y + 1, s - 5, s - 5, 1, color);
+        stroke_rect(c, x + 4, y + 4, s - 5, s - 5, 1, color);
+        fill_rect(c, x + 6, y + 7, max(2, s - 9), 1, color);
+        fill_rect(c, x + 6, y + 10, max(2, s - 10), 1, color);
+    } else if kind == ICON_FORMAT_PAINTER {
+        // Paintbrush: angled handle + brush ferrule + bristles
+        stroke_rect(c, x + 3, y + 1, s - 6, 5, 1, color);
+        fill_rect(c, x + 4, y + 6, s - 8, 2, color);
+        let mid = x + s / 2;
+        fill_rect(c, mid - 1, y + 8, 2, max(3, s - 9), color);
+        draw_line(c, x + 4, y + 2, x + 4, y + 4, color);
+        draw_line(c, x + s - 5, y + 2, x + s - 5, y + 4, color);
+    } else if kind == ICON_STRIKETHROUGH {
+        draw_text_clipped(c, x + 2, y - 1, "S", max(8, s - 1), color, 0, 0, c.width, c.height);
+        fill_rect(c, x + 1, y + s / 2 + 1, s - 2, 1, color);
+    } else if kind == ICON_FONT_COLOR {
+        draw_text_clipped(c, x + 2, y - 2, "A", max(8, s - 2), color, 0, 0, c.width, c.height);
+        fill_rect(c, x + 1, y + s - 2, s - 2, 2, hex(0xDC2626));
+    } else if kind == ICON_FILL_COLOR {
+        // Paint bucket + paint drop + color bar underneath
+        draw_line(c, x + 2, y + 5, x + 7, y + 1, color);
+        draw_line(c, x + 7, y + 1, x + 11, y + 5, color);
+        draw_line(c, x + 11, y + 5, x + 6, y + 9, color);
+        draw_line(c, x + 6, y + 9, x + 2, y + 5, color);
+        fill_rect(c, x + 11, y + 6, 2, 3, hex(0xF59E0B));
+        fill_rect(c, x + 1, y + s - 2, s - 2, 2, hex(0xF59E0B));
+    } else if kind == ICON_BORDERS {
+        // Outer grid frame + subtle interior crosshairs
+        stroke_rect(c, x + 1, y + 1, s - 2, s - 2, 1, color);
+        let mid_x = x + s / 2;
+        let mid_y = y + s / 2;
+        for step in 3 {
+            fill_rect(c, x + 3 + step * 3, mid_y, 2, 1, color);
+            fill_rect(c, mid_x, y + 3 + step * 3, 1, 2, color);
+        }
+    } else if kind == ICON_MERGE_CENTER {
+        // Wide cell frame with inward merge arrows -> <-
+        stroke_rect(c, x + 1, y + 2, s - 2, s - 4, 1, color);
+        let mid = y + s / 2;
+        draw_line(c, x + 2, mid, x + 5, mid, color);
+        draw_line(c, x + 4, mid - 2, x + 6, mid, color);
+        draw_line(c, x + 4, mid + 2, x + 6, mid, color);
+        draw_line(c, x + s - 3, mid, x + s - 6, mid, color);
+        draw_line(c, x + s - 5, mid - 2, x + s - 7, mid, color);
+        draw_line(c, x + s - 5, mid + 2, x + s - 7, mid, color);
+    } else if kind == ICON_TEXT_DIR {
+        // Diagonal arrow + "a" indicating text orientation
+        draw_text_clipped(c, x + 1, y - 1, "a", max(8, s - 3), color, 0, 0, c.width, c.height);
+        draw_line(c, x + 3, y + s - 2, x + s - 2, y + 3, color);
+        draw_line(c, x + s - 5, y + 3, x + s - 2, y + 3, color);
+        draw_line(c, x + s - 2, y + 3, x + s - 2, y + 6, color);
+    } else if kind == ICON_BULLETS {
+        for i in 3 {
+            let ry = y + 2 + i * 4;
+            fill_rect(c, x + 1, ry, 2, 2, color);
+            fill_rect(c, x + 5, ry, s - 6, 1, color);
+        }
+    } else if kind == ICON_NUMBERING {
+        draw_text_clipped(c, x, y, "1", 8, color, 0, 0, c.width, c.height);
+        fill_rect(c, x + 6, y + 3, s - 7, 1, color);
+        draw_text_clipped(c, x, y + 6, "2", 8, color, 0, 0, c.width, c.height);
+        fill_rect(c, x + 6, y + 9, s - 7, 1, color);
+    } else if kind == ICON_TEXT_HIGHLIGHT {
+        draw_text_clipped(c, x + 1, y - 2, "ab", max(7, s - 4), color, 0, 0, c.width, c.height);
+        fill_rect(c, x + 1, y + s - 3, s - 2, 3, hex(0xFACC15));
     }
 }

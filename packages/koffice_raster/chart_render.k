@@ -1,0 +1,225 @@
+// Pure-K Office Chart Renderer (Bar/Column, Line, Pie) for Spreadsheets & Presentations.
+// Layer 0 Pure: renders directly onto raster::Canvas via vector_paths.k.
+namespace raster;
+import std;
+import math;
+import .canvas;
+import .vector_paths;
+
+const CHART_BAR: i64 = 0;
+const CHART_LINE: i64 = 1;
+const CHART_PIE: i64 = 2;
+
+struct SeriesSlice {
+    start: i64 = 0,
+    len: i64 = 0,
+    color: Rgba = Rgba { r: 37, g: 99, b: 235, a: 255 },
+}
+
+root struct ChartSpec {
+    kind: i64 = CHART_BAR,
+    x: i64 = 0,
+    y: i64 = 0,
+    width: i64 = 400,
+    height: i64 = 260,
+    y_max: f64 = 0.0,
+    grid_steps: i64 = 4,
+    bg: Rgba = Rgba { r: 255, g: 255, b: 255, a: 255 },
+    border: Rgba = Rgba { r: 203, g: 213, b: 225, a: 255 },
+    grid: Rgba = Rgba { r: 226, g: 232, b: 240, a: 255 },
+    axis: Rgba = Rgba { r: 100, g: 116, b: 139, a: 255 },
+    values: f64[>..] = [],
+    series: SeriesSlice[>..] = [],
+}
+
+// Provably safe nice-axis multiplier for WPS/Excel rounded chart ceilings.
+fn nice_axis_step_mult(rem_tenths: i64) -> i64
+    requires valid: rem_tenths >= 1 && rem_tenths <= 100
+    ensures bounded: result >= 10 && result <= 100
+    ensures at_least: result >= rem_tenths
+{
+    if rem_tenths <= 10 { return 10; }
+    if rem_tenths <= 12 { return 12; }
+    if rem_tenths <= 15 { return 15; }
+    if rem_tenths <= 18 { return 18; }
+    if rem_tenths <= 20 { return 20; }
+    if rem_tenths <= 25 { return 25; }
+    if rem_tenths <= 30 { return 30; }
+    if rem_tenths <= 40 { return 40; }
+    if rem_tenths <= 50 { return 50; }
+    if rem_tenths <= 60 { return 60; }
+    if rem_tenths <= 80 { return 80; }
+    return 100;
+}
+
+// Compute a clean WPS/Excel rounded chart ceiling and nice interval count (4, 5, or 6).
+fn nice_chart_scale(raw_max: f64) -> f64, i64 {
+    if !is_finite(raw_max) || raw_max <= 0.0 { return 1.0, 4; }
+    var mag: f64 = 1.0;
+    var tmp = raw_max;
+    while tmp >= 10.0 && mag < 1.0e12 { tmp /= 10.0; mag *= 10.0; }
+    while tmp < 1.0 && mag > 1.0e-6 { tmp *= 10.0; mag /= 10.0; }
+    let tenths = clamp(ceil(tmp * 10.0) as i64, 1, 100);
+    let m = nice_axis_step_mult(tenths);
+    let ceil_v = (m as f64) * mag / 10.0;
+    let steps = if m == 12 || m == 18 || m == 30 || m == 60 { 6 }
+                else if m == 15 || m == 25 || m == 50 || m == 100 { 5 }
+                else { 4 };
+    return ceil_v, steps;
+}
+
+fn chart_add_series(spec: ChartSpec&, color: Rgba, vals: const f64[:]) {
+    let start = spec.values.len;
+    for v in vals { spec.values.push(v); }
+    spec.series.push(SeriesSlice { start: start, len: vals.len, color: color });
+}
+
+fn chart_palette(idx: i64) -> Rgba {
+    let k = idx % 6;
+    if k == 0 { return rgb(37, 99, 235); }   // Blue
+    if k == 1 { return rgb(22, 163, 74); }   // Green
+    if k == 2 { return rgb(234, 88, 12); }   // Orange
+    if k == 3 { return rgb(147, 51, 234); }  // Purple
+    if k == 4 { return rgb(220, 38, 38); }   // Red
+    return rgb(13, 148, 136);                // Teal
+}
+
+fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
+    if spec.width < 48 || spec.height < 48 || spec.series.len == 0 { return false; }
+    fill_rect(c, spec.x, spec.y, spec.width, spec.height, spec.bg);
+    stroke_rect(c, spec.x, spec.y, spec.width, spec.height, 1, spec.border);
+
+    let pad_l = 28;
+    let pad_r = 16;
+    let pad_t = 16;
+    let pad_b = 26;
+    let plot_x = spec.x + pad_l;
+    let plot_y = spec.y + pad_t;
+    let plot_w = spec.width - pad_l - pad_r;
+    let plot_h = spec.height - pad_t - pad_b;
+    if plot_w < 16 || plot_h < 16 { return false; }
+
+    // Legend swatches along bottom edge
+    var lx = plot_x;
+    let ly = spec.y + spec.height - 14;
+    for s in spec.series {
+        if lx + 12 > spec.x + spec.width - pad_r { break; }
+        fill_rect(c, lx, ly, 10, 6, s.color);
+        lx += 18;
+    }
+
+    if spec.kind == CHART_PIE {
+        let s0 = spec.series[0];
+        let vals = spec.values[s0.start..s0.start + s0.len];
+        var total: f64 = 0.0;
+        for v in vals {
+            if is_finite(v) && v > 0.0 { total += v; }
+        }
+        if total <= 0.0 { return true; }
+        let cx = (plot_x as f64) + (plot_w as f64) * 0.5;
+        let cy = (plot_y as f64) + (plot_h as f64) * 0.5;
+        let r = (min(plot_w, plot_h) as f64) * 0.44;
+        var ang: f64 = -1.5707963267948966; // -PI/2 (12 o'clock)
+        let two_pi: f64 = 6.283185307179586;
+        var wedge = Path2D { .. };
+        for v, vi in vals {
+            if !is_finite(v) || v <= 0.0 { continue; }
+            let sweep = two_pi * v / total;
+            path_clear(wedge);
+            path_pie_wedge(wedge, cx, cy, r, ang, ang + sweep, 28);
+            fill_path(c, wedge, chart_palette(vi), FILL_NONZERO);
+            stroke_path(c, wedge, 1.0, spec.bg);
+            ang += sweep;
+        }
+        return true;
+    }
+
+    // Determine data range and max category count for Bar / Line charts
+    var max_cats: i64 = 0;
+    var min_v: f64 = 0.0;
+    var max_v: f64 = 0.0;
+    for s in spec.series {
+        if s.len > max_cats { max_cats = s.len; }
+        for k in s.len {
+            let v = spec.values[s.start + k];
+            if is_finite(v) {
+                if v < min_v { min_v = v; }
+                if v > max_v { max_v = v; }
+            }
+        }
+    }
+    if max_cats == 0 { return true; }
+    if spec.y_max > 0.0 && spec.y_max >= max_v { max_v = spec.y_max; }
+    if max_v <= min_v { max_v = min_v + 1.0; }
+    let span_v = max_v - min_v;
+    let steps = clamp(spec.grid_steps, 2, 10);
+
+    // Clean horizontal gridlines + Y-axis ticks + X/Y axes
+    for gi in (steps + 1) {
+        let gy = plot_y + (plot_h * gi) / steps;
+        draw_line(c, plot_x, gy, plot_x + plot_w, gy, spec.grid);
+        draw_line(c, plot_x - 4, gy, plot_x, gy, spec.axis);
+    }
+    let zero_y = plot_y + ((max_v / span_v) * (plot_h as f64)) as i64;
+    let axis_y = clamp(zero_y, plot_y, plot_y + plot_h);
+    draw_line(c, plot_x, plot_y, plot_x, plot_y + plot_h, spec.axis);
+    draw_line(c, plot_x, axis_y, plot_x + plot_w, axis_y, spec.axis);
+
+    if spec.kind == CHART_BAR {
+        let n_series = spec.series.len;
+        let group_w = (plot_w as f64) / (max_cats as f64);
+        let pad_g = max(3.0, group_w * 0.24);
+        let bar_w = max(2.0, (group_w - pad_g * 2.0) / (n_series as f64));
+        for s, si in spec.series {
+            for ci in s.len {
+                let v = spec.values[s.start + ci];
+                if !is_finite(v) { continue; }
+                let bx = (plot_x as f64) + (ci as f64) * group_w + pad_g + (si as f64) * bar_w;
+                let vy = (plot_y as f64) + ((max_v - v) / span_v) * (plot_h as f64);
+                let top_y = min(vy, axis_y as f64);
+                let bot_y = max(vy, axis_y as f64);
+                let bh = max(1, (bot_y - top_y) as i64);
+                let bw_i = max(1, (bar_w - 1.0) as i64);
+                if bh >= 4 && bw_i >= 4 {
+                    fill_rounded_rect(c, bx as i64, top_y as i64, bw_i, bh, 2, s.color);
+                } else {
+                    fill_rect(c, bx as i64, top_y as i64, bw_i, bh, s.color);
+                }
+            }
+        }
+        return true;
+    }
+
+    // CHART_LINE: anti-aliased stroked polyline + circular data point markers
+    var line = Path2D { .. };
+    var dot = Path2D { .. };
+    for s in spec.series {
+        path_clear(line);
+        var started = false;
+        for ci in s.len {
+            let v = spec.values[s.start + ci];
+            if !is_finite(v) { started = false; continue; }
+            let px = (plot_x as f64) + (if max_cats == 1 { (plot_w as f64) * 0.5 }
+                     else { ((ci as f64) + 0.5) * (plot_w as f64) / (max_cats as f64) });
+            let py = (plot_y as f64) + ((max_v - v) / span_v) * (plot_h as f64);
+            if !started {
+                path_move_to(line, px, py);
+                started = true;
+            } else {
+                path_line_to(line, px, py);
+            }
+        }
+        stroke_path(c, line, 2.0, s.color);
+        for ci in s.len {
+            let v = spec.values[s.start + ci];
+            if !is_finite(v) { continue; }
+            let px = (plot_x as f64) + (if max_cats == 1 { (plot_w as f64) * 0.5 }
+                     else { ((ci as f64) + 0.5) * (plot_w as f64) / (max_cats as f64) });
+            let py = (plot_y as f64) + ((max_v - v) / span_v) * (plot_h as f64);
+            path_clear(dot);
+            path_circle(dot, px, py, 3.0, 12);
+            fill_path(c, dot, s.color, FILL_NONZERO);
+        }
+    }
+    return true;
+}

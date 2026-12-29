@@ -148,6 +148,521 @@ fn add_body_paragraph(doc: WriterDocument&, text: const u8[:], para: const u8[:]
     return index;
 }
 
+struct StyleVisual {
+    style_id: u8[..48] = "",
+    rgb_set: bool = false,
+    rgb: u32 = 0,
+    bold: bool = false,
+    size_px: i64 = 0,
+}
+
+struct AbstractLevel {
+    abstract_id: i64 = 0,
+    ilvl: i64 = 0,
+    is_bullet: bool = false,
+    bullet_kind: u8 = '*', // '*', 'o', 's'
+    start_val: i64 = 1,
+    left_px: i64 = 36,
+    hanging_px: i64 = 18,
+}
+
+struct NumberingRule {
+    num_id: i64 = 0,
+    ilvl: i64 = 0,
+    is_bullet: bool = false,
+    bullet_kind: u8 = '*',
+    start_val: i64 = 1,
+    left_px: i64 = 36,
+    hanging_px: i64 = 18,
+}
+
+struct ListCounter {
+    num_id: i64 = 0,
+    ilvl: i64 = 0,
+    next_val: i64 = 1,
+}
+
+fn doc_hex_nibble(ch: u8) -> i64 {
+    if ch >= '0' && ch <= '9' { return (ch - '0') as i64; }
+    if ch >= 'a' && ch <= 'f' { return 10 + (ch - 'a') as i64; }
+    if ch >= 'A' && ch <= 'F' { return 10 + (ch - 'A') as i64; }
+    return -1;
+}
+
+fn parse_doc_rgb(s: const u8[:]) -> u32, bool {
+    if s.len != 6 { return 0, false; }
+    var v: i64 = 0;
+    for i in 6 {
+        let d = doc_hex_nibble(s[i]);
+        if d < 0 { return 0, false; }
+        v = (v << 4) | d;
+    }
+    return v as u32, true;
+}
+
+fn word_attr_any(elem: const u8[:], local: const u8[:]) -> u8[>..] {
+    let attrs = ooxml::validation_attrs(elem);
+    var pos = 0;
+    var key: u8[>..] = [];
+    var value: u8[>..] = [];
+    while xml::next_attr(attrs, pos, key, value) {
+        if xml_dom::local_name(key[..]) == local { return value; }
+    }
+    return str("");
+}
+
+fn parse_styles_visuals(styles_xml: const u8[:], out: StyleVisual[>..]&) {
+    out.clear();
+    if styles_xml.len == 0 { return; }
+    var entries: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(styles_xml, "style", 2, entries) { return; }
+    var rprs: xml_dom::Span[>..] = [];
+    var kids: xml_dom::Span[>..] = [];
+    for sp in entries {
+        let item = styles_xml[sp.start..sp.end];
+        let sid = word_attr_any(item, "styleId");
+        if sid.len == 0 || sid.len > 48 { continue; }
+        var sv = StyleVisual { .. };
+        sv.style_id.append(sid[..]);
+        if xml_dom::find_spans_at_depth(item, "rPr", 2, rprs) && rprs.len > 0 {
+            let rpr = item[rprs[0].start..rprs[0].end];
+            if xml_dom::find_spans_at_depth(rpr, "color", 2, kids) && kids.len > 0 {
+                let cv = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
+                let rgb, ok = parse_doc_rgb(cv[..]);
+                if ok { sv.rgb_set = true; sv.rgb = rgb; }
+            }
+            if xml_dom::find_spans_at_depth(rpr, "b", 2, kids) && kids.len > 0 {
+                let bv = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
+                if bv[..] != "0" && bv[..] != "false" { sv.bold = true; }
+            }
+            if xml_dom::find_spans_at_depth(rpr, "sz", 2, kids) && kids.len > 0 {
+                let sv_str = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
+                let hp, ok = parse_int(trim(sv_str[..]));
+                if ok && hp >= 12 && hp <= 144 {
+                    sv.size_px = (hp * 2 + 1) / 3;
+                }
+            }
+        }
+        if sv.rgb_set || sv.bold || sv.size_px > 0 { out.push(sv); }
+    }
+}
+
+fn parse_numbering_rules(num_xml: const u8[:], out: NumberingRule[>..]&) {
+    out.clear();
+    if num_xml.len == 0 { return; }
+    var abs_levels: AbstractLevel[>..] = [];
+    var abs_spans: xml_dom::Span[>..] = [];
+    var lvls: xml_dom::Span[>..] = [];
+    var kids: xml_dom::Span[>..] = [];
+    if xml_dom::find_spans_at_depth(num_xml, "abstractNum", 2, abs_spans) {
+        for asp in abs_spans {
+            let aitem = num_xml[asp.start..asp.end];
+            let aid_s = word_attr_any(aitem, "abstractNumId");
+            let aid, aok = parse_int(trim(aid_s[..]));
+            if !aok { continue; }
+            if !xml_dom::find_spans_at_depth(aitem, "lvl", 2, lvls) { continue; }
+            for lsp in lvls {
+                let litem = aitem[lsp.start..lsp.end];
+                let ilvl_s = word_attr_any(litem, "ilvl");
+                let ilvl, iok = parse_int(trim(ilvl_s[..]));
+                if !iok || ilvl < 0 || ilvl > 8 { continue; }
+                var al = AbstractLevel { abstract_id: aid, ilvl: ilvl, .. };
+                if xml_dom::find_spans_at_depth(litem, "numFmt", 2, kids) && kids.len > 0 {
+                    let nf = word_attr_any(litem[kids[0].start..kids[0].end], "val");
+                    al.is_bullet = (nf[..] == "bullet");
+                }
+                if xml_dom::find_spans_at_depth(litem, "lvlText", 2, kids) && kids.len > 0 {
+                    let lt = word_attr_any(litem[kids[0].start..kids[0].end], "val");
+                    if lt[..] == "○" || lt[..] == "o" { al.bullet_kind = 'o'; }
+                    else if lt[..] == "■" || lt[..] == "▪" { al.bullet_kind = 's'; }
+                }
+                if xml_dom::find_spans_at_depth(litem, "start", 2, kids) && kids.len > 0 {
+                    let st_s = word_attr_any(litem[kids[0].start..kids[0].end], "val");
+                    let st, sok = parse_int(trim(st_s[..]));
+                    if sok && st >= 0 { al.start_val = st; }
+                }
+                if xml_dom::find_spans_at_depth(litem, "pPr", 2, kids) && kids.len > 0 {
+                    let ppr = litem[kids[0].start..kids[0].end];
+                    var ind: xml_dom::Span[>..] = [];
+                    if xml_dom::find_spans_at_depth(ppr, "ind", 2, ind) && ind.len > 0 {
+                        let ie = ppr[ind[0].start..ind[0].end];
+                        let lv_s = word_attr_any(ie, "left");
+                        let lv, lok = parse_int(trim(lv_s[..]));
+                        if lok && lv >= 0 && lv <= 14400 { al.left_px = (lv + 7) / 15; }
+                        let hv_s = word_attr_any(ie, "hanging");
+                        let hv, hok = parse_int(trim(hv_s[..]));
+                        if hok && hv >= 0 && hv <= 7200 { al.hanging_px = (hv + 7) / 15; }
+                    }
+                }
+                abs_levels.push(al);
+            }
+        }
+    }
+    var num_spans: xml_dom::Span[>..] = [];
+    if xml_dom::find_spans_at_depth(num_xml, "num", 2, num_spans) {
+        for nsp in num_spans {
+            let nitem = num_xml[nsp.start..nsp.end];
+            let nid_s = word_attr_any(nitem, "numId");
+            let nid, nok = parse_int(trim(nid_s[..]));
+            if !nok { continue; }
+            if !xml_dom::find_spans_at_depth(nitem, "abstractNumId", 2, kids) || kids.len == 0 { continue; }
+            let aid_s = word_attr_any(nitem[kids[0].start..kids[0].end], "val");
+            let aid, aok = parse_int(trim(aid_s[..]));
+            if !aok { continue; }
+            for al in abs_levels {
+                if al.abstract_id == aid {
+                    out.push(NumberingRule {
+                        num_id: nid, ilvl: al.ilvl, is_bullet: al.is_bullet,
+                        bullet_kind: al.bullet_kind, start_val: al.start_val,
+                        left_px: al.left_px, hanging_px: al.hanging_px,
+                    });
+                }
+            }
+        }
+    }
+}
+
+fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
+                           styles: const StyleVisual[:], rules: const NumberingRule[:],
+                           counters: ListCounter[>..]&) {
+    if index < 0 || index >= doc.blocks.len { return; }
+    var pprs: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(para, "pPr", 2, pprs) || pprs.len == 0 { return; }
+    let ppr = para[pprs[0].start..pprs[0].end];
+    var kids: xml_dom::Span[>..] = [];
+
+    // 1. Style color & font size (e.g., Heading1..6, Title)
+    var style_id: u8[>..] = [];
+    if xml_dom::find_spans_at_depth(ppr, "pStyle", 2, kids) && kids.len > 0 {
+        style_id = word_attr_any(ppr[kids[0].start..kids[0].end], "val");
+    }
+    if style_id.len > 0 {
+        for sv in styles {
+            if sv.style_id[..] == style_id[..] {
+                if sv.rgb_set {
+                    doc.blocks[index].rgb_set = true;
+                    doc.blocks[index].rgb = sv.rgb;
+                }
+                if sv.bold {
+                    doc.blocks[index].bold = true;
+                }
+                if sv.size_px > 0 {
+                    doc.blocks[index].font_size_px = sv.size_px;
+                }
+                break;
+            }
+        }
+    }
+
+    // 2. Paragraph spacing for headings as well (body already parsed in add_body_paragraph)
+    if doc.blocks[index].kind == BLK_HEADING && xml_dom::find_spans_at_depth(ppr, "spacing", 2, kids) && kids.len > 0 {
+        let sp = ppr[kids[0].start..kids[0].end];
+        let bef_s = word_attr_any(sp, "before");
+        let bef, bok = parse_int(trim(bef_s[..]));
+        if bok && bef >= 0 && bef <= 14400 { doc.blocks[index].space_before_px = (bef + 7) / 15; }
+        let aft_s = word_attr_any(sp, "after");
+        let aft, aok = parse_int(trim(aft_s[..]));
+        if aok && aft >= 0 && aft <= 14400 { doc.blocks[index].space_after_px = (aft + 7) / 15; }
+    }
+
+    // 3. Paragraph alignment (w:jc)
+    if xml_dom::find_spans_at_depth(ppr, "jc", 2, kids) && kids.len > 0 {
+        let jc = word_attr_any(ppr[kids[0].start..kids[0].end], "val");
+        if jc[..] == "center" { doc.blocks[index].align = 1; }
+        else if jc[..] == "right" || jc[..] == "end" { doc.blocks[index].align = 2; }
+        else if jc[..] == "both" { doc.blocks[index].align = 3; }
+    }
+
+    // 4. List numbering / bullets (w:numPr)
+    var has_list = false;
+    if xml_dom::find_spans_at_depth(ppr, "numPr", 2, kids) && kids.len > 0 {
+        let np = ppr[kids[0].start..kids[0].end];
+        var nk: xml_dom::Span[>..] = [];
+        var num_id = 0;
+        var ilvl = 0;
+        if xml_dom::find_spans_at_depth(np, "numId", 2, nk) && nk.len > 0 {
+            let v, ok = parse_int(trim(word_attr_any(np[nk[0].start..nk[0].end], "val")[..]));
+            if ok { num_id = v; }
+        }
+        if xml_dom::find_spans_at_depth(np, "ilvl", 2, nk) && nk.len > 0 {
+            let v, ok = parse_int(trim(word_attr_any(np[nk[0].start..nk[0].end], "val")[..]));
+            if ok && v >= 0 && v <= 8 { ilvl = v; }
+        }
+        if num_id > 0 {
+            for r in rules {
+                if r.num_id == num_id && r.ilvl == ilvl {
+                    has_list = true;
+                    doc.blocks[index].left_indent_px = r.left_px;
+                    doc.blocks[index].first_line_px = -r.hanging_px;
+                    doc.blocks[index].list_prefix.clear();
+                    if r.is_bullet {
+                        doc.blocks[index].list_prefix.push(r.bullet_kind);
+                    } else {
+                        var seq = r.start_val;
+                        var found = -1;
+                        for ci in counters.len {
+                            if counters[ci].num_id == num_id && counters[ci].ilvl == ilvl {
+                                seq = counters[ci].next_val;
+                                counters[ci].next_val = seq + 1;
+                                found = ci;
+                            } else if counters[ci].num_id == num_id && counters[ci].ilvl > ilvl {
+                                counters[ci].next_val = 1;
+                            }
+                        }
+                        if found < 0 {
+                            counters.push(ListCounter { num_id: num_id, ilvl: ilvl, next_val: seq + 1 });
+                        }
+                        var label: u8[>..] = [];
+                        format(label, seq, ".");
+                        doc.blocks[index].list_prefix.append(label[..min(label.len, 24)]);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    // 5. Explicit paragraph indentation (w:ind)
+    if xml_dom::find_spans_at_depth(ppr, "ind", 2, kids) && kids.len > 0 {
+        let ie = ppr[kids[0].start..kids[0].end];
+        let left_s = word_attr_any(ie, "left");
+        let lv, lok = parse_int(trim(left_s[..]));
+        if lok && lv >= 0 && lv <= 14400 { doc.blocks[index].left_indent_px = (lv + 7) / 15; }
+        let start_s = word_attr_any(ie, "start");
+        let sv, sok = parse_int(trim(start_s[..]));
+        if !lok && sok && sv >= 0 && sv <= 14400 { doc.blocks[index].left_indent_px = (sv + 7) / 15; }
+        let fl_s = word_attr_any(ie, "firstLine");
+        let fl, flok = parse_int(trim(fl_s[..]));
+        if flok && fl >= 0 && fl <= 7200 {
+            doc.blocks[index].first_line_px = (fl + 7) / 15;
+        } else {
+            let flc_s = word_attr_any(ie, "firstLineChars");
+            let flc, flcok = parse_int(trim(flc_s[..]));
+            if flcok && flc > 0 && flc <= 2000 {
+                doc.blocks[index].first_line_px = (flc * 14 + 50) / 100;
+            }
+        }
+        let hang_s = word_attr_any(ie, "hanging");
+        let hv, hok = parse_int(trim(hang_s[..]));
+        if hok && hv >= 0 && hv <= 7200 {
+            doc.blocks[index].first_line_px = -((hv + 7) / 15);
+        }
+    }
+    let _ = has_list;
+}
+
+fn resolve_word_rel(book: const opc::Book&, rid: const u8[:]) -> u8[>..] {
+    if rid.len == 0 { return []; }
+    let rels = opc::read(book, "word/_rels/document.xml.rels");
+    if rels.len == 0 { return []; }
+    var p = xml::parser_new(rels);
+    loop {
+        let tok = xml::next_token(p);
+        if tok.kind == xml::TOK_ERR || tok.kind == xml::TOK_EOF { return []; }
+        if tok.kind != xml::TOK_START_ELEM && tok.kind != xml::TOK_SELF_CLOSE { continue; }
+        if xml_dom::local_name(rels[tok.name_start..tok.name_start + tok.name_len]) != "Relationship" { continue; }
+        let attrs = rels[tok.data_start..tok.data_start + tok.data_len];
+        if xml_dom::get_attr(attrs, "Id")[..] != rid { continue; }
+        if xml_dom::get_attr(attrs, "TargetMode")[..] == "External" { return []; }
+        let target = xml_dom::get_attr(attrs, "Target");
+        if target.len == 0 || contains(target[..], ':') || contains(target[..], '\\') || find(target[..], "..") >= 0 {
+            return [];
+        }
+        if target[0] == '/' { return str(target[1..]); }
+        return str("word/", target[..]);
+    }
+}
+
+fn import_headers_footers(book: const opc::Book&, dxml: const u8[:], section: SectionSpec&) {
+    var sects: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(dxml, "sectPr", 3, sects) || sects.len == 0 { return; }
+    let sect = dxml[sects[sects.len - 1].start..sects[sects.len - 1].end];
+    var kids: xml_dom::Span[>..] = [];
+    var txt: u8[>..] = [];
+    if xml_dom::find_spans_at_depth(sect, "headerReference", 2, kids) && kids.len > 0 {
+        let rid = word_attr_any(sect[kids[0].start..kids[0].end], "id");
+        let part = resolve_word_rel(book, rid[..]);
+        if part.len > 0 {
+            let hxml = opc::read(book, part[..]);
+            if hxml.len > 0 && xml_dom::extract_t_text(hxml, txt) && txt.len > 0 {
+                section.header_default.clear();
+                section.header_default.append(txt[..min(txt.len, 128)]);
+            }
+        }
+    }
+    if xml_dom::find_spans_at_depth(sect, "footerReference", 2, kids) && kids.len > 0 {
+        let rid = word_attr_any(sect[kids[0].start..kids[0].end], "id");
+        let part = resolve_word_rel(book, rid[..]);
+        if part.len > 0 {
+            let fxml = opc::read(book, part[..]);
+            if fxml.len > 0 && xml_dom::extract_t_text(fxml, txt) && txt.len > 0 {
+                section.footer_default.clear();
+                section.footer_default.append(txt[..min(txt.len, 128)]);
+            }
+        }
+    }
+}
+
+fn read_word_body_order(dxml: const u8[:], spans: xml_dom::Span[>..]&, is_table: bool[>..]&) -> bool {
+    spans.clear();
+    is_table.clear();
+    var body_spans: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(dxml, "body", 2, body_spans) || body_spans.len != 1 { return false; }
+    let body = dxml[body_spans[0].start..body_spans[0].end];
+    let base = body_spans[0].start;
+    var p = xml::parser_new(body);
+    var depth = 0;
+    var start = 0;
+    var cur_kind = 0; // 1=p, 2=tbl
+    loop {
+        let pos = p.pos;
+        let t = xml::next_token(p);
+        if t.kind == xml::TOK_ERR { return false; }
+        if t.kind == xml::TOK_EOF { return true; }
+        let tag = xml_dom::local_name(body[t.name_start..t.name_start + t.name_len]);
+        if t.kind == xml::TOK_START_ELEM {
+            if depth == 1 && (tag == "p" || tag == "tbl") {
+                start = pos;
+                cur_kind = if tag == "tbl" { 2 } else { 1 };
+            }
+            depth++;
+        } else if t.kind == xml::TOK_SELF_CLOSE {
+            if depth == 1 && tag == "p" {
+                spans.push(xml_dom::Span { start: base + pos, end: base + p.pos, inner_start: base + p.pos, inner_end: base + p.pos });
+                is_table.push(false);
+            }
+        } else if t.kind == xml::TOK_END_ELEM {
+            if depth <= 0 { return false; }
+            depth--;
+            if depth == 1 && cur_kind > 0 {
+                spans.push(xml_dom::Span { start: base + start, end: base + p.pos, inner_start: base + start, inner_end: base + p.pos });
+                is_table.push(cur_kind == 2);
+                cur_kind = 0;
+            }
+        }
+    }
+}
+
+fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
+    var meta = DocTableMeta { .. };
+    var tprs: xml_dom::Span[>..] = [];
+    var bdrs: xml_dom::Span[>..] = [];
+    var kids: xml_dom::Span[>..] = [];
+    if xml_dom::find_spans_at_depth(tbl_xml, "tblPr", 2, tprs) && tprs.len > 0 {
+        let tpr = tbl_xml[tprs[0].start..tprs[0].end];
+        if xml_dom::find_spans_at_depth(tpr, "tblBorders", 2, bdrs) && bdrs.len > 0 {
+            let bdr = tpr[bdrs[0].start..bdrs[0].end];
+            if xml_dom::find_spans_at_depth(bdr, "top", 2, kids) && kids.len > 0 {
+                let rgb, ok = parse_doc_rgb(word_attr_any(bdr[kids[0].start..kids[0].end], "color")[..]);
+                if ok { meta.outer_rgb = rgb; }
+            }
+            if xml_dom::find_spans_at_depth(bdr, "insideH", 2, kids) && kids.len > 0 {
+                let rgb, ok = parse_doc_rgb(word_attr_any(bdr[kids[0].start..kids[0].end], "color")[..]);
+                if ok { meta.border_rgb = rgb; }
+            }
+        }
+    }
+    let tid = doc.tables.len;
+    var rows: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(tbl_xml, "tr", 2, rows) || rows.len == 0 { return -1; }
+    var max_cols = 1;
+    var cell_txt: u8[>..] = [];
+    for rspan, ri in rows {
+        let rxml = tbl_xml[rspan.start..rspan.end];
+        var tcs: xml_dom::Span[>..] = [];
+        if !xml_dom::find_spans_at_depth(rxml, "tc", 2, tcs) { continue; }
+        var col = 0;
+        for cspan in tcs {
+            let cxml = rxml[cspan.start..cspan.end];
+            var cell = DocTableCell { table_id: tid, row: ri, col: col, col_span: 1, .. };
+            var tcprs: xml_dom::Span[>..] = [];
+            if xml_dom::find_spans_at_depth(cxml, "tcPr", 2, tcprs) && tcprs.len > 0 {
+                let tcpr = cxml[tcprs[0].start..tcprs[0].end];
+                if xml_dom::find_spans_at_depth(tcpr, "gridSpan", 2, kids) && kids.len > 0 {
+                    let gs, ok = parse_int(trim(word_attr_any(tcpr[kids[0].start..kids[0].end], "val")[..]));
+                    if ok && gs >= 1 && gs <= 24 { cell.col_span = gs; }
+                }
+                if xml_dom::find_spans_at_depth(tcpr, "shd", 2, kids) && kids.len > 0 {
+                    let rgb, ok = parse_doc_rgb(word_attr_any(tcpr[kids[0].start..kids[0].end], "fill")[..]);
+                    if ok { cell.fill_set = true; cell.fill_rgb = rgb; }
+                }
+            }
+            // Inspect first paragraph run style for bold/color
+            var rprs: xml_dom::Span[>..] = [];
+            if xml_dom::find_spans_at_depth(cxml, "rPr", 4, rprs) && rprs.len > 0 {
+                let rpr = cxml[rprs[0].start..rprs[0].end];
+                if xml_dom::find_spans_at_depth(rpr, "b", 2, kids) && kids.len > 0 {
+                    let bv = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
+                    if bv[..] != "0" && bv[..] != "false" { cell.bold = true; }
+                }
+                if xml_dom::find_spans_at_depth(rpr, "color", 2, kids) && kids.len > 0 {
+                    let rgb, ok = parse_doc_rgb(word_attr_any(rpr[kids[0].start..kids[0].end], "val")[..]);
+                    if ok { cell.text_set = true; cell.text_rgb = rgb; }
+                }
+            }
+            cell_txt.clear();
+            let _ = xml_dom::extract_t_text(cxml, cell_txt);
+            cell.text_off = doc.text_pool.len;
+            cell.text_len = cell_txt.len;
+            doc.text_pool.append(cell_txt[..]);
+            doc.table_cells.push(cell);
+            col += cell.col_span;
+        }
+        if col > max_cols { max_cols = col; }
+    }
+    meta.rows = rows.len;
+    meta.cols = max_cols;
+    doc.tables.push(meta);
+    let h = max(36, rows.len * 32 + 6);
+    doc.blocks.push(DocBlock {
+        kind: BLK_TABLE, heading_level: -1, height_px: h, space_before_px: 6, space_after_px: 10,
+        keep_together: rows.len <= 12, table_id: tid, ..
+    });
+    return doc.blocks.len - 1;
+}
+
+fn try_import_para_image(book: const opc::Book&, para_xml: const u8[:], doc: WriterDocument&, align: i64) -> i64 {
+    if find(para_xml, "blip") < 0 { return -1; }
+    var p = xml::parser_new(para_xml);
+    var w_px: i64 = 300;
+    var h_px: i64 = 160;
+    var rid: u8[>..] = [];
+    loop {
+        let t = xml::next_token(p);
+        if t.kind == xml::TOK_ERR || t.kind == xml::TOK_EOF { break; }
+        if t.kind != xml::TOK_START_ELEM && t.kind != xml::TOK_SELF_CLOSE { continue; }
+        let tag = xml_dom::local_name(para_xml[t.name_start..t.name_start + t.name_len]);
+        let attrs = para_xml[t.data_start..t.data_start + t.data_len];
+        if tag == "extent" {
+            let cx, okx = parse_int(trim(xml_dom::get_attr(attrs, "cx")[..]));
+            let cy, oky = parse_int(trim(xml_dom::get_attr(attrs, "cy")[..]));
+            if okx && cx > 0 { w_px = clamp(cx / 9525, 24, 580); }
+            if oky && cy > 0 { h_px = clamp(cy / 9525, 24, 580); }
+        } else if tag == "blip" && rid.len == 0 {
+            var pos = 0;
+            var k: u8[>..] = [];
+            var v: u8[>..] = [];
+            while xml::next_attr(attrs, pos, k, v) {
+                if xml_dom::local_name(k[..]) == "embed" { rid.append(v[..]); break; }
+            }
+        }
+    }
+    if rid.len == 0 { return -1; }
+    let part = resolve_word_rel(book, rid[..]);
+    if part.len == 0 { return -1; }
+    let raw = opc::read(book, part[..]);
+    if raw.len < 24 { return -1; }
+    let img_id = doc.images.len;
+    let off = doc.media_pool.len;
+    doc.media_pool.append(raw);
+    doc.images.push(DocImage { width_px: w_px, height_px: h_px, raw_off: off, raw_len: raw.len });
+    doc.blocks.push(DocBlock {
+        kind: BLK_IMAGE, heading_level: -1, height_px: h_px, space_before_px: 8, space_after_px: 10,
+        align: align, keep_together: true, image_id: img_id, ..
+    });
+    return doc.blocks.len - 1;
+}
+
 fn imported_section(src: const u8[:]) -> SectionSpec {
     // Aster's default document padding is 25mm vertically, 23mm horizontally.
     let vertical = 1417;

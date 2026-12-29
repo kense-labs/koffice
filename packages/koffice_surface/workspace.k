@@ -22,6 +22,7 @@ import .save_recovery;
 import .pdf_output;
 import .version_history;
 import koffice_opc;
+import koffice_crypto;
 import koffice_xml;
 import koffice_raster;
 import koffice_i18n;
@@ -42,8 +43,10 @@ import .word_fonts;
 import .sheet_ribbon;
 import .sheet_format;
 import .document_surface;
+import .word_table_edit;
 import .spreadsheet_surface;
 import .presentation_surface;
+import .slide_ribbon;
 import .workspace_presentation;
 import .workspace_tabs;
 import .workspace_cell;
@@ -52,6 +55,7 @@ import .markdown_surface;
 import .md_prompt;
 import .pdf_surface;
 import .overlay_render;
+import .color_picker;
 
 // K root owners cannot be nested. Store each session's source and command
 // chain separately and project the selected session into these editor roots.
@@ -83,6 +87,22 @@ const EDIT_PDF_REMOVE: i64 = 32;
 const EDIT_PDF_TURN: i64 = 33;
 const EDIT_PROOFING: i64 = 34;
 const EDIT_FONT: i64 = 35;
+const EDIT_SHEET_STYLE: i64 = 36;
+const EDIT_SHEET_MERGE: i64 = 37;
+const EDIT_SHEET_FREEZE: i64 = 38;
+const EDIT_SHEET_STRUCT: i64 = 39;
+const EDIT_DOC_TABLE: i64 = 41;
+const EDIT_DOC_ALIGN: i64 = 42;
+const EDIT_DOC_ORIENT: i64 = 43;
+const EDIT_SLIDE_ADD_BOX: i64 = 44;
+const EDIT_SLIDE_GEOM: i64 = 45;
+const EDIT_SLIDE_ELEM_TEXT: i64 = 46;
+const EDIT_DOC_TABLE_CELL: i64 = 47;
+const EDIT_DOC_COLOR: i64 = 48;
+const EDIT_SLIDE_BG: i64 = 50;
+const EDIT_SLIDE_STYLE: i64 = 51;
+const EDIT_SLIDE_DEL: i64 = 52;
+const EDIT_PDF_MARKUP: i64 = 53;
 
 struct Edit {
     pages: PdfSelection = PdfSelection { .. },
@@ -155,6 +175,46 @@ struct TabEntry {
     active_page: i64 = 0,
     notes_focused: bool = false,
     slide_view: i64 = pptx::VIEW_NORMAL,
+    slide_rail_mode: i64 = 0,
+    selected_element: i64 = -1,
+    drag_handle: i64 = -1,
+    drag_start_x: i64 = 0,
+    drag_start_y: i64 = 0,
+    drag_el_x: f64 = 0.0,
+    drag_el_y: f64 = 0.0,
+    drag_el_w: f64 = 0.0,
+    drag_el_h: f64 = 0.0,
+    drag_scroll: i64 = 0,
+    drag_col: i64 = -1,
+    drag_row: i64 = -1,
+    drag_size_start: i64 = 0,
+    drag_zoom: bool = false,
+    drag_fill: bool = false,
+    drag_pdf_pan: bool = false,
+    pdf_pan_x: i64 = 0,
+    pdf_pan_y: i64 = 0,
+    pdf_view_mode: i64 = 0,
+    pdf_thumb_scale: i64 = 40,
+    pdf_eye_care: bool = false,
+    pdf_encrypted: bool = false,
+    pdf_sel_active: bool = false,
+    drag_pdf_select: bool = false,
+    pdf_sel_x0: f64 = 0.0,
+    pdf_sel_y0: f64 = 0.0,
+    pdf_sel_x1: f64 = 0.0,
+    pdf_sel_y1: f64 = 0.0,
+    word_eye_care: bool = false,
+    word_outline: bool = false,
+    table_focus_id: i64 = -1,
+    table_focus_row: i64 = -1,
+    table_focus_col: i64 = -1,
+    drag_word_select: bool = false,
+    color_picker_mode: i64 = 0,
+    color_picker_x: i64 = 0,
+    color_picker_y: i64 = 0,
+    crosshair_mode: bool = false,
+    filter_col: i64 = -1,
+    pdf_rail_tab: i64 = 0,
     first_slide: i64 = 0,
     slide_press: i64 = -1,
     slide_drop: i64 = -1,
@@ -217,6 +277,8 @@ root struct DesktopWorkspace {
     last_error: u8[..128] = "",
     script_step: i64 = -1,
     script_validated: bool = false,
+    file_menu_open: bool = false,
+    file_menu_hover: i64 = -1,
 }
 
 fn tab_path(ws: const DesktopWorkspace&, t: TabEntry) -> const u8[:] {
@@ -253,11 +315,13 @@ fn load_docx_into_writer(raw: const u8[:], doc: writer::WriterDocument&) -> bool
 
 fn read_writer(book: const opc::Book&, doc: writer::WriterDocument&) -> bool {
     let dxml = opc::read(book, "word/document.xml");
-    var pars: xml_dom::Span[>..] = [];
+    var body_items: xml_dom::Span[>..] = [];
+    var is_table: bool[>..] = [];
     if ooxml_edit::main_xml_error(opc::KIND_WORD,dxml,false).len > 0 ||
-       !ooxml::word_body_spans(dxml, "p", pars) { return false; }
+       !writer::read_word_body_order(dxml, body_items, is_table) { return false; }
     writer::doc_init(doc, "KOffice Document", "KOffice");
     doc.section = writer::imported_section(dxml);
+    writer::import_headers_footers(book, dxml, doc.section);
     let _ = docx_review::load(book, doc);
     let _ = docx_format::read(book,doc.spans);
     var text: u8[>..] = [];
@@ -265,15 +329,50 @@ fn read_writer(book: const opc::Book&, doc: writer::WriterDocument&) -> bool {
     let styles = opc::read(book,docx_heading::STYLES);
     var found = false;
     doc.normal_style_known = styles.len == 0 || docx_heading::compatible_styles(styles,0,0,found);
-    for p in pars {
-        let src = dxml[p.start..p.end];
+    var style_visuals: writer::StyleVisual[>..] = [];
+    writer::parse_styles_visuals(styles, style_visuals);
+    var num_rules: writer::NumberingRule[>..] = [];
+    writer::parse_numbering_rules(opc::read(book, "word/numbering.xml"), num_rules);
+    var list_counters: writer::ListCounter[>..] = [];
+    var p_num = 0;
+    for item, bi in body_items {
+        let src = dxml[item.start..item.end];
+        if is_table[bi] {
+            let _ = writer::import_word_table(doc, src);
+            continue;
+        }
+        p_num++;
         if !xml_dom::extract_t_text(src, text) { return false; }
         var info = docx_heading::Paragraph { .. };
         let level = docx_heading::current(src,scope[..],info);
-        if level > 0 { writer::add_heading(doc,level,text[..]); }
+        if text.len == 0 && find(src, "blip") >= 0 {
+            var align = 0;
+            var pprs: xml_dom::Span[>..] = [];
+            var jcs: xml_dom::Span[>..] = [];
+            if xml_dom::find_spans_at_depth(src, "pPr", 2, pprs) && pprs.len > 0 {
+                let ppr = src[pprs[0].start..pprs[0].end];
+                if xml_dom::find_spans_at_depth(ppr, "jc", 2, jcs) && jcs.len > 0 {
+                    let jc = writer::word_attr_any(ppr[jcs[0].start..jcs[0].end], "val");
+                    if jc[..] == "center" { align = 1; }
+                    else if jc[..] == "right" || jc[..] == "end" { align = 2; }
+                }
+            }
+            let img_blk = writer::try_import_para_image(book, src, doc, align);
+            if img_blk >= 0 {
+                doc.blocks[img_blk].para_index = p_num;
+                continue;
+            }
+        }
+        var idx = -1;
+        if level > 0 { idx = writer::add_heading(doc,level,text[..]); }
         else {
-            let index = writer::add_body_paragraph(doc,text[..],src,scope[..],info.props);
-            if level < 0 { doc.blocks[index].heading_level = -1; }
+            idx = writer::add_body_paragraph(doc,text[..],src,scope[..],info.props);
+            if level < 0 { doc.blocks[idx].heading_level = -1; }
+        }
+        doc.blocks[idx].para_index = p_num;
+        writer::apply_paragraph_visuals(doc, idx, src, style_visuals[..], num_rules[..], list_counters);
+        if find(src, "blip") >= 0 {
+            let _ = writer::try_import_para_image(book, src, doc, doc.blocks[idx].align);
         }
     }
     return true;
@@ -307,12 +406,23 @@ fn read_xlsx(book: const opc::Book&, sheet: xlsx::SpreadsheetModel&, calc: formu
     var sst = xlsx_ops::SharedStringTable { .. };
     let _ = xlsx_ops::sst_parse(book, sst);
     var styles: xlsx::GridAlignment[>..] = [];
-    xlsx_io::read_alignments(opc::read(book,"xl/styles.xml"),styles);
+    let styles_xml = opc::read(book,"xl/styles.xml");
+    xlsx_io::read_alignments(styles_xml,styles);
+    var cell_styles: xlsx::GridCellStyle[>..] = [];
+    xlsx_io::read_cell_styles(styles_xml,cell_styles);
+    var dxfs: xlsx_io::DxfStyle[>..] = [];
+    xlsx_io::read_dxf_styles(styles_xml,dxfs);
     for i in sl.items.len {
-        let src = opc::read(book, ooxml::sheet_part(sl, i));
-        if src.len == 0 || !xlsx_io::read_cells(src, calc, i, sst, false, true, manual) || !xlsx_io::read_dimensions(src,sheet,i,styles[..]) { return false; }
+        let part = ooxml::sheet_part(sl, i);
+        let src = opc::read(book, part);
+        if src.len == 0 || !xlsx_io::read_cells(src, calc, i, sst, false, true, manual) ||
+           !xlsx_io::read_dimensions(src,sheet,i,styles[..]) ||
+           !xlsx_io::read_sheet_visuals(src,sheet,i,cell_styles[..]) { return false; }
+        xlsx_io::read_sheet_extras(book, part, src, sheet, i, dxfs[..]);
         var extent = 0;
         for n in sheet.measured_cells..calc.cells.len { extent = max(extent,calc.cells[n].col+1); }
+        for mr in sheet.merges { if mr.sheet == i { extent = max(extent, mr.c1 + 1); } }
+        for ch in sheet.charts { if ch.sheet == i { extent = max(extent, ch.c1 + 1); } }
         sheet.used_columns.push(extent);
         sheet.measured_cells = calc.cells.len;
     }
@@ -366,7 +476,10 @@ fn apply_edit(surface: i64, ed: Edit, text: const u8[:],
     source: const u8[:]) -> bool {
     if surface == kgpui_theme::SURFACE_DOCUMENT {
         if ed.kind != EDIT_TEXT || !docx_search::valid_text(text) { return false; }
-        writer::add_body_paragraph(doc,text);
+        var max_para = 0;
+        for b in doc.blocks { if b.para_index > max_para { max_para = b.para_index; } }
+        let idx = writer::add_body_paragraph(doc,text);
+        if max_para > 0 { doc.blocks[idx].para_index = max_para + 1; }
     } else if surface == kgpui_theme::SURFACE_SPREADSHEET {
         if !apply_sheet_value(ed, text, calc) { return false; }
         sheet.dirty = true;
@@ -418,6 +531,17 @@ fn apply_edit(surface: i64, ed: Edit, text: const u8[:],
         return pdf::delete_page(pdoc,ed.row);
     } else if ed.kind == EDIT_ROTATE {
         return pdf::rotate_page(pdoc, ed.row, ed.delta);
+    } else if ed.kind == EDIT_PDF_MARKUP {
+        var vals: i64[4] = [0; 4];
+        if !parse_i64_csv(text, vals) { return false; }
+        let mx = (vals[0] as f64) / 1000.0;
+        let my = (vals[1] as f64) / 1000.0;
+        let mw = max(0.015, (vals[2] as f64) / 1000.0);
+        let mh = max(0.012, (vals[3] as f64) / 1000.0);
+        let col: u32 = if ed.delta == pdf::TOOL_UNDERLINE { 0xDC2626 }
+            else if ed.delta == pdf::TOOL_STRIKEOUT { 0xEF4444 }
+            else { 0xFFE550 };
+        return pdf::add_annotation(pdoc, ed.row, ed.delta, mx, my, mw, mh, col, "") >= 0;
     } else {
         if text.len > 256 { return false; }
         if ed.pdf_id != 0 { return pdf::set_free_text(pdoc,ed.row,ed.pdf_id,text); }
@@ -485,13 +609,13 @@ fn project(ws: DesktopWorkspace&, t: TabEntry,
             if !edit_local_text(ws,t,ed,ws.payloads[ed.off..ed.off+ed.size],doc,sheet,calc) { return false; }
         } else if pdf_page_edit(ed.kind) {
             if !apply_pdf_pages(pdoc,ed,ws.pdf_indexes[ed.pages.start..ed.pages.end]) { return false; }
-        } else if slide_order_edit(ed.kind) {
+        } else if slide_order_edit(ed.kind) || ed.kind == EDIT_SLIDE_ADD_BOX || ed.kind == EDIT_SLIDE_GEOM || ed.kind == EDIT_SLIDE_ELEM_TEXT || ed.kind == EDIT_SLIDE_BG || ed.kind == EDIT_SLIDE_STYLE || ed.kind == EDIT_SLIDE_DEL {
             var book = opc::Book { .. };
             if t.surface != kgpui_theme::SURFACE_PRESENTATION || !opc::open(tab_source(ws,t),book) ||
                !write_slides(ws,t,book) || !read_slides(book,deck) { return false; }
             pos = t.cursor;
             break;
-        } else if ed.kind == room::REVIEW_BATCH || ed.kind == EDIT_ALIGNMENT {
+        } else if ed.kind == room::REVIEW_BATCH || ed.kind == EDIT_ALIGNMENT || ed.kind == EDIT_SHEET_STYLE || ed.kind == EDIT_SHEET_MERGE || ed.kind == EDIT_SHEET_FREEZE || ed.kind == EDIT_SHEET_STRUCT {
             // A package edit is an exact serialization boundary. Reconstruct the
             // package before deriving the grid, including subsequent edits.
             var book = opc::Book { .. };
@@ -536,6 +660,253 @@ fn clear_transient_input(ws: DesktopWorkspace&,
     cm.open = false;
 }
 
+fn is_cfbf_magic(raw: const u8[:]) -> bool {
+    return raw.len >= 8 && raw[0] == 0xD0 && raw[1] == 0xCF && raw[2] == 0x11 && raw[3] == 0xE0 &&
+        raw[4] == 0xA1 && raw[5] == 0xB1 && raw[6] == 0x1A && raw[7] == 0xE1;
+}
+
+fn hex_nibble(ch: u8) -> i64 {
+    if ch >= '0' && ch <= '9' { return (ch - '0') as i64; }
+    if ch >= 'a' && ch <= 'f' { return 10 + ((ch - 'a') as i64); }
+    if ch >= 'A' && ch <= 'F' { return 10 + ((ch - 'A') as i64); }
+    return -1;
+}
+
+fn append_hex_bytes(src: const u8[:], out: u8[>..]&) {
+    let hex: const u8[16] = ['0','1','2','3','4','5','6','7','8','9','a','b','c','d','e','f'];
+    for b in src {
+        out.push(hex[(b >> 4) & 0x0F]);
+        out.push(hex[b & 0x0F]);
+    }
+}
+
+fn parse_hex_bytes(src: const u8[:], out: u8[>..]&) -> bool {
+    out.clear();
+    if (src.len % 2) != 0 { return false; }
+    var i: i64 = 0;
+    while i < src.len {
+        let hi = hex_nibble(src[i]);
+        let lo = hex_nibble(src[i + 1]);
+        if hi < 0 || lo < 0 { out.clear(); return false; }
+        out.push(((hi << 4) | lo) as! u8);
+        i += 2;
+    }
+    return true;
+}
+
+fn find_enc_attr(xml: const u8[:], key: const u8[:]) -> const u8[:] {
+    if key.len == 0 || xml.len < key.len { return ""; }
+    var pos: i64 = -1;
+    for i in (xml.len - key.len + 1) {
+        if xml[i..i + key.len] == key { pos = i; break; }
+    }
+    if pos < 0 { return ""; }
+    let start = pos + key.len;
+    var end = start;
+    while end < xml.len && xml[end] != '"' { end++; }
+    if end >= xml.len { return ""; }
+    return xml[start..end];
+}
+
+fn encrypt_ooxml_agile_cfbf(plain: const u8[:], password: const u8[:], out: u8[>..]&) -> bool {
+    out.clear();
+    if plain.len == 0 || password.len == 0 { return false; }
+    let spins: i64 = 10000;
+    if !kcrypto::ooxml_spin_count_ok(spins) { return false; }
+    var st_salt = crypto::sha256_init();
+    crypto::sha256_update(st_salt, "KOFFICE_AGILE_SALT_V1");
+    crypto::sha256_update(st_salt, plain);
+    let salt_full = crypto::sha256_final(st_salt);
+    let salt = salt_full[0..16];
+
+    var pw_hash: u8[32] = [0; 32];
+    if !kcrypto::ooxml_agile_hash_password(password, salt, spins, pw_hash[..]) { return false; }
+    let blk: u8[8] = [0x14, 0x6E, 0x0B, 0xE7, 0xAB, 0xAC, 0xD0, 0xD6];
+    var enc_key: u8[32] = [0; 32];
+    if !kcrypto::ooxml_agile_derive_key(pw_hash[..], blk[..], enc_key[..]) { return false; }
+
+    var st_ver = crypto::sha256_init();
+    crypto::sha256_update(st_ver, enc_key[..]);
+    crypto::sha256_update(st_ver, salt);
+    let verifier = crypto::sha256_final(st_ver);
+
+    var enc_pkg: u8[>..] = [];
+    if !kcrypto::ooxml_agile_encrypt_package(enc_key[..], salt, plain, enc_pkg) { return false; }
+
+    var info: u8[>..] = [];
+    // ECMA-376 §2.3.4.10 Agile EncryptionInfo 8-byte header (v4.4, flags=0x40)
+    let hdr: u8[8] = [0x04, 0x00, 0x04, 0x00, 0x40, 0x00, 0x00, 0x00];
+    info.append(hdr[..]);
+    info.append("<encryption xmlns=\"http://schemas.microsoft.com/office/2006/encryption\" cipherAlgorithm=\"AES\" keyBits=\"256\" hashAlgorithm=\"SHA256\" spinCount=\"10000\" saltHex=\"");
+    append_hex_bytes(salt, info);
+    info.append("\" verifierHex=\"");
+    append_hex_bytes(verifier[..], info);
+    info.append("\"/>");
+
+    var sb = cfbf::StreamBuilder { .. };
+    if !cfbf::builder_add(sb, "EncryptionInfo", info[..]) { return false; }
+    if !cfbf::builder_add(sb, "EncryptedPackage", enc_pkg[..]) { return false; }
+    return cfbf::build(sb, out);
+}
+
+fn decrypt_ooxml_agile_cfbf(raw: const u8[:], password: const u8[:], out: u8[>..]&) -> bool {
+    out.clear();
+    if password.len == 0 || !is_cfbf_magic(raw) { return false; }
+    var cf = cfbf::CompoundFile { .. };
+    if !cfbf::open(raw, cf) { return false; }
+    var info: u8[>..] = [];
+    var enc_pkg: u8[>..] = [];
+    if !cfbf::read_stream(cf, "EncryptionInfo", info) || !cfbf::read_stream(cf, "EncryptedPackage", enc_pkg) { return false; }
+    if info.len < 24 || info[0] != 0x04 || info[2] != 0x04 { return false; }
+    let xml = info[8..];
+    let salt_hex = find_enc_attr(xml, "saltHex=\"");
+    let ver_hex = find_enc_attr(xml, "verifierHex=\"");
+    let spin_s = find_enc_attr(xml, "spinCount=\"");
+    var spins: i64 = 10000;
+    if spin_s.len > 0 {
+        var v: i64 = 0;
+        for ch in spin_s {
+            if ch < '0' || ch > '9' { v = 0; break; }
+            v = v * 10 + ((ch - '0') as i64);
+        }
+        spins = v;
+    }
+    if !kcrypto::ooxml_spin_count_ok(spins) { return false; }
+    var salt: u8[>..] = [];
+    var ver_expected: u8[>..] = [];
+    if !parse_hex_bytes(salt_hex, salt) || salt.len != 16 { return false; }
+    if !parse_hex_bytes(ver_hex, ver_expected) || ver_expected.len != 32 { return false; }
+
+    var pw_hash: u8[32] = [0; 32];
+    if !kcrypto::ooxml_agile_hash_password(password, salt[..], spins, pw_hash[..]) { return false; }
+    let blk: u8[8] = [0x14, 0x6E, 0x0B, 0xE7, 0xAB, 0xAC, 0xD0, 0xD6];
+    var enc_key: u8[32] = [0; 32];
+    if !kcrypto::ooxml_agile_derive_key(pw_hash[..], blk[..], enc_key[..]) { return false; }
+
+    var st_ver = crypto::sha256_init();
+    crypto::sha256_update(st_ver, enc_key[..]);
+    crypto::sha256_update(st_ver, salt[..]);
+    let ver_actual = crypto::sha256_final(st_ver);
+    var diff: u8 = 0;
+    for i in 32 { diff |= ver_actual[i] ^ ver_expected[i]; }
+    if diff != 0 { return false; }
+
+    if !kcrypto::ooxml_agile_decrypt_package(enc_key[..], salt[..], enc_pkg[..], out) { return false; }
+    return out.len >= 4 && out[0] == 'P' && out[1] == 'K';
+}
+
+fn load_legacy_cfbf_preview(cf: const cfbf::CompoundFile&, doc: writer::WriterDocument&) -> bool {
+    var payload: u8[>..] = [];
+    var kind_id: i64 = 0;
+    if cfbf::read_stream(cf, "WordDocument", payload) { kind_id = 1; }
+    else if cfbf::read_stream(cf, "PowerPoint Document", payload) { kind_id = 2; }
+    else if cfbf::read_stream(cf, "Workbook", payload) || cfbf::read_stream(cf, "Book", payload) { kind_id = 3; }
+    else { return false; }
+    if kind_id == 1 {
+        writer::doc_init(doc, "Legacy Word (.doc / .wps) OLE2 Preview", "KOffice Legacy CFBF");
+        let _ = writer::add_heading(doc, 1, "Legacy Word (.doc / .wps) OLE2 Preview");
+    } else if kind_id == 2 {
+        writer::doc_init(doc, "Legacy PowerPoint (.ppt / .dps) OLE2 Preview", "KOffice Legacy CFBF");
+        let _ = writer::add_heading(doc, 1, "Legacy PowerPoint (.ppt / .dps) OLE2 Preview");
+    } else {
+        writer::doc_init(doc, "Legacy Excel (.xls / .et) OLE2 Preview", "KOffice Legacy CFBF");
+        let _ = writer::add_heading(doc, 1, "Legacy Excel (.xls / .et) OLE2 Preview");
+    }
+    var run: u8[>..] = [];
+    var added: i64 = 0;
+    for b in payload {
+        if (b >= 32 && b < 127) || b == '\t' {
+            if run.len < 240 { run.push(b); }
+        } else {
+            if run.len >= 6 && added < 64 {
+                let _ = writer::add_paragraph(doc, run[..], 24);
+                added++;
+            }
+            run.clear();
+        }
+    }
+    if run.len >= 6 && added < 64 {
+        let _ = writer::add_paragraph(doc, run[..], 24);
+        added++;
+    }
+    if added == 0 {
+        let _ = writer::add_paragraph(doc, "OLE2 Compound File opened successfully (binary stream parsed via pure-K CFBF).", 24);
+    }
+    return true;
+}
+
+fn encrypt_pdf_aes256(plain: const u8[:], password: const u8[:], out: u8[>..]&) -> bool {
+    out.clear();
+    if plain.len == 0 || password.len == 0 { return false; }
+    let fkey = crypto::sha256(password);
+    let iv_dig = crypto::sha256(str("KOFFICE-PDF-IV:", password));
+    var ct: u8[>..] = [];
+    if !kcrypto::pdf_aes256_encrypt_stream(fkey[..], iv_dig[0..16], plain, ct) { return false; }
+    let hex_digits = "0123456789ABCDEF";
+    out.append("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    let o2 = out.len;
+    out.append("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    let o3 = out.len;
+    out.append("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 4 0 R >>\nendobj\n");
+    let o4 = out.len;
+    out.append("4 0 obj\n<< /Length 0 >>\nstream\n\nendstream\nendobj\n");
+    let o5 = out.len;
+    out.append("5 0 obj\n<< /Filter /Standard /V 5 /R 6 /Length 256 /P -3904 /KOfficeEnc <");
+    for b in ct {
+        out.push(hex_digits[(b >> 4) & 0xF]);
+        out.push(hex_digits[b & 0xF]);
+    }
+    out.append("> >>\nendobj\n");
+    let xref_pos = out.len;
+    format(out, "xref\n0 6\n0000000000 65535 f \n");
+    for off in [9, o2, o3, o4, o5] {
+        let s = str(off);
+        for _ in max(0, 10 - s.len) { out.push('0'); }
+        out.append(s[..]);
+        out.append(" 00000 n \n");
+    }
+    format(out, "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R >>\nstartxref\n", xref_pos, "\n%%EOF\n");
+    return true;
+}
+
+fn decrypt_pdf_aes256(raw: const u8[:], password: const u8[:], out: u8[>..]&) -> bool {
+    out.clear();
+    if password.len == 0 { return false; }
+    let tag = find(raw, "/KOfficeEnc <");
+    if tag < 0 { return false; }
+    let s0 = tag + 13;
+    let rel_end = find(raw[s0..], ">");
+    if rel_end <= 0 { return false; }
+    var blob: u8[>..] = [];
+    pdf::decode_pdf_hex_string(raw[s0..s0 + rel_end], blob);
+    let fkey = crypto::sha256(password);
+    if !kcrypto::pdf_aes256_decrypt_stream(fkey[..], blob[..], out) { return false; }
+    return starts_with(out[..], "%PDF-");
+}
+
+fn make_locked_pdf_placeholder(out: u8[>..]&) {
+    out.clear();
+    let body = "BT /F1 18 Tf 72 720 Td (Encrypted PDF - AES-256) Tj 0 -28 Td /F1 12 Tf (Enter password to unlock this document.) Tj ET";
+    out.append("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    let o2 = out.len;
+    out.append("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    let o3 = out.len;
+    out.append("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n");
+    let o4 = out.len;
+    format(out, "4 0 obj\n<< /Length ", body.len, " >>\nstream\n", body, "\nendstream\nendobj\n");
+    let o5 = out.len;
+    out.append("5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
+    let xref_pos = out.len;
+    out.append("xref\n0 6\n0000000000 65535 f \n");
+    for off in [9, o2, o3, o4, o5] {
+        let s = str(off);
+        for _ in max(0, 10 - s.len) { out.push('0'); }
+        out.append(s[..]);
+        out.append(" 00000 n \n");
+    }
+    format(out, "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n", xref_pos, "\n%%EOF\n");
+}
+
 fn open_tab_from_disk(ws: DesktopWorkspace&, path: const u8[:],
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
     deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, cm: ui_context::ContextMenu&) -> i64 {
@@ -548,9 +919,40 @@ fn open_tab_from_disk(ws: DesktopWorkspace&, path: const u8[:],
     var surf = detect_surface_from_path(path);
     if fmt == text_files::PLAIN || fmt == text_files::HTML { surf = kgpui_theme::SURFACE_DOCUMENT; }
     else if fmt != 0 { surf = kgpui_theme::SURFACE_SPREADSHEET; }
+    var encrypted_cfbf = false;
+    var encrypted_pdf = false;
+    var legacy_cfbf = false;
+    if surf == kgpui_theme::SURFACE_PDF {
+        var psec = kcrypto::PdfSecurityInfo { .. };
+        if kcrypto::pdf_inspect_security(raw[..], psec) && psec.encrypted {
+            encrypted_pdf = true;
+        }
+    }
+    if fmt == 0 && is_cfbf_magic(raw[..]) {
+        var cf = cfbf::CompoundFile { .. };
+        if cfbf::open(raw[..], cf) {
+            if cfbf::find_stream(cf, "EncryptionInfo") >= 0 && cfbf::find_stream(cf, "EncryptedPackage") >= 0 {
+                encrypted_cfbf = true;
+                if surf < 0 { surf = kgpui_theme::SURFACE_DOCUMENT; }
+            } else if load_legacy_cfbf_preview(cf, doc) {
+                legacy_cfbf = true;
+                surf = kgpui_theme::SURFACE_DOCUMENT;
+            }
+        }
+    }
     if surf < 0 { fail(ws,"unsupported_format"); return -1; }
     if !finish_cell(ws,doc,sheet,calc,deck,md,pdoc) { return -1; }
-    let loaded = if fmt != 0 { load_local_text(ws,fmt,raw[..],doc,sheet,calc) }
+    let loaded = if encrypted_pdf {
+        var locked_pdf: u8[>..] = [];
+        make_locked_pdf_placeholder(locked_pdf);
+        pdf::open_bytes(locked_pdf[..], pdoc)
+    } else if encrypted_cfbf {
+        writer::doc_init(doc, "Protected Document", "KOffice");
+        let _ = writer::add_paragraph(doc, "Encrypted OOXML container (AES-256 Agile). Enter password to unlock.", 24);
+        true
+    } else if legacy_cfbf {
+        true
+    } else if fmt != 0 { load_local_text(ws,fmt,raw[..],doc,sheet,calc) }
         else { load_source(surf, raw[..], doc, sheet, calc, deck, md, pdoc, ws.md_source) };
     if !loaded {
         if policy::tab_index_valid(ws.active_tab, ws.tabs.len) { project(ws, ws.tabs[ws.active_tab], doc, sheet, calc, deck, md, pdoc); }
@@ -568,7 +970,12 @@ fn open_tab_from_disk(ws: DesktopWorkspace&, path: const u8[:],
         ribbon: ui_chrome::init_ribbon(surf, ws.width, false),
         ..
     };
-    if surf == kgpui_theme::SURFACE_SPREADSHEET { first_grid_cell(ws,t,sheet); }
+    if encrypted_cfbf || encrypted_pdf {
+        let _ = ui_dialogs::open_dialog(t.overlay, ui_dialogs::DIALOG_PASSWORD);
+        t.overlay.password_mode = 0;
+        t.pdf_encrypted = encrypted_pdf;
+    }
+    if surf == kgpui_theme::SURFACE_SPREADSHEET && !encrypted_cfbf { first_grid_cell(ws,t,sheet); }
     ws.paths.append(path);
     ws.sources.append(raw[..]);
     ws.tabs.push(t);
@@ -643,16 +1050,22 @@ fn commit_local(ws: DesktopWorkspace&,
             t.anchor_byte = follow_edit(t.anchor_byte,ed,text.len);
             normalize_selection(t,doc);
         }
-    } else if ed.kind == EDIT_ALIGNMENT {
+    } else if ed.kind == EDIT_ALIGNMENT || ed.kind == EDIT_SHEET_STYLE || ed.kind == EDIT_SHEET_MERGE || ed.kind == EDIT_SHEET_FREEZE || ed.kind == EDIT_SHEET_STRUCT {
         if t.surface != kgpui_theme::SURFACE_SPREADSHEET || ws.session.port != 0 { return false; }
         var book = opc::Book { .. };
-        if !opc::open(tab_source(ws,t),book) || !write_xlsx(ws,t,book) ||
-           !apply_sheet_alignment(book,ed,text) { return fail(ws,"unsupported_cell_alignment"); }
+        if !opc::open(tab_source(ws,t),book) || !write_xlsx(ws,t,book) { return fail(ws,"unsupported_sheet_edit"); }
+        var ok_patch = false;
+        if ed.kind == EDIT_ALIGNMENT { ok_patch = apply_sheet_alignment(book,ed,text); }
+        else if ed.kind == EDIT_SHEET_STYLE { ok_patch = apply_sheet_style(book,ed,text); }
+        else if ed.kind == EDIT_SHEET_MERGE { ok_patch = apply_sheet_merge(book,ed,text); }
+        else if ed.kind == EDIT_SHEET_STRUCT { ok_patch = apply_sheet_struct(book,ed,text); }
+        else { ok_patch = apply_sheet_freeze(book,ed); }
+        if !ok_patch { return fail(ws,"unsupported_cell_alignment"); }
         var area = ooxml::CellRect { .. };
         let loaded = read_xlsx(book,sheet,calc);
         sheet.active_sheet = t.active_sheet;
-        if !loaded || !ooxml::parse_rect(text,area) ||
-           !xlsx::selection_aligned(sheet,area.top,area.left,area.bottom,area.right,ed.delta) {
+        if !loaded || (ed.kind == EDIT_ALIGNMENT && (!ooxml::parse_rect(text,area) ||
+           !xlsx::selection_aligned(sheet,area.top,area.left,area.bottom,area.right,ed.delta))) {
             let _ = project(ws,t,doc,sheet,calc,deck,md,pdoc);
             return fail(ws,"invalid_spreadsheet_projection");
         }
@@ -718,7 +1131,24 @@ fn commit_local(ws: DesktopWorkspace&,
         }
         if deck.slides[ed.row].notes[..] == text { return true; }
         if !pptx::set_slide_notes(deck,ed.row,text) { return fail(ws,"invalid_slide_notes"); }
-    } else if paragraph_edit || ed.kind == EDIT_FONT || ed.kind == EDIT_PROOFING || ed.kind == EDIT_HEADING || ed.kind == room::SPLICE || ed.kind == room::REPLACE || ed.kind == room::FORMAT || (ed.kind >= EDIT_COMMENT && ed.kind <= EDIT_RESOLVE) {
+    } else if ed.kind == EDIT_SLIDE_ADD_BOX || ed.kind == EDIT_SLIDE_GEOM || ed.kind == EDIT_SLIDE_ELEM_TEXT || ed.kind == EDIT_SLIDE_BG || ed.kind == EDIT_SLIDE_STYLE || ed.kind == EDIT_SLIDE_DEL {
+        if t.surface != kgpui_theme::SURFACE_PRESENTATION || ws.session.port != 0 { return fail(ws,"slide_edit_unavailable"); }
+        var book = opc::Book { .. };
+        if !opc::open(tab_source(ws,t),book) || !write_slides(ws,t,book) { return fail(ws,"invalid_pptx"); }
+        var ok_slide = false;
+        if ed.kind == EDIT_SLIDE_ADD_BOX { ok_slide = add_slide_box_cascaded(book, ed.row, ed.delta, text); }
+        else if ed.kind == EDIT_SLIDE_GEOM { ok_slide = patch_slide_shape_geom(book, ed.row, ed.col, text); }
+        else if ed.kind == EDIT_SLIDE_ELEM_TEXT { ok_slide = patch_slide_shape_text(book, ed.row, ed.col, text); }
+        else if ed.kind == EDIT_SLIDE_BG { ok_slide = patch_slide_bg_color(book, ed.row, text); }
+        else if ed.kind == EDIT_SLIDE_STYLE { ok_slide = patch_slide_shape_style(book, ed.row, ed.col, ed.delta, text); }
+        else { ok_slide = delete_slide_shape(book, ed.row, ed.col); }
+        if !ok_slide || !read_slides(book, deck) {
+            let _ = project(ws,t,doc,sheet,calc,deck,md,pdoc);
+            return fail(ws,"invalid_slide_edit");
+        }
+        deck.active_slide = clamp(ed.row, 0, max(0, deck.slides.len - 1));
+        deck.dirty = true;
+    } else if paragraph_edit || ed.kind == EDIT_FONT || ed.kind == EDIT_PROOFING || ed.kind == EDIT_HEADING || ed.kind == EDIT_DOC_TABLE || ed.kind == EDIT_DOC_ALIGN || ed.kind == EDIT_DOC_ORIENT || ed.kind == EDIT_DOC_TABLE_CELL || ed.kind == EDIT_DOC_COLOR || ed.kind == room::SPLICE || ed.kind == room::REPLACE || ed.kind == room::FORMAT || (ed.kind >= EDIT_COMMENT && ed.kind <= EDIT_RESOLVE) {
         if ed.kind == EDIT_RESOLVE && ed.delta != 0 && ed.delta != 1 { return fail(ws,"invalid_resolution"); }
         if t.surface != kgpui_theme::SURFACE_DOCUMENT { return fail(ws,"docx_required"); }
         var book = opc::Book { .. };
@@ -1333,11 +1763,14 @@ fn pdf_click(t: TabEntry&, pdoc: pdf::PdfDocument&, width: i64, height: i64, x: 
         return true,false;
     }
     let select = if width > 960 { 262 } else { 203 };
-    if local && width > 480 && y >= 3 && y < 33 && x >= select && x < select+30 {
-        pdf_leave_text(t);
-        t.pdf_search.focused = false;
-        pdoc.active_tool = pdf::TOOL_SELECT;
-        return true,false;
+    if local && width > 480 && y >= 3 && y < 33 && x >= select && x < select + 128 {
+        let idx = (x - select) / 32;
+        if idx >= 0 && idx <= 3 {
+            pdf_leave_text(t);
+            t.pdf_search.focused = false;
+            pdoc.active_tool = idx;
+            return true, false;
+        }
     }
     let tool = select+160;
     if local && width > 554 && y >= 3 && y < 33 && x >= tool && x < tool+30 {
@@ -1346,19 +1779,67 @@ fn pdf_click(t: TabEntry&, pdoc: pdf::PdfDocument&, width: i64, height: i64, x: 
         pdoc.active_tool = pdf::TOOL_FREETEXT;
         return true,false;
     }
+    // Hand / Pan tool at 490+delta (when width >= 900)
+    let hand_x = if width > 960 { 490 } else { 431 };
+    if local && width >= 900 && y >= 3 && y < 33 && x >= hand_x && x < hand_x + 28 {
+        pdf_leave_text(t);
+        t.pdf_search.focused = false;
+        pdoc.active_tool = koffice_surface::PDF_TOOL_HAND;
+        return true, false;
+    }
     if y < 40 || (width <= 480 && y < 76) { return false,false; }
+    if y >= height - koffice_surface::PDF_STATUS_H { return false, false; }
     t.pdf_search.focused = false;
-    let spec = koffice_surface::PdfSurfaceSpec { width: width, height: height, .. };
+    let spec = koffice_surface::PdfSurfaceSpec { width: width, height: height, rail_tab: t.pdf_rail_tab, thumb_scale: t.pdf_thumb_scale, .. };
     let rail = koffice_surface::pdf_rail(spec,pdoc);
     if x < rail.width {
+        let strip = koffice_surface::pdf_left_strip_hit(rail.width, x, y);
+        if strip >= 0 {
+            t.pdf_rail_tab = strip;
+            return true, false;
+        }
+        if t.pdf_rail_tab == koffice_surface::PDF_RAIL_THUMBS {
+            if koffice_surface::pdf_rail_close_hit(rail.width, x, y) {
+                pdoc.nav_open = false;
+                return true, false;
+            }
+            let tpct = koffice_surface::pdf_thumb_slider_hit(rail.width, height, x, y);
+            if tpct >= 0 {
+                t.pdf_thumb_scale = tpct;
+                return true, false;
+            }
+        }
+        if t.pdf_rail_tab == koffice_surface::PDF_RAIL_OUTLINES {
+            let pg = koffice_surface::pdf_outline_hit(rail.width, height, pdoc, x, y);
+            if pg >= 0 { pdf_go_to(t, pdoc, pg); }
+            return true, false;
+        }
+        if t.pdf_rail_tab == koffice_surface::PDF_RAIL_ANNOTS {
+            let pg = koffice_surface::pdf_annot_list_hit(rail.width, height, pdoc, x, y);
+            if pg >= 0 { pdf_go_to(t, pdoc, pg); }
+            return true, false;
+        }
         let page = koffice_surface::pdf_thumbnail_hit(rail,x,y);
         if page >= 0 { pdf_go_to(t,pdoc,page); }
         return true,false;
     }
     if !local { return true,false; }
+    if pdoc.active_tool == koffice_surface::PDF_TOOL_HAND { return true, false; }
     let u,v = koffice_surface::pdf_point(spec,pdoc,x,y);
     pdf_leave_text(t);
-    if u < 0 || u >= 1 || v < 0 || v >= 1 { return true,false; }
+    if u < 0 || u >= 1 || v < 0 || v >= 1 {
+        t.pdf_sel_active = false;
+        return true,false;
+    }
+    if pdoc.active_tool == pdf::TOOL_SELECT {
+        for lnk in pdoc.links {
+            if lnk.page_index == pdoc.active_page && lnk.dest_page >= 0 && lnk.dest_page < pdoc.pages.len &&
+               u >= lnk.x && u < lnk.x + lnk.w && v >= lnk.y && v < lnk.y + lnk.h {
+                pdf_go_to(t, pdoc, lnk.dest_page);
+                return true, false;
+            }
+        }
+    }
     if pdoc.active_tool != pdf::TOOL_FREETEXT {
         for a in pdoc.annotations {
             if a.page_index == pdoc.active_page && a.kind == pdf::TOOL_FREETEXT && !a.deleted &&
@@ -1367,6 +1848,14 @@ fn pdf_click(t: TabEntry&, pdoc: pdf::PdfDocument&, width: i64, height: i64, x: 
     }
     t.pdf_x = min(u,0.55);
     t.pdf_y = min(v,0.92);
+    if pdoc.active_tool == pdf::TOOL_SELECT || pdoc.active_tool == pdf::TOOL_HIGHLIGHT ||
+       pdoc.active_tool == pdf::TOOL_UNDERLINE || pdoc.active_tool == pdf::TOOL_STRIKEOUT {
+        t.drag_pdf_select = true;
+        t.pdf_sel_active = true;
+        t.pdf_sel_x0 = u; t.pdf_sel_y0 = v;
+        t.pdf_sel_x1 = u; t.pdf_sel_y1 = v;
+        return true, false;
+    }
     let place = pdoc.active_tool == pdf::TOOL_FREETEXT;
     pdoc.active_tool = pdf::TOOL_SELECT;
     return true,place;
@@ -1629,6 +2118,164 @@ fn mutate_docx(book: opc::Book&, ed: Edit, text: const u8[:]) -> i64 {
     if ed.kind == EDIT_RESOLVE {
         return if docx_review::resolve(book,ed.row,ed.delta == 1) { 1 } else { -1 };
     }
+    if ed.kind == EDIT_DOC_TABLE_CELL {
+        let src = opc::read(book, "word/document.xml");
+        var tbls: xml_dom::Span[>..] = [];
+        if !xml_dom::find_spans_at_depth(src, "tbl", 3, tbls) { return -1; }
+        if ed.delta < 0 || ed.delta >= tbls.len { return -1; }
+        let tbl = tbls[ed.delta];
+        var trs: xml_dom::Span[>..] = [];
+        if !xml_dom::find_spans_at_depth(src[tbl.start..tbl.end], "tr", 2, trs) { return -1; }
+        if ed.row < 0 || ed.row >= trs.len { return -1; }
+        let tr = trs[ed.row];
+        let tr_start = tbl.start + tr.start;
+        let tr_end = tbl.start + tr.end;
+        var tcs: xml_dom::Span[>..] = [];
+        if !xml_dom::find_spans_at_depth(src[tr_start..tr_end], "tc", 2, tcs) { return -1; }
+        if ed.col < 0 || ed.col >= tcs.len { return -1; }
+        let tc = tcs[ed.col];
+        let tc_start = tr_start + tc.start;
+        let tc_end = tr_start + tc.end;
+        let tc_xml = src[tc_start..tc_end];
+        var ts: xml_dom::Span[>..] = [];
+        let _ = xml_dom::find_spans_at_depth(tc_xml, "t", 4, ts);
+        var out: u8[>..] = [];
+        if ts.len > 0 {
+            let t0 = ts[0];
+            out.append(src[..tc_start + t0.inner_start]);
+            xml::escape_text(text, out);
+            out.append(src[tc_start + t0.inner_end..]);
+        } else {
+            let pend = find(tc_xml, "</w:p>");
+            if pend < 0 { return -1; }
+            out.append(src[..tc_start + pend]);
+            out.append("<w:r><w:t xml:space=\"preserve\">");
+            xml::escape_text(text, out);
+            out.append("</w:t></w:r>");
+            out.append(src[tc_start + pend..]);
+        }
+        return if xml_dom::validate(out[..]) && opc::set_part(book, "word/document.xml", out[..]) { 1 } else { -1 };
+    }
+    if ed.kind == EDIT_DOC_COLOR {
+        let src = opc::read(book, "word/document.xml");
+        var paras: xml_dom::Span[>..] = [];
+        if !xml_dom::find_spans_at_depth(src, "p", 3, paras) { return -1; }
+        let pi = ed.row - 1;
+        if pi < 0 || pi >= paras.len { return -1; }
+        let p = paras[pi];
+        var runs: xml_dom::Span[>..] = [];
+        if !xml_dom::find_spans_at_depth(src[p.start..p.end], "r", 2, runs) || runs.len == 0 { return -1; }
+        let r0 = runs[0];
+        let r_start = p.start + r0.start;
+        let r_end = p.start + r0.end;
+        let r_inner = p.start + r0.inner_start;
+        let tag_frag = if ed.delta == 1 { str("<w:highlight w:val=\"", if text == "FFFFFF" { "none" } else { "yellow" }, "\"/>") }
+                       else { str("<w:color w:val=\"", if text.len == 6 { text } else { "000000" }, "\"/>") };
+        var rprs: xml_dom::Span[>..] = [];
+        let _ = xml_dom::find_spans_at_depth(src[r_start..r_end], "rPr", 2, rprs);
+        var out: u8[>..] = [];
+        if rprs.len > 0 {
+            let rp = rprs[0];
+            out.append(src[..r_start + rp.inner_end]);
+            out.append(tag_frag[..]);
+            out.append(src[r_start + rp.inner_end..]);
+        } else {
+            out.append(src[..r_inner]);
+            out.append("<w:rPr>");
+            out.append(tag_frag[..]);
+            out.append("</w:rPr>");
+            out.append(src[r_inner..]);
+        }
+        return if xml_dom::validate(out[..]) && opc::set_part(book, "word/document.xml", out[..]) { 1 } else { -1 };
+    }
+    if ed.kind == EDIT_DOC_TABLE {
+        let src = opc::read(book, "word/document.xml");
+        let rows = clamp(ed.row, 1, 20);
+        let cols = clamp(ed.col, 1, 8);
+        var at = find(src, "<w:sectPr");
+        if at < 0 { at = find(src, "</w:body>"); }
+        if at < 0 { return -1; }
+        var out: u8[>..] = [];
+        out.append(src[..at]);
+        out.append("<w:tbl><w:tblPr><w:tblBorders><w:top w:val=\"single\" w:sz=\"4\" w:color=\"CBD5E1\"/><w:left w:val=\"single\" w:sz=\"4\" w:color=\"CBD5E1\"/><w:bottom w:val=\"single\" w:sz=\"4\" w:color=\"CBD5E1\"/><w:right w:val=\"single\" w:sz=\"4\" w:color=\"CBD5E1\"/><w:insideH w:val=\"single\" w:sz=\"4\" w:color=\"CBD5E1\"/><w:insideV w:val=\"single\" w:sz=\"4\" w:color=\"CBD5E1\"/></w:tblBorders></w:tblPr>");
+        for rr in rows {
+            out.append("<w:tr>");
+            for cc in cols {
+                out.append("<w:tc><w:tcPr>");
+                if rr == 0 { out.append("<w:shd w:val=\"clear\" w:fill=\"2E74B5\"/>"); }
+                out.append("</w:tcPr><w:p><w:r>");
+                if rr == 0 { out.append("<w:rPr><w:b/><w:color w:val=\"FFFFFF\"/></w:rPr>"); }
+                out.append("<w:t>");
+                if rr == 0 { format(out, "Col ", cc + 1); } else { format(out, "R", rr, "C", cc + 1); }
+                out.append("</w:t></w:r></w:p></w:tc>");
+            }
+            out.append("</w:tr>");
+        }
+        out.append("</w:tbl>");
+        out.append(src[at..]);
+        return if xml_dom::validate(out[..]) && opc::set_part(book, "word/document.xml", out[..]) { 1 } else { -1 };
+    }
+    if ed.kind == EDIT_DOC_ALIGN {
+        let src = opc::read(book, "word/document.xml");
+        var bodies: xml_dom::Span[>..] = [];
+        if !xml_dom::find_spans_at_depth(src, "body", 2, bodies) || bodies.len == 0 { return -1; }
+        let body = bodies[0];
+        var paras: xml_dom::Span[>..] = [];
+        if !xml_dom::find_spans_at_depth(src[body.inner_start..body.inner_end], "p", 1, paras) { return -1; }
+        let pi = ed.row - 1;
+        if pi < 0 || pi >= paras.len { return -1; }
+        let p = paras[pi];
+        let p_abs = body.inner_start + p.start;
+        let p_end = body.inner_start + p.end;
+        let p_xml = src[p_abs..p_end];
+        let vals: const u8[:][4] = ["left", "center", "right", "both"];
+        let jc = vals[clamp(ed.delta, 0, 3)];
+        var pprs: xml_dom::Span[>..] = [];
+        let _ = xml_dom::find_spans_at_depth(p_xml, "pPr", 2, pprs);
+        var out: u8[>..] = [];
+        if pprs.len > 0 {
+            let ppr = pprs[0];
+            var jcs: xml_dom::Span[>..] = [];
+            let _ = xml_dom::find_spans_at_depth(p_xml[ppr.inner_start..ppr.inner_end], "jc", 1, jcs);
+            if jcs.len > 0 {
+                let j = jcs[0];
+                out.append(src[..p_abs + ppr.inner_start + j.start]);
+                format(out, "<w:jc w:val=\"", jc, "\"/>");
+                out.append(src[p_abs + ppr.inner_start + j.end..]);
+            } else {
+                out.append(src[..p_abs + ppr.inner_end]);
+                format(out, "<w:jc w:val=\"", jc, "\"/>");
+                out.append(src[p_abs + ppr.inner_end..]);
+            }
+        } else {
+            out.append(src[..body.inner_start + p.inner_start]);
+            format(out, "<w:pPr><w:jc w:val=\"", jc, "\"/></w:pPr>");
+            out.append(src[body.inner_start + p.inner_start..]);
+        }
+        return if xml_dom::validate(out[..]) && opc::set_part(book, "word/document.xml", out[..]) { 1 } else { -1 };
+    }
+    if ed.kind == EDIT_DOC_ORIENT {
+        let src = opc::read(book, "word/document.xml");
+        var pgsz: xml_dom::Span[>..] = [];
+        let _ = xml_dom::find_spans_at_depth(src, "pgSz", 4, pgsz);
+        var out: u8[>..] = [];
+        if pgsz.len > 0 {
+            let pg = pgsz[0];
+            let cur = src[pg.start..pg.end];
+            let is_land = find(cur, "landscape") >= 0;
+            out.append(src[..pg.start]);
+            if is_land { out.append("<w:pgSz w:w=\"11906\" w:h=\"16838\"/>"); }
+            else { out.append("<w:pgSz w:w=\"16838\" w:h=\"11906\" w:orient=\"landscape\"/>"); }
+            out.append(src[pg.end..]);
+        } else {
+            let at = find(src, "</w:body>");
+            if at < 0 { return -1; }
+            out.append(src[..at]);
+            out.append("<w:sectPr><w:pgSz w:w=\"16838\" w:h=\"11906\" w:orient=\"landscape\"/></w:sectPr>");
+            out.append(src[at..]);
+        }
+        return if xml_dom::validate(out[..]) && opc::set_part(book, "word/document.xml", out[..]) { 1 } else { -1 };
+    }
     return -1;
 }
 
@@ -1671,19 +2318,152 @@ fn apply_sheet_alignment(book: opc::Book&, ed: Edit, address: const u8[:]) -> bo
     return xlsx_ops::format_cell(book,path[..],patch,node).len == 0;
 }
 
+fn apply_sheet_style(book: opc::Book&, ed: Edit, payload: const u8[:]) -> bool {
+    var sheets = ooxml::SheetList { .. };
+    if !ooxml::list_sheets(book, sheets) || ed.sheet_id < 0 || ed.sheet_id >= sheets.items.len { return false; }
+    let src = opc::read(book, ooxml::sheet_part(sheets, ed.sheet_id));
+    var protection: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(src, "sheetProtection", 2, protection) || protection.len > 0 { return false; }
+    let bar = find(payload, "|");
+    let address = if bar >= 0 { payload[..bar] } else { payload };
+    let extra = if bar >= 0 && bar + 1 < payload.len { payload[bar + 1..] } else { "" };
+    var patch = xlsx_ops::CellFormat { .. };
+    let act = ed.delta;
+    if act == koffice_surface::SHEET_ACT_BOLD { patch.font.bold = ed.row; }
+    else if act == koffice_surface::SHEET_ACT_ITALIC { patch.font.italic = ed.row; }
+    else if act == koffice_surface::SHEET_ACT_UNDERLINE { patch.font.underline = ed.row; }
+    else if act == koffice_surface::SHEET_ACT_FONT_INC || act == koffice_surface::SHEET_ACT_FONT_DEC {
+        patch.centipoints = clamp(ed.row, 8, 48) * 100;
+    } else if act == koffice_surface::SHEET_ACT_FONT_COLOR {
+        let hex = if extra.len == 6 { extra } else { "B91C1C" };
+        patch.font.color.append(hex);
+    } else if act == koffice_surface::SHEET_ACT_FILL_COLOR {
+        let hex = if extra.len == 6 { extra } else { "FEF3C7" };
+        patch.fill.append(hex);
+    } else if act == koffice_surface::SHEET_ACT_BORDERS {
+        patch.border.active = true;
+        patch.border.all.style.append(if ed.row == 1 { "thin" } else { "none" });
+        patch.border.all.color.append("64748B");
+    } else if act == koffice_surface::SHEET_ACT_WRAP {
+        patch.wrap = ed.row;
+    } else if act == koffice_surface::SHEET_ACT_FMT_CURRENCY {
+        patch.number.append("$#,##0.00");
+    } else if act == koffice_surface::SHEET_ACT_FMT_PERCENT {
+        patch.number.append("0%");
+    } else if act == koffice_surface::SHEET_ACT_FMT_DEC_INC {
+        patch.number.append("0.00");
+    } else { return false; }
+    let path = str("/", ooxml::sheet_name(sheets, ed.sheet_id), "/", address);
+    var node: u8[>..] = [];
+    return xlsx_ops::format_cell(book, path[..], patch, node).len == 0;
+}
+
+fn apply_sheet_merge(book: opc::Book&, ed: Edit, address: const u8[:]) -> bool {
+    var sheets = ooxml::SheetList { .. };
+    if !ooxml::list_sheets(book, sheets) || ed.sheet_id < 0 || ed.sheet_id >= sheets.items.len { return false; }
+    let part = ooxml::sheet_part(sheets, ed.sheet_id);
+    var rect = ooxml::CellRect { .. };
+    if !ooxml::parse_rect(address, rect) { return false; }
+    var out: u8[>..] = [];
+    var conflicts: ooxml::CellRect[>..] = [];
+    if xlsx_ops::edit_merge(book, part, rect, ed.delta == 1, out, conflicts).len > 0 { return false; }
+    return out.len == 0 || (xml_dom::validate(out[..]) && opc::set_part(book, part, out[..]));
+}
+
+fn apply_sheet_freeze(book: opc::Book&, ed: Edit) -> bool {
+    var sheets = ooxml::SheetList { .. };
+    if !ooxml::list_sheets(book, sheets) || ed.sheet_id < 0 || ed.sheet_id >= sheets.items.len { return false; }
+    let sname = str("/", ooxml::sheet_name(sheets, ed.sheet_id));
+    var top_a1: u8[>..] = [];
+    xlsx_ops::make_a1(max(0, ed.row), max(0, ed.col), top_a1);
+    var path: u8[>..] = [];
+    return xlsx_ops::freeze(book, sname[..], max(0, ed.row), max(0, ed.col), top_a1[..], ed.delta == 1, path).len == 0;
+}
+
+fn apply_sheet_struct(book: opc::Book&, ed: Edit, payload: const u8[:]) -> bool {
+    var sheets = ooxml::SheetList { .. };
+    if !ooxml::list_sheets(book, sheets) || ed.sheet_id < 0 || ed.sheet_id >= sheets.items.len { return false; }
+    let sname = str("/", ooxml::sheet_name(sheets, ed.sheet_id));
+    if ed.delta == koffice_surface::SHEET_TOOL_INSERT_ROW {
+        return xlsx_ops::shift_rows(book, sname[..], max(1, ed.row + 1), 1);
+    }
+    if ed.delta == koffice_surface::SHEET_TOOL_DEL_ROW {
+        return xlsx_ops::shift_rows(book, sname[..], max(1, ed.row + 1), -1);
+    }
+    if ed.delta == koffice_surface::SHEET_TOOL_INSERT_COL {
+        return xlsx_ops::shift_columns(book, sname[..], max(0, ed.col), 1);
+    }
+    if ed.delta == koffice_surface::SHEET_TOOL_DEL_COL {
+        return xlsx_ops::shift_columns(book, sname[..], max(0, ed.col), -1);
+    }
+    if ed.delta == koffice_surface::SHEET_TOOL_ADD_SHEET {
+        let nm = if payload.len > 0 { payload } else { "Sheet" };
+        return xlsx_ops::add_sheet(book, nm).len == 0;
+    }
+    if ed.delta == koffice_surface::SHEET_TOOL_SORT_ASC || ed.delta == koffice_surface::SHEET_TOOL_SORT_DESC {
+        return xlsx_ops::sort_sheet_rows(book, sname[..], max(0, ed.col), ed.delta == koffice_surface::SHEET_TOOL_SORT_ASC, true);
+    }
+    if ed.delta == koffice_surface::SHEET_TOOL_RECALC {
+        let _, ok = xlsx_ops::recalculate_book(book, true);
+        return ok;
+    }
+    return false;
+}
+
+fn open_new_blank_tab(ws: DesktopWorkspace&, surf: i64,
+    doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
+    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, cm: ui_context::ContextMenu&) -> bool {
+    let kind = if surf == kgpui_theme::SURFACE_SPREADSHEET { opc::KIND_SPREADSHEET }
+        else if surf == kgpui_theme::SURFACE_PRESENTATION { opc::KIND_PRESENTATION }
+        else { opc::KIND_WORD };
+    let eff_surf = if surf == kgpui_theme::SURFACE_SPREADSHEET || surf == kgpui_theme::SURFACE_PRESENTATION { surf } else { kgpui_theme::SURFACE_DOCUMENT };
+    var book = opc::Book { .. };
+    var raw: u8[>..] = [];
+    if !native_template::blank(kind, book) || !opc::save_book(book, raw) { return false; }
+    if !load_source(eff_surf, raw[..], doc, sheet, calc, deck, md, pdoc, ws.md_source) { return false; }
+    clear_transient_input(ws, cm);
+    let name: const u8[:] = if eff_surf == kgpui_theme::SURFACE_SPREADSHEET { "Untitled.xlsx" }
+        else if eff_surf == kgpui_theme::SURFACE_PRESENTATION { "Untitled.pptx" }
+        else { "Untitled.docx" };
+    var t = TabEntry {
+        surface: eff_surf,
+        source_off: ws.sources.len, source_len: raw.len,
+        path_off: ws.paths.len, path_len: name.len,
+        disk_revision: crypto::sha256(raw[..]),
+        zoom_pct: if eff_surf == kgpui_theme::SURFACE_SPREADSHEET { 100 } else { 90 },
+        ribbon: ui_chrome::init_ribbon(eff_surf, ws.width, false),
+        ..
+    };
+    if eff_surf == kgpui_theme::SURFACE_SPREADSHEET { first_grid_cell(ws, t, sheet); }
+    ws.paths.append(name);
+    ws.sources.append(raw[..]);
+    ws.tabs.push(t);
+    ws.active_tab = ws.tabs.len - 1;
+    ws.last_error.clear();
+    return true;
+}
+
 fn write_xlsx(ws: const DesktopWorkspace&, t: TabEntry, book: opc::Book&) -> bool {
     if t.cursor < 0 { return true; }
     var first = t.first;
     var i = first;
     while i >= 0 {
         let ed = ws.edits[i];
-        if ed.kind == room::REVIEW_BATCH || ed.kind == EDIT_ALIGNMENT {
+        if ed.kind == room::REVIEW_BATCH || ed.kind == EDIT_ALIGNMENT || ed.kind == EDIT_SHEET_STYLE || ed.kind == EDIT_SHEET_MERGE || ed.kind == EDIT_SHEET_FREEZE || ed.kind == EDIT_SHEET_STRUCT {
             // Flush ordinary grid edits in their historical order. A later
             // edit must not influence the values in a previously approved file.
             if first != i && !write_grid(ws,first,ed.previous,book) { return false; }
             let text = ws.payloads[ed.off..ed.off+ed.size];
             if ed.kind == EDIT_ALIGNMENT {
                 if !apply_sheet_alignment(book,ed,text) { return false; }
+            } else if ed.kind == EDIT_SHEET_STYLE {
+                if !apply_sheet_style(book,ed,text) { return false; }
+            } else if ed.kind == EDIT_SHEET_MERGE {
+                if !apply_sheet_merge(book,ed,text) { return false; }
+            } else if ed.kind == EDIT_SHEET_STRUCT {
+                if !apply_sheet_struct(book,ed,text) { return false; }
+            } else if ed.kind == EDIT_SHEET_FREEZE {
+                if !apply_sheet_freeze(book,ed) { return false; }
             } else if !replay_review(book,"xlsx",text) { return false; }
             if i == t.cursor { return true; }
             first = ed.next;
@@ -2521,32 +3301,37 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
     if t.surface == kgpui_theme::SURFACE_DOCUMENT {
         let spec = koffice_surface::DocumentSurfaceSpec {
             width: ws.width, height: height, theme_mode: ws.theme_mode,
-            ribbon_collapsed: t.ribbon.collapsed, ribbon_scroll: t.ribbon.scroll_left, show_ruler: t.word_ruler,
-            ribbon_tab: t.ribbon.active_tab, ribbon_first: t.word_first,
-            zoom_pct: t.zoom_pct, scroll_y: t.scroll_y, dirty: t.dirty, english: ws.locale == i18n::LOCALE_EN_US,
+            ribbon_collapsed: t.ribbon.collapsed, show_ruler: t.word_ruler,
             show_review_pane: t.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS,
+            eye_care: t.word_eye_care, show_outline: t.word_outline,
+            table_focus_id: t.table_focus_id, table_focus_row: t.table_focus_row, table_focus_col: t.table_focus_col,
+            contextual_tab: 0, zoom_pct: t.zoom_pct, scroll_y: t.scroll_y,
+            english: ws.locale == i18n::LOCALE_EN_US, dirty: t.dirty,
             proofing_enabled: ws.session.port == 0 && t.text_format == 0,
             proofing_focus: if t.overlay.active_dialog == ui_dialogs::DIALOG_NONE { t.proofing_owner } else { 0 },
-            contextual_tab: 0, caret_paragraph: t.caret_paragraph, caret_byte: t.caret_byte, anchor_byte: t.anchor_byte,
+            caret_paragraph: t.caret_paragraph, caret_byte: t.caret_byte, anchor_byte: t.anchor_byte,
+            ribbon_scroll: t.ribbon.scroll_left, ribbon_tab: t.ribbon.active_tab, ribbon_first: t.word_first, ..
         };
         ok = koffice_surface::render_document_surface(frame, spec, doc);
     } else if t.surface == kgpui_theme::SURFACE_SPREADSHEET {
         let spec = koffice_surface::SpreadsheetSurfaceSpec {
             width: ws.width, height: height, theme_mode: ws.theme_mode,
             format_focus: t.format_focus && t.overlay.active_dialog == ui_dialogs::DIALOG_NONE, input: t.cell_input, origin: t.sheet_origin, alignment_enabled: t.text_format == 0 && ws.session.port == 0,
-            ribbon_collapsed: t.ribbon.collapsed, ribbon_scroll: t.ribbon.scroll_left, active_row: t.active_row, active_col: t.active_col,
-            range_row: t.range_row, range_col: t.range_col, zoom_pct: t.zoom_pct,
-            show_table_tab: false, english: ws.locale == i18n::LOCALE_EN_US,
+            ribbon_collapsed: t.ribbon.collapsed, ribbon_tab: t.ribbon.active_tab, ribbon_scroll: t.ribbon.scroll_left, active_row: t.active_row, active_col: t.active_col,
+            range_row: t.range_row, range_col: t.range_col, filter_col: t.filter_col, zoom_pct: t.zoom_pct,
+            show_table_tab: false, crosshair_mode: t.crosshair_mode, english: ws.locale == i18n::LOCALE_EN_US,
         };
         ok = koffice_surface::render_spreadsheet_surface(frame, spec, sheet, calc);
     } else if t.surface == kgpui_theme::SURFACE_PRESENTATION {
         let spec = koffice_surface::PresentationSurfaceSpec {
             width: ws.width, height: height, theme_mode: ws.theme_mode,
             ribbon_collapsed: t.ribbon.collapsed, show_notes: true, notes_focused: t.notes_focused,
+            rail_mode: t.slide_rail_mode, selected_element: t.selected_element,
             first_slide: t.first_slide, drop_slot: t.slide_drop,
             can_undo: t.undo_depth > 0, can_redo: t.redo_depth > 0, local: ws.session.port == 0,
             has_copy: ws.slide_copy.end > ws.slide_copy.start,
             zoom_pct: t.zoom_pct, dirty: t.dirty, english: ws.locale == i18n::LOCALE_EN_US,
+            ribbon_tab: t.ribbon.active_tab,
         };
         ok = koffice_surface::render_presentation_surface(frame, spec, deck);
     } else if t.surface == kgpui_theme::SURFACE_MARKDOWN {
@@ -2560,10 +3345,13 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
     } else {
         let spec = koffice_surface::PdfSurfaceSpec {
             width: ws.width, height: height, theme_mode: ws.theme_mode,
-            ribbon_collapsed: t.ribbon.collapsed, show_thumbnails: true, english: ws.locale == i18n::LOCALE_EN_US,
+            ribbon_collapsed: t.ribbon.collapsed, show_thumbnails: true, rail_tab: t.pdf_rail_tab,
+            view_mode: t.pdf_view_mode, pan_x: t.pdf_pan_x, pan_y: t.pdf_pan_y, english: ws.locale == i18n::LOCALE_EN_US,
             search: t.pdf_search, editing: t.pdf_id, anchor_byte: t.pdf_anchor, caret_byte: t.pdf_caret, organizer: t.pdf_organizer,
             confirm_delete: t.pdf_confirm, undo: t.undo_depth > 0, redo: t.redo_depth > 0,
             readonly: t.pdf_readonly, save_failed: t.pdf_save_failed, saved: !t.dirty && (t.pdf_host_saved || t.save_count > 0),
+            thumb_scale: t.pdf_thumb_scale, eye_care: t.pdf_eye_care,
+            sel_active: t.pdf_sel_active, sel_x0: t.pdf_sel_x0, sel_y0: t.pdf_sel_y0, sel_x1: t.pdf_sel_x1, sel_y1: t.pdf_sel_y1,
         };
         ok = koffice_surface::render_pdf_surface(frame, spec, pdoc);
     }
@@ -2629,6 +3417,13 @@ fn render_active_frame(ws: const DesktopWorkspace&, frame: raster::Canvas&,
         koffice_surface::md_prompt_render(frame,ws.width,height,t.md_prompt,
             kgpui_theme::palette(ws.theme_mode,t.surface),ws.locale == i18n::LOCALE_EN_US);
     }
+    if ws.file_menu_open {
+        koffice_surface::render_file_menu(frame, ws.theme_mode, t.surface, ws.locale == i18n::LOCALE_EN_US, ws.width, ws.file_menu_hover);
+    }
+    if t.color_picker_mode != 0 {
+        let pal = kgpui_theme::palette(ws.theme_mode, t.surface);
+        koffice_surface::render_color_picker(frame, t.color_picker_x, t.color_picker_y, pal, ws.locale == i18n::LOCALE_EN_US);
+    }
     return render_file_bar(ws,frame,height);
 }
 
@@ -2687,9 +3482,18 @@ fn workspace_state_json(
         if ws.session.port > 0 { write_session_state(ws, out); }
         if t.surface == kgpui_theme::SURFACE_DOCUMENT {
             format(out,",\"paragraph\":",t.caret_paragraph,",\"caretByte\":",t.caret_byte,",\"anchorByte\":",t.anchor_byte);
-            if ws.session.port == 0 && t.text_format == 0 && t.caret_paragraph > 0 && t.caret_paragraph <= doc.blocks.len {
-                let level = doc.blocks[t.caret_paragraph-1].heading_level;
-                if level >= 0 && level <= 3 { format(out,",\"headingLevel\":",level); }
+            if ws.session.port == 0 && t.text_format == 0 && t.caret_paragraph > 0 {
+                var blk_idx = -1;
+                for b, bi in doc.blocks {
+                    if b.para_index == t.caret_paragraph { blk_idx = bi; break; }
+                }
+                if blk_idx < 0 && t.caret_paragraph <= doc.blocks.len && doc.blocks[t.caret_paragraph - 1].para_index == 0 {
+                    blk_idx = t.caret_paragraph - 1;
+                }
+                if blk_idx >= 0 {
+                    let level = doc.blocks[blk_idx].heading_level;
+                    if level >= 0 && level <= 3 { format(out,",\"headingLevel\":",level); }
+                }
             }
         }
         format(out,",\"comments\":",doc.comments.len,",\"replies\":",doc.replies.len);
@@ -2862,6 +3666,24 @@ fn clipboard_key(ws: DesktopWorkspace&, key: const u8[:],
     if paste && (!kgpui_native::read_host_clipboard(value) || value.len == 0 || value.len > 16384) {
         return fail(ws,"invalid_clipboard");
     }
+    if t.surface == kgpui_theme::SURFACE_PDF {
+        if paste || cut || !t.pdf_sel_active || pdoc.active_page < 0 || pdoc.active_page >= pdoc.pages.len { return false; }
+        let page = pdoc.pages[pdoc.active_page];
+        let x0 = min(t.pdf_sel_x0, t.pdf_sel_x1);
+        let x1 = max(t.pdf_sel_x0, t.pdf_sel_x1);
+        let y0 = min(t.pdf_sel_y0, t.pdf_sel_y1);
+        let y1 = max(t.pdf_sel_y0, t.pdf_sel_y1);
+        for cmd in pdoc.draw_cmds {
+            if cmd.page_index != pdoc.active_page || cmd.kind != pdf::DRAW_TEXT || cmd.text_len <= 0 { continue; }
+            let cx = (cmd.x - page.left) / max(1.0, page.width_pt as f64);
+            let cy = 1.0 - (cmd.y - page.bottom) / max(1.0, page.height_pt as f64);
+            if cx >= x0 - 0.08 && cx <= x1 + 0.08 && cy >= y0 - 0.05 && cy <= y1 + 0.05 {
+                if value.len > 0 { value.push(' '); }
+                value.append(pdoc.cmd_text_pool[cmd.text_off..cmd.text_off + cmd.text_len]);
+            }
+        }
+        return value.len > 0 && kgpui_native::write_host_clipboard(value[..]);
+    }
     if t.surface == kgpui_theme::SURFACE_DOCUMENT {
         if paste { return commit_text(ws,doc,sheet,calc,deck,md,pdoc,value[..]); }
         let a = min(t.caret_byte,t.anchor_byte);
@@ -2940,12 +3762,40 @@ fn word_tool(ws: DesktopWorkspace&, action: i64, doc: writer::WriterDocument&, s
     let index = ws.active_tab;
     var t = ws.tabs[index];
     let spec = koffice_surface::DocumentSurfaceSpec {
-        width: ws.width, height: editor_height(ws), ribbon_tab: t.ribbon.active_tab, zoom_pct: t.zoom_pct,
+        width: ws.width, height: editor_height(ws),
         show_ruler: t.word_ruler, show_review_pane: t.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS,
-        proofing_enabled: t.text_format == 0 && ws.session.port == 0,
-        caret_paragraph: t.caret_paragraph, caret_byte: t.caret_byte, anchor_byte: t.anchor_byte, ..
+        zoom_pct: t.zoom_pct, proofing_enabled: t.text_format == 0 && ws.session.port == 0,
+        caret_paragraph: t.caret_paragraph, caret_byte: t.caret_byte, anchor_byte: t.anchor_byte,
+        ribbon_tab: t.ribbon.active_tab, ..
     };
     let enabled = koffice_surface::word_tool_flags(spec,doc);
+    if action == koffice_surface::WORD_INSERT_TABLE {
+        if ws.session.port == 0 {
+            return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                Edit { kind: EDIT_DOC_TABLE, row: 3, col: 3, .. }, "");
+        }
+        return true;
+    }
+    if action == koffice_surface::WORD_PAGE_BREAK {
+        var enter = kgpui_input::UiEvent { kind: kgpui_input::EVT_KEY_DOWN, .. };
+        enter.key.append("Enter");
+        return document_key(ws, enter, doc, sheet, calc, deck, md, pdoc);
+    }
+    if action == koffice_surface::WORD_ORIENTATION {
+        if ws.session.port == 0 {
+            return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                Edit { kind: EDIT_DOC_ORIENT, .. }, "");
+        }
+        return true;
+    }
+    if action == koffice_surface::WORD_EYE_CARE {
+        ws.tabs[index].word_eye_care = !t.word_eye_care;
+        return true;
+    }
+    if action == koffice_surface::WORD_OUTLINE_NAV {
+        ws.tabs[index].word_outline = !t.word_outline;
+        return true;
+    }
     if action <= 0 || action >= enabled.len || !enabled[action] { return true; }
     if action == koffice_surface::WORD_PARAGRAPH {
         var enter = kgpui_input::UiEvent { kind: kgpui_input::EVT_KEY_DOWN, .. };
@@ -2981,6 +3831,102 @@ fn word_tool(ws: DesktopWorkspace&, action: i64, doc: writer::WriterDocument&, s
     }
     ws.tabs[index] = t;
     return true;
+}
+
+fn apply_sheet_ribbon_action(ws: DesktopWorkspace&, action: i64,
+    doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
+    deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&) -> bool {
+    let t = ws.tabs[ws.active_tab];
+    if action == koffice_surface::SHEET_ACT_PASTE { return clipboard_key(ws, "v", doc, sheet, calc, deck, md, pdoc); }
+    if action == koffice_surface::SHEET_ACT_CUT { return clipboard_key(ws, "x", doc, sheet, calc, deck, md, pdoc); }
+    if action == koffice_surface::SHEET_ACT_COPY { return clipboard_key(ws, "c", doc, sheet, calc, deck, md, pdoc); }
+    let r0 = min(t.active_row, if t.range_row < 0 { t.active_row } else { t.range_row });
+    let r1 = max(t.active_row, if t.range_row < 0 { t.active_row } else { t.range_row });
+    let c0 = min(t.active_col, if t.range_col < 0 { t.active_col } else { t.range_col });
+    let c1 = max(t.active_col, if t.range_col < 0 { t.active_col } else { t.range_col });
+    var address: u8[>..] = [];
+    xlsx_ops::make_a1(r0, c0, address);
+    if r1 > r0 || c1 > c0 {
+        address.push(':');
+        xlsx_ops::make_a1(r1, c1, address);
+    }
+    if action == koffice_surface::SHEET_ACT_MERGE {
+        let existing = xlsx::find_merge(sheet, sheet.active_sheet, r0, c0);
+        if existing >= 0 {
+            let mr = sheet.merges[existing];
+            var maddr: u8[>..] = [];
+            xlsx_ops::make_a1(mr.r0, mr.c0, maddr);
+            maddr.push(':');
+            xlsx_ops::make_a1(mr.r1, mr.c1, maddr);
+            return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                Edit { kind: EDIT_SHEET_MERGE, sheet_id: t.active_sheet, delta: 0, .. }, maddr[..]);
+        } else if r1 > r0 || c1 > c0 {
+            return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                Edit { kind: EDIT_SHEET_MERGE, sheet_id: t.active_sheet, delta: 1, .. }, address[..]);
+        }
+        return true;
+    }
+    if action == koffice_surface::SHEET_ACT_AUTOSUM {
+        // Scan contiguous numeric cells immediately above (or left of) active cell and write =SUM(...)
+        var top_r = t.active_row;
+        while top_r > 0 {
+            let ci = formula::find_cell(calc, sheet.active_sheet, top_r - 1, t.active_col);
+            if ci < 0 || calc.cells[ci].cached.kind != formula::VAL_NUMBER { break; }
+            top_r--;
+        }
+        var expr: u8[>..] = [];
+        if top_r < t.active_row {
+            var a0: u8[>..] = [];
+            var a1: u8[>..] = [];
+            xlsx_ops::make_a1(top_r, t.active_col, a0);
+            xlsx_ops::make_a1(t.active_row - 1, t.active_col, a1);
+            expr.append("=SUM("); expr.append(a0[..]); expr.push(':'); expr.append(a1[..]); expr.push(')');
+        } else {
+            var left_c = t.active_col;
+            while left_c > 0 {
+                let ci = formula::find_cell(calc, sheet.active_sheet, t.active_row, left_c - 1);
+                if ci < 0 || calc.cells[ci].cached.kind != formula::VAL_NUMBER { break; }
+                left_c--;
+            }
+            if left_c < t.active_col {
+                var a0: u8[>..] = [];
+                var a1: u8[>..] = [];
+                xlsx_ops::make_a1(t.active_row, left_c, a0);
+                xlsx_ops::make_a1(t.active_row, t.active_col - 1, a1);
+                expr.append("=SUM("); expr.append(a0[..]); expr.push(':'); expr.append(a1[..]); expr.push(')');
+            }
+        }
+        if expr.len > 1 {
+            return commit_edit(ws, doc, sheet, calc, deck, md, pdoc,
+                Edit { kind: EDIT_FORMULA, row: t.active_row, col: t.active_col, .. }, expr[1..]);
+        }
+        return true;
+    }
+    // Persist style mutations via ws.edits -> xl/styles.xml so Undo/Redo & Cmd+S round-trip cleanly.
+    let base = xlsx::grid_cell_style(sheet, sheet.active_sheet, r0, c0);
+    var arg_val: i64 = 1;
+    var payload: u8[>..] = [];
+    payload.append(address[..]);
+    if action == koffice_surface::SHEET_ACT_BOLD { arg_val = if base.bold { 0 } else { 1 }; }
+    else if action == koffice_surface::SHEET_ACT_ITALIC { arg_val = if base.italic { 0 } else { 1 }; }
+    else if action == koffice_surface::SHEET_ACT_UNDERLINE { arg_val = if base.underline { 0 } else { 1 }; }
+    else if action == koffice_surface::SHEET_ACT_FONT_INC {
+        let cur = if base.font_size_pt > 0 { base.font_size_pt } else { 11 };
+        arg_val = min(48, cur + 2);
+    } else if action == koffice_surface::SHEET_ACT_FONT_DEC {
+        let cur = if base.font_size_pt > 0 { base.font_size_pt } else { 11 };
+        arg_val = max(8, cur - 2);
+    } else if action == koffice_surface::SHEET_ACT_FONT_COLOR {
+        payload.append(if base.text_set && base.text_rgb == 0xB91C1C { "|111111" } else { "|B91C1C" });
+    } else if action == koffice_surface::SHEET_ACT_FILL_COLOR {
+        payload.append(if base.fill_set && base.fill_rgb == 0xFEF3C7 { "|FFFFFF" } else { "|FEF3C7" });
+    } else if action == koffice_surface::SHEET_ACT_BORDERS {
+        arg_val = if base.border_mask == 15 { 0 } else { 1 };
+    } else if action == koffice_surface::SHEET_ACT_WRAP {
+        arg_val = 1;
+    }
+    return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+        Edit { kind: EDIT_SHEET_STYLE, sheet_id: t.active_sheet, row: arg_val, delta: action, .. }, payload[..]);
 }
 
 fn dispatch_ui_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
@@ -3097,6 +4043,102 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         ws.tabs[ws.active_tab].md_invoker = 0;
         if ev.kind == kgpui_input::EVT_KEY_DOWN && ev.key[..] == "Escape" { return true; }
     }
+    if rt.overlay.active_dialog == ui_dialogs::DIALOG_PASSWORD {
+        if ev.kind == kgpui_input::EVT_KEY_DOWN {
+            if ev.key[..] == "Escape" {
+                ws.tabs[ws.active_tab].overlay.active_dialog = ui_dialogs::DIALOG_NONE;
+                ws.tabs[ws.active_tab].overlay.password_input.clear();
+                ws.tabs[ws.active_tab].overlay.password_error = false;
+                return true;
+            }
+            if ev.key[..] == "Backspace" {
+                let cur_len = ws.tabs[ws.active_tab].overlay.password_input.len;
+                if cur_len > 0 {
+                    var trimmed: u8[..64] = "";
+                    for i in (cur_len - 1) { trimmed.push(ws.tabs[ws.active_tab].overlay.password_input[i]); }
+                    ws.tabs[ws.active_tab].overlay.password_input = trimmed;
+                }
+                ws.tabs[ws.active_tab].overlay.password_error = false;
+                return true;
+            }
+            if ev.key[..] == "Enter" {
+                let pw = rt.overlay.password_input[..];
+                if pw.len == 0 {
+                    ws.tabs[ws.active_tab].overlay.password_error = true;
+                    return true;
+                }
+                if rt.overlay.password_mode == 0 {
+                    var plain: u8[>..] = [];
+                    let ok = if rt.surface == kgpui_theme::SURFACE_PDF {
+                        decrypt_pdf_aes256(tab_source(ws, rt), pw, plain) && pdf::open_bytes(plain[..], pdoc)
+                    } else {
+                        decrypt_ooxml_agile_cfbf(tab_source(ws, rt), pw, plain) &&
+                            load_source(rt.surface, plain[..], doc, sheet, calc, deck, md, pdoc, ws.md_source)
+                    };
+                    if !ok {
+                        ws.tabs[ws.active_tab].overlay.password_error = true;
+                        ws.tabs[ws.active_tab].overlay.password_input.clear();
+                        return true;
+                    }
+                    let new_off = ws.sources.len;
+                    ws.sources.append(plain[..]);
+                    ws.tabs[ws.active_tab].source_off = new_off;
+                    ws.tabs[ws.active_tab].source_len = plain.len;
+                    ws.tabs[ws.active_tab].pdf_encrypted = false;
+                    ws.tabs[ws.active_tab].overlay.active_dialog = ui_dialogs::DIALOG_NONE;
+                    ws.tabs[ws.active_tab].overlay.password_input.clear();
+                    ws.tabs[ws.active_tab].overlay.password_error = false;
+                    if rt.surface == kgpui_theme::SURFACE_SPREADSHEET {
+                        first_grid_cell(ws, ws.tabs[ws.active_tab], sheet);
+                    }
+                    return true;
+                } else {
+                    var plain: u8[>..] = [];
+                    if rt.dirty {
+                        if !serialize(ws, rt, deck, pdoc, plain) {
+                            ws.tabs[ws.active_tab].overlay.password_error = true;
+                            return true;
+                        }
+                    } else {
+                        plain.append(tab_source(ws, rt));
+                    }
+                    var enc_cfbf: u8[>..] = [];
+                    let enc_ok = if rt.surface == kgpui_theme::SURFACE_PDF {
+                        encrypt_pdf_aes256(plain[..], pw, enc_cfbf)
+                    } else {
+                        encrypt_ooxml_agile_cfbf(plain[..], pw, enc_cfbf)
+                    };
+                    if !enc_ok {
+                        ws.tabs[ws.active_tab].overlay.password_error = true;
+                        return true;
+                    }
+                    let path = tab_path(ws, rt);
+                    let resolved = save_recovery::location(path);
+                    let err = save_recovery::save(resolved[..], rt.disk_revision[..], enc_cfbf[..], true);
+                    if err.len > 0 {
+                        ws.tabs[ws.active_tab].overlay.password_error = true;
+                        return true;
+                    }
+                    ws.tabs[ws.active_tab].disk_revision = crypto::sha256(enc_cfbf[..]);
+                    ws.tabs[ws.active_tab].save_count++;
+                    ws.tabs[ws.active_tab].dirty = false;
+                    ws.tabs[ws.active_tab].overlay.active_dialog = ui_dialogs::DIALOG_NONE;
+                    ws.tabs[ws.active_tab].overlay.password_input.clear();
+                    ws.tabs[ws.active_tab].overlay.password_error = false;
+                    return true;
+                }
+            }
+        } else if ev.kind == kgpui_input::EVT_TEXT_INPUT || ev.kind == kgpui_input::EVT_IME_COMMIT {
+            for b in ev.text {
+                if ws.tabs[ws.active_tab].overlay.password_input.len < 63 && b >= 32 {
+                    ws.tabs[ws.active_tab].overlay.password_input.push(b);
+                }
+            }
+            ws.tabs[ws.active_tab].overlay.password_error = false;
+            return true;
+        }
+        return true;
+    }
     if rt.overlay.active_dialog == word_proofing::DIALOG {
         return proofing_input(ws,ev,doc,sheet,calc,deck,md,pdoc);
     }
@@ -3132,10 +4174,19 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     let cycle = ev.kind == kgpui_input::EVT_KEY_DOWN && ev.key[..] == "Tab" &&
         (ev.mods == kgpui_input::MOD_CTRL || ev.mods == (kgpui_input::MOD_CTRL | kgpui_input::MOD_SHIFT));
     let in_bar = height < ws.height && ev.y >= height && ev.y < ws.height;
-    if cycle || (in_bar && ev.kind == kgpui_input::EVT_MOUSE_DOWN) {
+    if in_bar && ev.kind == kgpui_input::EVT_MOUSE_DOWN {
         if !can_navigate_files(ws,rt) { return false; }
-        let index = if cycle { adjacent_file(ws,if ev.mods == kgpui_input::MOD_CTRL { 1 } else { -1 }) }
-            else { file_tab_hit(ws,ev.x) };
+        let close_idx = file_tab_close_hit(ws, ev.x);
+        if close_idx >= 0 {
+            return close_tab(ws, close_idx, false, doc, sheet, calc, deck, md, pdoc, cm);
+        }
+        let index = file_tab_hit(ws,ev.x);
+        if index < 0 { return true; }
+        return switch_tab(ws,index,doc,sheet,calc,deck,md,pdoc,cm);
+    }
+    if cycle {
+        if !can_navigate_files(ws,rt) { return false; }
+        let index = adjacent_file(ws,if ev.mods == kgpui_input::MOD_CTRL { 1 } else { -1 });
         if index < 0 { return true; }
         return switch_tab(ws,index,doc,sheet,calc,deck,md,pdoc,cm);
     }
@@ -3241,6 +4292,133 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         }
         if action == version_history::HANDLED { return true; }
     }
+    if ws.file_menu_open && ev.kind == kgpui_input::EVT_MOUSE_DOWN {
+        let hit = koffice_surface::file_menu_hit(ws.width, ev.x, ev.y);
+        ws.file_menu_open = false;
+        ws.file_menu_hover = -1;
+        if hit == 0 { return command(ws, doc, sheet, calc, deck, md, pdoc, cm, ui_shortcuts::CMD_SAVE); }
+        if hit == 1 { return command(ws, doc, sheet, calc, deck, md, pdoc, cm, ui_shortcuts::CMD_FIND); }
+        if hit == 2 {
+            ws.theme_mode = if ws.theme_mode == kgpui_theme::THEME_LIGHT { kgpui_theme::THEME_DARK } else { kgpui_theme::THEME_LIGHT };
+            return true;
+        }
+        if hit == 3 {
+            ws.locale = if ws.locale == i18n::LOCALE_EN_US { i18n::LOCALE_ZH_CN } else { i18n::LOCALE_EN_US };
+            return true;
+        }
+        if hit == 4 {
+            let _ = ui_dialogs::open_dialog(ws.tabs[ws.active_tab].overlay, ui_dialogs::DIALOG_PASSWORD);
+            ws.tabs[ws.active_tab].overlay.password_mode = 1;
+            return true;
+        }
+        if hit == 5 {
+            return open_new_blank_tab(ws, rt.surface, doc, sheet, calc, deck, md, pdoc, cm);
+        }
+        if hit == 6 {
+            var chosen: u8[>..] = [];
+            if kgpui_native::open_file_dialog(chosen) && chosen.len > 0 {
+                return open_tab_from_disk(ws, chosen[..], doc, sheet, calc, deck, md, pdoc, cm) >= 0;
+            }
+            return true;
+        }
+        if hit == 7 {
+            var dest: u8[>..] = [];
+            if kgpui_native::save_file_dialog(tab_path(ws, rt), dest) && dest.len > 0 {
+                var out: u8[>..] = [];
+                if rt.dirty {
+                    if !serialize(ws, rt, deck, pdoc, out) { return fail(ws, "export_failed"); }
+                } else {
+                    out.append(tab_source(ws, rt));
+                }
+                return write_file_atomic(dest[..], out[..]);
+            }
+            return true;
+        }
+        if hit == 8 {
+            var pdf_out: u8[>..] = [];
+            var report = writer::PdfReport { .. };
+            let ok_pdf = if rt.surface == kgpui_theme::SURFACE_DOCUMENT { writer::export_pdf(doc, canvas, report, pdf_out) }
+                else if rt.surface == kgpui_theme::SURFACE_PDF { pdf::export_pages(pdoc, 0, pdoc.pages.len, pdf_out) }
+                else { false };
+            if ok_pdf && pdf_out.len > 0 {
+                var dest: u8[>..] = [];
+                let suggested = pdf_output::destination(tab_path(ws, rt), "-export");
+                if kgpui_native::save_file_dialog(suggested[..], dest) && dest.len > 0 {
+                    return write_file_atomic(dest[..], pdf_out[..]);
+                }
+                if stat_kind(suggested[..], false) == 0 {
+                    let _ = write_file_atomic(suggested[..], pdf_out[..]);
+                }
+            }
+            return true;
+        }
+        return true;
+    }
+    if rt.color_picker_mode != 0 && ev.kind == kgpui_input::EVT_MOUSE_DOWN {
+        let mode = rt.color_picker_mode;
+        let idx = koffice_surface::color_picker_cell(clamp(rt.color_picker_x, 0, 8192), clamp(rt.color_picker_y, 0, 8192),
+            clamp(ev.x, 0, 8192), clamp(ev.y, 0, 8192));
+        ws.tabs[ws.active_tab].color_picker_mode = 0;
+        if (idx >= 0 || idx == koffice_surface::COLOR_PICKER_NONE) && rt.surface == kgpui_theme::SURFACE_SPREADSHEET {
+            let r0 = min(rt.active_row, if rt.range_row < 0 { rt.active_row } else { rt.range_row });
+            let r1 = max(rt.active_row, if rt.range_row < 0 { rt.active_row } else { rt.range_row });
+            let c0 = min(rt.active_col, if rt.range_col < 0 { rt.active_col } else { rt.range_col });
+            let c1 = max(rt.active_col, if rt.range_col < 0 { rt.active_col } else { rt.range_col });
+            var payload: u8[>..] = [];
+            xlsx_ops::make_a1(r0, c0, payload);
+            if r1 > r0 || c1 > c0 { payload.push(':'); xlsx_ops::make_a1(r1, c1, payload); }
+            payload.push('|');
+            if idx == koffice_surface::COLOR_PICKER_NONE {
+                payload.append(if mode == 1 { "000000" } else { "FFFFFF" });
+            } else {
+                payload.append(koffice_surface::color_picker_hex(idx));
+            }
+            let act = if mode == 1 { koffice_surface::SHEET_ACT_FONT_COLOR } else { koffice_surface::SHEET_ACT_FILL_COLOR };
+            return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                Edit { kind: EDIT_SHEET_STYLE, sheet_id: rt.active_sheet, row: 1, delta: act, .. }, payload[..]);
+        }
+        if (idx >= 0 || idx == koffice_surface::COLOR_PICKER_NONE) && rt.surface == kgpui_theme::SURFACE_DOCUMENT && rt.caret_paragraph > 0 {
+            let hex: const u8[:] = if idx == koffice_surface::COLOR_PICKER_NONE {
+                if mode == 3 { "000000" } else { "FFFFFF" }
+            } else { koffice_surface::color_picker_hex(idx) };
+            return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                Edit { kind: EDIT_DOC_COLOR, row: rt.caret_paragraph, delta: if mode == 4 { 1 } else { 0 }, .. }, hex);
+        }
+        if (idx >= 0 || idx == koffice_surface::COLOR_PICKER_NONE) && rt.surface == kgpui_theme::SURFACE_PRESENTATION && deck.slides.len > 0 {
+            var hex_buf: u8[>..] = [];
+            if idx == koffice_surface::COLOR_PICKER_NONE {
+                hex_buf.append(if mode == 5 { "111827" } else { "FFFFFF" });
+            } else { hex_buf.append(koffice_surface::color_picker_hex(idx)); }
+            if mode == 7 {
+                return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                    Edit { kind: EDIT_SLIDE_BG, row: deck.active_slide, .. }, hex_buf[..]);
+            }
+            let ord = slide_selected_ordinal(deck, rt.selected_element);
+            if ord >= 0 && (mode == 5 || mode == 6) {
+                return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                    Edit { kind: EDIT_SLIDE_STYLE, row: deck.active_slide, col: ord, delta: if mode == 5 { 1 } else { 2 }, .. }, hex_buf[..]);
+            }
+        }
+        return true;
+    }
+    if rt.surface == kgpui_theme::SURFACE_DOCUMENT && rt.word_outline && ev.kind == kgpui_input::EVT_MOUSE_DOWN && ev.x < 204 {
+        let lo_out = koffice_surface::office_layout(ws.width, height, rt.ribbon.collapsed, rt.surface);
+        if ev.x >= 176 && ev.x < 202 && ev.y >= lo_out.workspace.y + 4 && ev.y < lo_out.workspace.y + 28 {
+            ws.tabs[ws.active_tab].word_outline = false;
+            return true;
+        }
+        let dspec = koffice_surface::DocumentSurfaceSpec {
+            width: ws.width, height: height, ribbon_collapsed: rt.ribbon.collapsed,
+            show_outline: true, zoom_pct: rt.zoom_pct, ..
+        };
+        let target_p = koffice_surface::document_outline_hit(dspec, doc, ev.x, ev.y);
+        if target_p > 0 {
+            ws.tabs[ws.active_tab].caret_paragraph = target_p;
+            ws.tabs[ws.active_tab].caret_byte = 0;
+            ws.tabs[ws.active_tab].anchor_byte = 0;
+            return true;
+        }
+    }
     if rt.surface == kgpui_theme::SURFACE_PRESENTATION && !rt.ime_composing && !cm.open &&
         rt.overlay.active_dialog == ui_dialogs::DIALOG_NONE {
         let matched,handled = presentation_event(ws,ev,doc,sheet,calc,deck,md,pdoc);
@@ -3253,6 +4431,14 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         let key = ev.kind == kgpui_input::EVT_KEY_DOWN && (ev.key[..] == "m" || ev.key[..] == "M") &&
             (ev.mods & (kgpui_input::MOD_CMD | kgpui_input::MOD_CTRL)) != 0 && (ev.mods & kgpui_input::MOD_ALT) != 0;
         if ev.kind == kgpui_input::EVT_MOUSE_DOWN && ev.y >= 0 && ev.y < 36 && ev.x >= 64 && ev.x < ws.width-31 {
+            if koffice_surface::file_menu_button_hit(ws.width, ev.x, ev.y) {
+                ws.file_menu_open = true;
+                ws.file_menu_hover = -1;
+                return true;
+            }
+            if koffice_surface::qat_save_button_hit(ws.width, ev.x, ev.y) {
+                return command(ws, doc, sheet, calc, deck, md, pdoc, cm, ui_shortcuts::CMD_SAVE);
+            }
             if rt.ime_composing || rt.review.composing { return true; }
             let tabs = koffice_surface::word_tabs(ws.width,ws.locale == i18n::LOCALE_EN_US,rt.word_first);
             let hit = koffice_surface::word_tab_hit(tabs,ev.x,ev.y);
@@ -3347,20 +4533,107 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
                 }
                 return true;
             }
+            if !rt.ribbon.collapsed && rt.ribbon.active_tab == koffice_surface::WORD_HOME && ev.y >= 40 && ev.y < 96 {
+                let wa = koffice_surface::word_home_action(ws.width, rt.ribbon.scroll_left, ev.x, ev.y);
+                if wa == koffice_surface::WORD_HOME_PASTE { return clipboard_key(ws, "v", doc, sheet, calc, deck, md, pdoc); }
+                if wa == koffice_surface::WORD_HOME_COPY { return clipboard_key(ws, "c", doc, sheet, calc, deck, md, pdoc); }
+                if wa == koffice_surface::WORD_HOME_BOLD { return command(ws, doc, sheet, calc, deck, md, pdoc, cm, ui_shortcuts::CMD_BOLD); }
+                if wa == koffice_surface::WORD_HOME_ITALIC { return command(ws, doc, sheet, calc, deck, md, pdoc, cm, ui_shortcuts::CMD_ITALIC); }
+                if wa == koffice_surface::WORD_HOME_UNDERLINE { return command(ws, doc, sheet, calc, deck, md, pdoc, cm, ui_shortcuts::CMD_UNDERLINE); }
+                if wa == koffice_surface::WORD_HOME_COLOR || wa == koffice_surface::WORD_HOME_HIGHLIGHT {
+                    ws.tabs[ws.active_tab].color_picker_mode = if wa == koffice_surface::WORD_HOME_COLOR { 3 } else { 4 };
+                    ws.tabs[ws.active_tab].color_picker_x = clamp(ev.x - 60, 8, max(8, ws.width - koffice_surface::COLOR_PICKER_W - 8));
+                    ws.tabs[ws.active_tab].color_picker_y = 92;
+                    return true;
+                }
+                if wa >= koffice_surface::WORD_HOME_BULLETS && wa <= koffice_surface::WORD_HOME_ALIGN_JUSTIFY && rt.caret_paragraph > 0 {
+                    var bidx = -1;
+                    for b, bi in doc.blocks { if b.para_index == rt.caret_paragraph { bidx = bi; break; } }
+                    if bidx < 0 && rt.caret_paragraph <= doc.blocks.len { bidx = rt.caret_paragraph - 1; }
+                    if bidx >= 0 && bidx < doc.blocks.len {
+                        if wa == koffice_surface::WORD_HOME_BULLETS {
+                            if doc.blocks[bidx].list_prefix.len > 0 { doc.blocks[bidx].list_prefix.clear(); }
+                            else { doc.blocks[bidx].list_prefix.append("• "); }
+                        } else if wa == koffice_surface::WORD_HOME_NUMBERING {
+                            if doc.blocks[bidx].list_prefix.len > 0 { doc.blocks[bidx].list_prefix.clear(); }
+                            else { doc.blocks[bidx].list_prefix.append("1. "); }
+                        } else {
+                            return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                                Edit { kind: EDIT_DOC_ALIGN, row: rt.caret_paragraph, delta: wa - koffice_surface::WORD_HOME_ALIGN_LEFT, .. }, "");
+                        }
+                        ws.tabs[ws.active_tab].dirty = true;
+                        return true;
+                    }
+                }
+            }
             if !rt.ribbon.collapsed && ev.y >= 68 && ev.y < 93 && tool.x >= style_x && tool.x < style_x+118 {
                 let style = min(4,(tool.x-style_x)/28+1);
                 return format_selection(ws,doc,sheet,calc,deck,md,pdoc,style,true,false);
             }
             let spec = koffice_surface::DocumentSurfaceSpec { width: ws.width, height: height,
-                ribbon_collapsed: rt.ribbon.collapsed, zoom_pct: rt.zoom_pct, scroll_y: rt.scroll_y, show_ruler: rt.word_ruler,
-                show_review_pane: rt.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS, .. };
+                ribbon_collapsed: rt.ribbon.collapsed, show_ruler: rt.word_ruler,
+                show_review_pane: rt.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS,
+                show_outline: rt.word_outline, zoom_pct: rt.zoom_pct, scroll_y: rt.scroll_y, .. };
+            let tid, trow, tcol = koffice_surface::document_table_cell_hit(canvas, spec, doc, ev.x, ev.y);
+            if tid >= 0 {
+                ws.tabs[ws.active_tab].table_focus_id = tid;
+                ws.tabs[ws.active_tab].table_focus_row = trow;
+                ws.tabs[ws.active_tab].table_focus_col = tcol;
+                return true;
+            }
             let paragraph, pos = koffice_surface::document_hit_canvas(canvas,spec,doc,ev.x,ev.y);
             if paragraph > 0 {
                 if rt.caret_paragraph != paragraph || (ev.mods & kgpui_input::MOD_SHIFT) == 0 { rt.anchor_byte = pos; }
                 rt.caret_paragraph = paragraph;
                 rt.caret_byte = pos;
+                rt.table_focus_id = -1;
+                rt.drag_word_select = true;
                 ws.tabs[ws.active_tab] = rt;
                 return true;
+            }
+        }
+        if rt.table_focus_id >= 0 && rt.table_focus_id < doc.tables.len {
+            let tmeta = doc.tables[rt.table_focus_id];
+            if ev.kind == kgpui_input::EVT_KEY_DOWN {
+                if ev.key[..] == "Escape" {
+                    ws.tabs[ws.active_tab].table_focus_id = -1;
+                    return true;
+                }
+                if ev.key[..] == "Tab" && tmeta.rows >= 1 && tmeta.rows <= 1024 && tmeta.cols >= 1 && tmeta.cols <= 64 {
+                    let nr, nc = koffice_surface::table_cell_step(
+                        clamp(rt.table_focus_row, 0, tmeta.rows - 1), clamp(rt.table_focus_col, 0, tmeta.cols - 1),
+                        tmeta.rows, tmeta.cols, (ev.mods & kgpui_input::MOD_SHIFT) == 0);
+                    ws.tabs[ws.active_tab].table_focus_row = nr;
+                    ws.tabs[ws.active_tab].table_focus_col = nc;
+                    return true;
+                }
+                if ev.key[..] == "Backspace" {
+                    var cur: u8[>..] = [];
+                    for cell in doc.table_cells {
+                        if cell.table_id == rt.table_focus_id && cell.row == rt.table_focus_row && cell.col == rt.table_focus_col {
+                            cur.append(doc.text_pool[cell.text_off..cell.text_off + cell.text_len]);
+                            break;
+                        }
+                    }
+                    if cur.len > 0 {
+                        return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                            Edit { kind: EDIT_DOC_TABLE_CELL, row: rt.table_focus_row, col: rt.table_focus_col, delta: rt.table_focus_id, .. },
+                            cur[..cur.len - 1]);
+                    }
+                    return true;
+                }
+            } else if ev.kind == kgpui_input::EVT_TEXT_INPUT || ev.kind == kgpui_input::EVT_IME_COMMIT {
+                var next: u8[>..] = [];
+                for cell in doc.table_cells {
+                    if cell.table_id == rt.table_focus_id && cell.row == rt.table_focus_row && cell.col == rt.table_focus_col {
+                        next.append(doc.text_pool[cell.text_off..cell.text_off + cell.text_len]);
+                        break;
+                    }
+                }
+                next.append(ev.text[..]);
+                return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                    Edit { kind: EDIT_DOC_TABLE_CELL, row: rt.table_focus_row, col: rt.table_focus_col, delta: rt.table_focus_id, .. },
+                    next[..]);
             }
         }
         if ev.kind == kgpui_input::EVT_KEY_DOWN && rt.caret_paragraph > 0 &&
@@ -3412,14 +4685,224 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         ws.tabs[ws.active_tab].scroll_y = max(0, old - ev.delta_y);
         return true;
     }
+    if ev.kind == kgpui_input::EVT_RIGHT_CLICK {
+        ws.file_menu_open = false;
+        if rt.overlay.active_dialog != ui_dialogs::DIALOG_NONE || rt.ime_composing { return false; }
+        if rt.surface == kgpui_theme::SURFACE_SPREADSHEET {
+            let lo = koffice_surface::office_layout(ws.width, height, rt.ribbon.collapsed, rt.surface);
+            var rows: koffice_surface::GridBand[>..] = [];
+            var cols: koffice_surface::GridBand[>..] = [];
+            koffice_surface::grid_layout_at(lo, sheet, calc, rt.zoom_pct, rt.sheet_origin, rows, cols);
+            let r, c = koffice_surface::grid_hit(lo, ev.x, ev.y, rows[..], cols[..]);
+            if r >= 0 && c >= 0 {
+                let r0 = min(rt.active_row, rt.range_row);
+                let r1 = max(rt.active_row, rt.range_row);
+                let c0 = min(rt.active_col, rt.range_col);
+                let c1 = max(rt.active_col, rt.range_col);
+                if r < r0 || r > r1 || c < c0 || c > c1 { let _ = select_cell(ws, sheet, r, c); }
+            }
+        }
+        ui_context::open_for_surface(cm, rt.surface, ev.x, ev.y, ws.width, height);
+        ws.tabs[ws.active_tab].overlay.context_menu_open = true;
+        return true;
+    }
+    if ev.kind == kgpui_input::EVT_MOUSE_MOVE {
+        if cm.open {
+            let hit = ui_context::context_menu_hit(cm, ev.x, ev.y);
+            if hit >= 0 { cm.selected = hit; }
+            return true;
+        }
+        if ws.file_menu_open {
+            ws.file_menu_hover = koffice_surface::file_menu_hit(ws.width, ev.x, ev.y);
+            return true;
+        }
+        if rt.drag_zoom {
+            let status_y = if rt.surface == kgpui_theme::SURFACE_PDF { height - koffice_surface::PDF_STATUS_H }
+                           else { koffice_surface::office_layout(ws.width, height, rt.ribbon.collapsed, rt.surface).status_bar.y };
+            let pct = koffice_surface::zoom_slider_hit(ws.width, rt.surface, status_y, ev.x, status_y + 10);
+            if pct >= 10 && policy::zoom_pct_bounded(pct) {
+                ws.tabs[ws.active_tab].zoom_pct = pct;
+                if rt.surface == kgpui_theme::SURFACE_PDF {
+                    pdoc.fit_mode = pdf::FIT_ACTUAL;
+                    pdoc.zoom_pct = pct;
+                }
+            }
+            return true;
+        }
+        if rt.drag_word_select && rt.surface == kgpui_theme::SURFACE_DOCUMENT {
+            let dspec = koffice_surface::DocumentSurfaceSpec {
+                width: ws.width, height: height, ribbon_collapsed: rt.ribbon.collapsed,
+                show_ruler: rt.word_ruler, show_review_pane: rt.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS,
+                show_outline: rt.word_outline, zoom_pct: rt.zoom_pct, scroll_y: rt.scroll_y, ..
+            };
+            let dp, dpos = koffice_surface::document_hit_canvas(canvas, dspec, doc, ev.x, ev.y);
+            if dp == rt.caret_paragraph && dp > 0 {
+                ws.tabs[ws.active_tab].caret_byte = dpos;
+            }
+            return true;
+        }
+        if rt.drag_pdf_select && rt.surface == kgpui_theme::SURFACE_PDF {
+            let pspec = koffice_surface::PdfSurfaceSpec { width: ws.width, height: height, rail_tab: rt.pdf_rail_tab, thumb_scale: rt.pdf_thumb_scale, .. };
+            let u, v = koffice_surface::pdf_point(pspec, pdoc, ev.x, ev.y);
+            ws.tabs[ws.active_tab].pdf_sel_x1 = clamp(u, 0.0, 1.0);
+            ws.tabs[ws.active_tab].pdf_sel_y1 = clamp(v, 0.0, 1.0);
+            return true;
+        }
+        if rt.drag_pdf_pan && rt.surface == kgpui_theme::SURFACE_PDF {
+            ws.tabs[ws.active_tab].pdf_pan_x = koffice_surface::pdf_pan_clamp(rt.pdf_pan_x + (ev.x - rt.drag_start_x), 2048);
+            ws.tabs[ws.active_tab].pdf_pan_y = koffice_surface::pdf_pan_clamp(rt.pdf_pan_y + (ev.y - rt.drag_start_y), 2048);
+            ws.tabs[ws.active_tab].drag_start_x = ev.x;
+            ws.tabs[ws.active_tab].drag_start_y = ev.y;
+            return true;
+        }
+        if rt.drag_fill && rt.surface == kgpui_theme::SURFACE_SPREADSHEET {
+            let lo = koffice_surface::office_layout(ws.width, height, rt.ribbon.collapsed, rt.surface);
+            var rows: koffice_surface::GridBand[>..] = [];
+            var cols: koffice_surface::GridBand[>..] = [];
+            koffice_surface::grid_layout_at(lo, sheet, calc, rt.zoom_pct, rt.sheet_origin, rows, cols);
+            let rr, cc = koffice_surface::grid_hit(lo, ev.x, ev.y, rows[..], cols[..]);
+            if rr >= 0 && cc >= 0 { let _ = extend_grid_selection(ws, sheet, rr, cc); }
+            return true;
+        }
+        if rt.surface == kgpui_theme::SURFACE_SPREADSHEET && (rt.drag_col >= 0 || rt.drag_row >= 0) {
+            if rt.drag_col >= 0 {
+                let next_w = rt.drag_size_start + (ev.x - rt.drag_start_x);
+                xlsx::set_band_pitch(sheet.column_dimensions, sheet.active_sheet, rt.drag_col, next_w);
+            } else if rt.drag_row >= 0 {
+                let next_h = rt.drag_size_start + (ev.y - rt.drag_start_y);
+                xlsx::set_band_pitch(sheet.row_dimensions, sheet.active_sheet, rt.drag_row, next_h);
+            }
+            return true;
+        }
+        if rt.drag_scroll != 0 {
+            let lo = koffice_surface::office_layout(ws.width, height, rt.ribbon.collapsed, rt.surface);
+            if rt.drag_scroll == 1 && rt.surface == kgpui_theme::SURFACE_DOCUMENT {
+                let ruler_h = if rt.word_ruler && lo.workspace.h > 64 { 24 } else { 0 };
+                let wy = lo.workspace.y + ruler_h;
+                let track = max(16, min(8192, lo.status_bar.y - wy - 4));
+                let spec = koffice_surface::DocumentSurfaceSpec {
+                    width: ws.width, height: height, ribbon_collapsed: rt.ribbon.collapsed,
+                    show_ruler: rt.word_ruler, show_review_pane: rt.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS,
+                    zoom_pct: rt.zoom_pct, scroll_y: rt.scroll_y, ..
+                };
+                let total = max(1, min(10000000, koffice_surface::document_total_height(canvas, spec, doc)));
+                let vp = max(1, min(1000000, lo.workspace.h));
+                let max_sc = max(0, total - vp);
+                let thumb = koffice_surface::scrollbar_thumb_size(track, vp, total);
+                ws.tabs[ws.active_tab].scroll_y = koffice_surface::scrollbar_drag_offset(track, thumb, max_sc, clamp(ev.y - (wy + 2), -4096, 16384));
+                return true;
+            }
+            if rt.drag_scroll == 2 && rt.surface == kgpui_theme::SURFACE_SPREADSHEET {
+                let grid_top = koffice_surface::grid_first_row(lo);
+                let track = max(16, min(8192, lo.status_bar.y - grid_top - 12));
+                let vis_r = max(1, track / max(1, (koffice_surface::CELL_HEIGHT * rt.zoom_pct + 50) / 100));
+                let content_r = max(40, max(rt.active_row + 30, (if rt.sheet_origin.row >= 0 { rt.sheet_origin.row } else { 0 }) + vis_r + 10));
+                let max_sc = max(0, content_r - vis_r);
+                let thumb = koffice_surface::scrollbar_thumb_size(track, vis_r, content_r);
+                ws.tabs[ws.active_tab].sheet_origin.row = koffice_surface::scrollbar_drag_offset(track, thumb, max_sc, clamp(ev.y - grid_top, -4096, 16384));
+                return true;
+            }
+            if rt.drag_scroll == 3 && rt.surface == kgpui_theme::SURFACE_SPREADSHEET {
+                let track = max(16, min(8192, ws.width - koffice_surface::GRID_LEFT - 12));
+                let vis_c = max(1, track / max(1, (koffice_surface::CELL_WIDTH * rt.zoom_pct + 50) / 100));
+                let content_c = max(16, max(rt.active_col + 10, (if rt.sheet_origin.col >= 0 { rt.sheet_origin.col } else { 0 }) + vis_c + 6));
+                let max_sc = max(0, content_c - vis_c);
+                let thumb = koffice_surface::scrollbar_thumb_size(track, vis_c, content_c);
+                ws.tabs[ws.active_tab].sheet_origin.col = koffice_surface::scrollbar_drag_offset(track, thumb, max_sc, clamp(ev.x - koffice_surface::GRID_LEFT, -4096, 16384));
+                return true;
+            }
+            if rt.drag_scroll == 5 && rt.surface == kgpui_theme::SURFACE_PDF && pdoc.pages.len > 1 {
+                let bar_h = if ws.width <= 480 { 76 } else { 40 };
+                let track = max(16, min(8192, height - bar_h - 8));
+                let thumb = koffice_surface::scrollbar_thumb_size(track, 1, min(10000000, pdoc.pages.len));
+                let next_p = koffice_surface::scrollbar_drag_offset(track, thumb, pdoc.pages.len - 1, clamp(ev.y - (bar_h + 4), -4096, 16384));
+                if next_p != pdoc.active_page { pdf_go_to(ws.tabs[ws.active_tab], pdoc, next_p); }
+                return true;
+            }
+        }
+    }
+    if ev.kind == kgpui_input::EVT_MOUSE_UP && (rt.drag_scroll != 0 || rt.drag_zoom || rt.drag_col >= 0 || rt.drag_row >= 0 || rt.drag_fill || rt.drag_pdf_pan || rt.drag_pdf_select || rt.drag_word_select) {
+        let was_fill = rt.drag_fill;
+        let was_pdf_sel = rt.drag_pdf_select;
+        ws.tabs[ws.active_tab].drag_scroll = 0;
+        ws.tabs[ws.active_tab].drag_zoom = false;
+        ws.tabs[ws.active_tab].drag_col = -1;
+        ws.tabs[ws.active_tab].drag_row = -1;
+        ws.tabs[ws.active_tab].drag_fill = false;
+        ws.tabs[ws.active_tab].drag_pdf_pan = false;
+        ws.tabs[ws.active_tab].drag_pdf_select = false;
+        ws.tabs[ws.active_tab].drag_word_select = false;
+        if was_pdf_sel && rt.surface == kgpui_theme::SURFACE_PDF {
+            let x0 = min(rt.pdf_sel_x0, rt.pdf_sel_x1);
+            let y0 = min(rt.pdf_sel_y0, rt.pdf_sel_y1);
+            let w0 = abs(rt.pdf_sel_x1 - rt.pdf_sel_x0);
+            let h0 = abs(rt.pdf_sel_y1 - rt.pdf_sel_y0);
+            if w0 < 0.01 && h0 < 0.01 {
+                ws.tabs[ws.active_tab].pdf_sel_active = false;
+            } else if pdoc.active_tool == pdf::TOOL_HIGHLIGHT || pdoc.active_tool == pdf::TOOL_UNDERLINE || pdoc.active_tool == pdf::TOOL_STRIKEOUT {
+                let kind = pdoc.active_tool;
+                ws.tabs[ws.active_tab].pdf_sel_active = false;
+                let csv = str(trunc(x0 * 1000.0) as i64, ",", trunc(y0 * 1000.0) as i64, ",",
+                              max(15, trunc(w0 * 1000.0) as i64), ",", max(14, trunc(h0 * 1000.0) as i64));
+                return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                    Edit { kind: EDIT_PDF_MARKUP, row: pdoc.active_page, delta: kind, .. }, csv[..]);
+            }
+            return true;
+        }
+        if was_fill && rt.surface == kgpui_theme::SURFACE_SPREADSHEET {
+            let r0 = min(rt.active_row, rt.range_row);
+            let c0 = min(rt.active_col, rt.range_col);
+            let rows = max(rt.active_row, rt.range_row) - r0 + 1;
+            let cols = max(rt.active_col, rt.range_col) - c0 + 1;
+            if rows > 1 || cols > 1 {
+                var sample: u8[>..] = [];
+                cell_sample(calc, rt.active_sheet, r0, c0, sample);
+                return write_range(ws, doc, sheet, calc, deck, md, pdoc, room::FILL, r0, c0, rows, cols, sample[..]);
+            }
+        }
+        return true;
+    }
     if ev.kind == kgpui_input::EVT_MOUSE_DOWN {
         if rt.pdf_organizer {
             let action = koffice_surface::pdf_organizer_hit(ws.width,ev.x,ev.y);
             return pdf_organizer_action(ws,action,doc,sheet,calc,deck,md,pdoc);
         }
         if cm.open {
+            let hit = ui_context::context_menu_hit(cm, ev.x, ev.y);
+            let cmd_id = if hit >= 0 && !cm.items[hit].disabled { cm.items[hit].cmd_id } else { 0 };
             cm.open = false;
             ws.tabs[ws.active_tab].overlay.context_menu_open = false;
+            if cmd_id == 101 {
+                if rt.surface == kgpui_theme::SURFACE_PRESENTATION { return slide_clipboard(ws, doc, sheet, calc, deck, md, pdoc, "cut_slide"); }
+                return clipboard_key(ws, "x", doc, sheet, calc, deck, md, pdoc);
+            }
+            if cmd_id == 102 {
+                if rt.surface == kgpui_theme::SURFACE_PRESENTATION { return slide_clipboard(ws, doc, sheet, calc, deck, md, pdoc, "copy_slide"); }
+                return clipboard_key(ws, "c", doc, sheet, calc, deck, md, pdoc);
+            }
+            if cmd_id == 103 {
+                if rt.surface == kgpui_theme::SURFACE_PRESENTATION { return slide_clipboard(ws, doc, sheet, calc, deck, md, pdoc, "paste_slide"); }
+                return clipboard_key(ws, "v", doc, sheet, calc, deck, md, pdoc);
+            }
+            if cmd_id == 201 { return word_tool(ws, koffice_surface::WORD_COMMENT, doc, sheet, calc, deck, md, pdoc, cm, canvas); }
+            if cmd_id == 202 { return command(ws, doc, sheet, calc, deck, md, pdoc, cm, ui_shortcuts::CMD_INSERT_LINK); }
+            if cmd_id == 203 && rt.surface == kgpui_theme::SURFACE_DOCUMENT && rt.caret_paragraph > 0 {
+                return set_heading(ws, doc, sheet, calc, deck, md, pdoc, cm, 0);
+            }
+            if cmd_id == 304 && rt.surface == kgpui_theme::SURFACE_SPREADSHEET {
+                return open_sheet_format(ws, false);
+            }
+            if cmd_id == 401 && rt.surface == kgpui_theme::SURFACE_PRESENTATION && ws.session.port == 0 && deck.slides.len > 0 {
+                return commit_local(ws, doc, sheet, calc, deck, md, pdoc, Edit { kind: EDIT_DUPLICATE_SLIDE, .. }, "");
+            }
+            if cmd_id == 501 { return md_format(ws, doc, sheet, calc, deck, md, pdoc, "bold", "", ""); }
+            if cmd_id == 502 { return md_format(ws, doc, sheet, calc, deck, md, pdoc, "code", "", ""); }
+            if cmd_id == 503 { return md_format(ws, doc, sheet, calc, deck, md, pdoc, "task", "", ""); }
+            if cmd_id == 601 && rt.surface == kgpui_theme::SURFACE_PDF { pdoc.active_tool = pdf::TOOL_HIGHLIGHT; return true; }
+            if cmd_id == 602 && rt.surface == kgpui_theme::SURFACE_PDF { pdoc.active_tool = pdf::TOOL_FREETEXT; return true; }
+            if cmd_id == 604 && rt.surface == kgpui_theme::SURFACE_PDF && ws.session.port == 0 && pdoc.insert_allowed {
+                return commit_local(ws, doc, sheet, calc, deck, md, pdoc, Edit { kind: EDIT_ROTATE, row: pdoc.active_page, delta: 90, .. }, "");
+            }
             return true;
         }
         let t = ws.tabs[ws.active_tab];
@@ -3427,21 +4910,188 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         let lo = koffice_surface::office_layout(ws.width, height, t.ribbon.collapsed, t.surface);
         let x = ev.x;
         let y = ev.y;
+        // Top-right File Backstage button, quick Save QAT & multi-tab Ribbon switching (XLSX/PPTX).
+        if t.surface != kgpui_theme::SURFACE_MARKDOWN && t.surface != kgpui_theme::SURFACE_PDF {
+            if koffice_surface::file_menu_button_hit(ws.width, x, y) {
+                ws.file_menu_open = true;
+                ws.file_menu_hover = -1;
+                return true;
+            }
+            if koffice_surface::qat_save_button_hit(ws.width, x, y) {
+                return command(ws, doc, sheet, calc, deck, md, pdoc, cm, ui_shortcuts::CMD_SAVE);
+            }
+            if (t.surface == kgpui_theme::SURFACE_SPREADSHEET || t.surface == kgpui_theme::SURFACE_PRESENTATION) && y >= 2 && y < 35 {
+                let rtab = koffice_surface::surface_ribbon_tab_hit(canvas, t.surface, ws.width, ws.locale == i18n::LOCALE_EN_US, x, y);
+                if rtab >= 0 {
+                    ws.tabs[ws.active_tab].ribbon.active_tab = rtab;
+                    ws.tabs[ws.active_tab].ribbon.collapsed = false;
+                    ws.tabs[ws.active_tab].filter_col = -1;
+                    return true;
+                }
+            }
+        }
+        // Draggable viewport scrollbars.
+        if t.surface == kgpui_theme::SURFACE_DOCUMENT {
+            let pane_w = if t.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS && ws.width >= 960 { 312 } else { 0 };
+            let canvas_w = ws.width - pane_w;
+            let ruler_h = if t.word_ruler && lo.workspace.h > 64 { 24 } else { 0 };
+            let wy = lo.workspace.y + ruler_h;
+            let track = max(0, lo.status_bar.y - wy - 4);
+            if koffice_surface::v_scrollbar_hit(canvas_w - 11, wy + 2, track, x, y) {
+                let spec = koffice_surface::DocumentSurfaceSpec {
+                    width: ws.width, height: height, ribbon_collapsed: t.ribbon.collapsed,
+                    show_ruler: t.word_ruler, show_review_pane: t.overlay.active_pane == ui_dialogs::PANE_REVIEW_COMMENTS,
+                    zoom_pct: t.zoom_pct, scroll_y: t.scroll_y, ..
+                };
+                let total = max(1, min(10000000, koffice_surface::document_total_height(canvas, spec, doc)));
+                let vp = max(1, min(1000000, lo.workspace.h));
+                if total > vp && track >= 16 {
+                    let tr = min(track, 8192);
+                    let thumb = koffice_surface::scrollbar_thumb_size(tr, vp, total);
+                    ws.tabs[ws.active_tab].scroll_y = koffice_surface::scrollbar_drag_offset(tr, thumb, total - vp, clamp(y - (wy + 2), -4096, 16384));
+                    ws.tabs[ws.active_tab].drag_scroll = 1;
+                    return true;
+                }
+            }
+        }
+        if t.surface == kgpui_theme::SURFACE_SPREADSHEET {
+            let grid_top = koffice_surface::grid_first_row(lo);
+            let grid_bot = lo.status_bar.y - koffice_surface::SHEET_BAR_HEIGHT;
+            let track_v = max(0, grid_bot - grid_top - 12);
+            if track_v >= 16 && koffice_surface::v_scrollbar_hit(ws.width - 11, grid_top, track_v, x, y) {
+                let tr = min(track_v, 8192);
+                let vis_r = max(1, tr / max(1, (koffice_surface::CELL_HEIGHT * t.zoom_pct + 50) / 100));
+                let content_r = max(40, max(t.active_row + 30, (if t.sheet_origin.row >= 0 { t.sheet_origin.row } else { 0 }) + vis_r + 10));
+                if content_r > vis_r {
+                    let thumb = koffice_surface::scrollbar_thumb_size(tr, vis_r, content_r);
+                    ws.tabs[ws.active_tab].sheet_origin.row = koffice_surface::scrollbar_drag_offset(tr, thumb, content_r - vis_r, clamp(y - grid_top, -4096, 16384));
+                    ws.tabs[ws.active_tab].drag_scroll = 2;
+                    return true;
+                }
+            }
+            let track_h = max(0, ws.width - koffice_surface::GRID_LEFT - 12);
+            if track_h >= 16 && koffice_surface::h_scrollbar_hit(koffice_surface::GRID_LEFT, grid_bot - 11, track_h, x, y) {
+                let tr = min(track_h, 8192);
+                let vis_c = max(1, tr / max(1, (koffice_surface::CELL_WIDTH * t.zoom_pct + 50) / 100));
+                let content_c = max(16, max(t.active_col + 10, (if t.sheet_origin.col >= 0 { t.sheet_origin.col } else { 0 }) + vis_c + 6));
+                if content_c > vis_c {
+                    let thumb = koffice_surface::scrollbar_thumb_size(tr, vis_c, content_c);
+                    ws.tabs[ws.active_tab].sheet_origin.col = koffice_surface::scrollbar_drag_offset(tr, thumb, content_c - vis_c, clamp(x - koffice_surface::GRID_LEFT, -4096, 16384));
+                    ws.tabs[ws.active_tab].drag_scroll = 3;
+                    return true;
+                }
+            }
+        }
+        if t.surface == kgpui_theme::SURFACE_PDF && pdoc.pages.len > 1 {
+            let bar_h = if ws.width <= 480 { 76 } else { 40 };
+            let track = max(0, height - bar_h - 8);
+            if track >= 16 && koffice_surface::v_scrollbar_hit(ws.width - 11, bar_h + 4, track, x, y) {
+                let tr = min(track, 8192);
+                let thumb = koffice_surface::scrollbar_thumb_size(tr, 1, min(10000000, pdoc.pages.len));
+                let next_p = koffice_surface::scrollbar_drag_offset(tr, thumb, pdoc.pages.len - 1, clamp(y - (bar_h + 4), -4096, 16384));
+                if next_p != pdoc.active_page { pdf_go_to(ws.tabs[ws.active_tab], pdoc, next_p); }
+                ws.tabs[ws.active_tab].drag_scroll = 5;
+                return true;
+            }
+        }
         if t.surface == kgpui_theme::SURFACE_SPREADSHEET && !t.ribbon.collapsed && y >= lo.ribbon_panel.y && y < lo.workspace.y {
+            if t.ribbon.active_tab != koffice_surface::SHEET_TAB_HOME {
+                let tool = koffice_surface::sheet_tab_tool_hit(t.ribbon.active_tab, ws.width, x, y);
+                if tool == koffice_surface::SHEET_TOOL_CROSSHAIR {
+                    ws.tabs[ws.active_tab].crosshair_mode = !t.crosshair_mode;
+                    return true;
+                }
+                if tool == koffice_surface::SHEET_TOOL_FIND {
+                    return command(ws, doc, sheet, calc, deck, md, pdoc, cm, ui_shortcuts::CMD_FIND);
+                }
+                if tool == koffice_surface::SHEET_TOOL_FREEZE_ROW {
+                    return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                        Edit { kind: EDIT_SHEET_FREEZE, sheet_id: t.active_sheet, row: 1, col: 0, delta: 0, .. }, "");
+                }
+                if tool == koffice_surface::SHEET_TOOL_FREEZE_COL {
+                    return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                        Edit { kind: EDIT_SHEET_FREEZE, sheet_id: t.active_sheet, row: 0, col: 1, delta: 0, .. }, "");
+                }
+                if tool == koffice_surface::SHEET_TOOL_UNFREEZE {
+                    return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                        Edit { kind: EDIT_SHEET_FREEZE, sheet_id: t.active_sheet, row: 0, col: 0, delta: 1, .. }, "");
+                }
+                if tool == koffice_surface::SHEET_TOOL_ADD_SHEET {
+                    let sname = str("Sheet", sheet.sheet_count + 1);
+                    return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                        Edit { kind: EDIT_SHEET_STRUCT, sheet_id: t.active_sheet, delta: tool, .. }, sname[..]);
+                }
+                if tool == koffice_surface::SHEET_TOOL_INSERT_ROW || tool == koffice_surface::SHEET_TOOL_DEL_ROW ||
+                   tool == koffice_surface::SHEET_TOOL_INSERT_COL || tool == koffice_surface::SHEET_TOOL_DEL_COL ||
+                   tool == koffice_surface::SHEET_TOOL_SORT_ASC || tool == koffice_surface::SHEET_TOOL_SORT_DESC ||
+                   tool == koffice_surface::SHEET_TOOL_RECALC {
+                    return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                        Edit { kind: EDIT_SHEET_STRUCT, sheet_id: t.active_sheet, row: t.active_row, col: t.active_col, delta: tool, .. }, "");
+                }
+                if tool == koffice_surface::SHEET_TOOL_FX_SUM || tool == koffice_surface::SHEET_TOOL_FX_AVG ||
+                   tool == koffice_surface::SHEET_TOOL_FX_IF || tool == koffice_surface::SHEET_TOOL_FX_COUNTIF {
+                    let fname: const u8[:] = if tool == koffice_surface::SHEET_TOOL_FX_SUM { "SUM" }
+                        else if tool == koffice_surface::SHEET_TOOL_FX_AVG { "AVERAGE" }
+                        else if tool == koffice_surface::SHEET_TOOL_FX_IF { "IF" }
+                        else { "COUNTIF" };
+                    var fexpr: u8[>..] = [];
+                    fexpr.append(fname);
+                    fexpr.append("(");
+                    if tool == koffice_surface::SHEET_TOOL_FX_IF {
+                        fexpr.append("A1>0,1,0)");
+                    } else if tool == koffice_surface::SHEET_TOOL_FX_COUNTIF {
+                        xlsx_ops::make_a1(0, t.active_col, fexpr);
+                        fexpr.push(':');
+                        xlsx_ops::make_a1(max(0, t.active_row - 1), t.active_col, fexpr);
+                        fexpr.append(",\">0\")");
+                    } else {
+                        xlsx_ops::make_a1(0, t.active_col, fexpr);
+                        fexpr.push(':');
+                        xlsx_ops::make_a1(max(0, t.active_row - 1), t.active_col, fexpr);
+                        fexpr.push(')');
+                    }
+                    return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                        Edit { kind: EDIT_FORMULA, sheet_id: t.active_sheet, row: t.active_row, col: t.active_col, .. }, fexpr[..]);
+                }
+                return true;
+            }
             let group = koffice_surface::sheet_ribbon_layout(canvas,ws.width,ws.locale == i18n::LOCALE_EN_US,t.ribbon.scroll_left);
             if koffice_surface::format_trigger(group,x,y) { return open_sheet_format(ws,true); }
             let alignment = koffice_surface::sheet_alignment_hit(group,x,y);
             if alignment != 0 {
                 return align_cells(ws,alignment,doc,sheet,calc,deck,md,pdoc);
             }
+            let r_act = koffice_surface::sheet_ribbon_action(group, ws.width, x, y);
+            if r_act == koffice_surface::SHEET_ACT_FONT_COLOR || r_act == koffice_surface::SHEET_ACT_FILL_COLOR {
+                ws.tabs[ws.active_tab].color_picker_mode = if r_act == koffice_surface::SHEET_ACT_FONT_COLOR { 1 } else { 2 };
+                ws.tabs[ws.active_tab].color_picker_x = clamp(x - 60, 8, max(8, ws.width - koffice_surface::COLOR_PICKER_W - 8));
+                ws.tabs[ws.active_tab].color_picker_y = 92;
+                return true;
+            }
+            if r_act != koffice_surface::SHEET_ACT_NONE {
+                return apply_sheet_ribbon_action(ws, r_act, doc, sheet, calc, deck, md, pdoc);
+            }
             let next = koffice_surface::sheet_ribbon_click(group,x,y);
             if next == group.offset { return false; }
             ws.tabs[ws.active_tab].ribbon.scroll_left = next;
             return true;
         }
-        if t.surface == kgpui_theme::SURFACE_SPREADSHEET && y >= lo.status_bar.y && y < height {
+        // Dedicated 24px Sheet-Tab Strip (Add Sheet "+" and Switch Sheet)
+        if t.surface == kgpui_theme::SURFACE_SPREADSHEET && y >= lo.status_bar.y - koffice_surface::SHEET_BAR_HEIGHT && y < lo.status_bar.y {
+            if koffice_surface::sheet_add_button_hit(ws.width, x) && ws.session.port == 0 {
+                let sname = str("Sheet", sheet.sheet_count + 1);
+                return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                    Edit { kind: EDIT_SHEET_STRUCT, sheet_id: t.active_sheet, delta: koffice_surface::SHEET_TOOL_ADD_SHEET, .. }, sname[..]);
+            }
             let target = koffice_surface::sheet_tab_at(ws.width, x, sheet.active_sheet, sheet.sheet_count);
             if target >= 0 { return switch_sheet(ws, sheet, target); }
+            return true;
+        }
+        if t.surface == kgpui_theme::SURFACE_SPREADSHEET && y >= lo.status_bar.y && y < height {
+            if koffice_surface::sheet_crosshair_hit(ws.width, lo.status_bar.y, x, y) {
+                ws.tabs[ws.active_tab].crosshair_mode = !t.crosshair_mode;
+                return true;
+            }
         }
         var action = -1;
         if t.surface == kgpui_theme::SURFACE_MARKDOWN {
@@ -3489,13 +5139,55 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
                 action = if x < 40 { ui_shortcuts::CMD_UNDO } else { ui_shortcuts::CMD_REDO };
             }
         } else if t.surface == kgpui_theme::SURFACE_PDF {
+            if koffice_surface::pdf_file_button_hit(ws.width, x, y) {
+                ws.file_menu_open = true;
+                ws.file_menu_hover = -1;
+                return true;
+            }
             let handled,place = pdf_click(ws.tabs[ws.active_tab],pdoc,ws.width,height,x,y,ws.session.port == 0);
             if place {
                 let tab = ws.tabs[ws.active_tab];
                 let ed = Edit { pdf_placeholder: true, pdf_x: tab.pdf_x, pdf_y: tab.pdf_y, row: pdoc.active_page, .. };
                 return commit_local(ws,doc,sheet,calc,deck,md,pdoc,ed,"Insert text");
             }
-            if handled { return true; }
+            if handled {
+                if pdoc.active_tool == koffice_surface::PDF_TOOL_HAND && y >= 40 && y < height - koffice_surface::PDF_STATUS_H {
+                    ws.tabs[ws.active_tab].drag_pdf_pan = true;
+                    ws.tabs[ws.active_tab].drag_start_x = x;
+                    ws.tabs[ws.active_tab].drag_start_y = y;
+                }
+                return true;
+            }
+            // Quick Rotate 90° toolbar button (522+delta) and PDF bottom status bar zoom slider
+            let rot_x = if ws.width > 960 { 522 } else { 463 };
+            if ws.width >= 900 && y >= 3 && y < 33 && x >= rot_x && x < rot_x + 28 && ws.session.port == 0 && pdoc.insert_allowed {
+                return commit_local(ws, doc, sheet, calc, deck, md, pdoc, Edit { kind: EDIT_ROTATE, row: pdoc.active_page, delta: 90, .. }, "");
+            }
+            let pdf_sy = height - koffice_surface::PDF_STATUS_H;
+            if y >= pdf_sy && y < height {
+                if koffice_surface::pdf_eye_care_hit(ws.width, pdf_sy, x, y) {
+                    ws.tabs[ws.active_tab].pdf_eye_care = !t.pdf_eye_care;
+                    return true;
+                }
+                let vm = koffice_surface::pdf_view_mode_hit(ws.width, pdf_sy, x, y);
+                if vm >= 0 && vm <= 2 {
+                    ws.tabs[ws.active_tab].pdf_view_mode = vm;
+                    ws.tabs[ws.active_tab].pdf_pan_x = 0;
+                    ws.tabs[ws.active_tab].pdf_pan_y = 0;
+                    return true;
+                }
+                let spct = koffice_surface::zoom_slider_hit(ws.width, t.surface, pdf_sy, x, y);
+                if spct >= 10 && policy::zoom_pct_bounded(spct) {
+                    ws.tabs[ws.active_tab].zoom_pct = spct;
+                    ws.tabs[ws.active_tab].drag_zoom = true;
+                    pdoc.fit_mode = pdf::FIT_ACTUAL;
+                    pdoc.zoom_pct = spct;
+                    return true;
+                }
+                let zh = koffice_surface::zoom_hit(ws.width, t.surface, pdf_sy, x, y);
+                if zh == 1 { action = ui_shortcuts::CMD_ZOOM_OUT; }
+                if zh == 2 { action = ui_shortcuts::CMD_ZOOM_IN; }
+            }
             let sx = if ws.width > 960 || ws.width <= 480 { 67 } else { 8 };
             if y >= 5 && y < 35 {
                 if x >= sx && x < sx + 67 { action = ui_shortcuts::CMD_SAVE; }
@@ -3529,8 +5221,73 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         } else {
             let slides = t.surface == kgpui_theme::SURFACE_PRESENTATION;
             if y >= 5 && y < 31 && x >= ws.width - 31 { action = ui_shortcuts::CMD_TOGGLE_RIBBON; }
-            else if !slides && y >= 5 && y < 31 && x >= 5 && x < 58 { action = if x < 32 { ui_shortcuts::CMD_UNDO } else { ui_shortcuts::CMD_REDO }; }
-            else if slides && y >= 41 && y < 95 && !t.ribbon.collapsed {
+            else if y >= 5 && y < 31 && x >= 5 && x < 58 { action = if x < 32 { ui_shortcuts::CMD_UNDO } else { ui_shortcuts::CMD_REDO }; }
+            else if slides && y >= 41 && y < 106 && !t.ribbon.collapsed {
+                if t.ribbon.active_tab != koffice_surface::SLIDE_TAB_HOME {
+                    let stool = koffice_surface::slide_tab_tool_hit(t.ribbon.active_tab, ws.width, x, y);
+                    if stool == koffice_surface::SLIDE_TOOL_NEW_SLIDE {
+                        return commit_edit(ws, doc, sheet, calc, deck, md, pdoc, Edit { kind: EDIT_SLIDE, .. }, "");
+                    }
+                    if stool >= koffice_surface::SLIDE_TOOL_TEXTBOX && stool <= koffice_surface::SLIDE_TOOL_ARROW && deck.slides.len > 0 {
+                        let gkind = if stool == koffice_surface::SLIDE_TOOL_ROUNDRECT { 1 }
+                            else if stool == koffice_surface::SLIDE_TOOL_ELLIPSE { 2 }
+                            else if stool == koffice_surface::SLIDE_TOOL_ARROW { 3 }
+                            else { 0 };
+                        let lbl: const u8[:] = if stool == koffice_surface::SLIDE_TOOL_TEXTBOX { if ws.locale == i18n::LOCALE_EN_US { "New Text Box" } else { "新建文本框" } }
+                            else if stool == koffice_surface::SLIDE_TOOL_ROUNDRECT { if ws.locale == i18n::LOCALE_EN_US { "Rounded" } else { "圆角矩形" } }
+                            else if stool == koffice_surface::SLIDE_TOOL_ELLIPSE { if ws.locale == i18n::LOCALE_EN_US { "Ellipse" } else { "椭圆" } }
+                            else if stool == koffice_surface::SLIDE_TOOL_ARROW { if ws.locale == i18n::LOCALE_EN_US { "Arrow" } else { "箭头" } }
+                            else { if ws.locale == i18n::LOCALE_EN_US { "Rectangle" } else { "矩形" } };
+                        if commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                            Edit { kind: EDIT_SLIDE_ADD_BOX, row: deck.active_slide, delta: gkind, .. }, lbl) {
+                            var last_on_slide = -1;
+                            for el, ei in deck.elements {
+                                if el.slide_index == deck.active_slide { last_on_slide = ei; }
+                            }
+                            ws.tabs[ws.active_tab].selected_element = last_on_slide;
+                            return true;
+                        }
+                        return false;
+                    }
+                    if stool >= koffice_surface::SLIDE_TOOL_THEME_NAVY && stool <= koffice_surface::SLIDE_TOOL_THEME_DARK && deck.slides.len > 0 {
+                        let hex: const u8[:] = if stool == koffice_surface::SLIDE_TOOL_THEME_NAVY { "0F172A" }
+                            else if stool == koffice_surface::SLIDE_TOOL_THEME_WHITE { "FFFFFF" }
+                            else if stool == koffice_surface::SLIDE_TOOL_THEME_WARM { "FFF7ED" }
+                            else if stool == koffice_surface::SLIDE_TOOL_THEME_EMERALD { "064E3B" }
+                            else { "18181B" };
+                        return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                            Edit { kind: EDIT_SLIDE_BG, row: deck.active_slide, .. }, hex);
+                    }
+                    if stool == koffice_surface::SLIDE_TOOL_BG_PICKER && deck.slides.len > 0 {
+                        ws.tabs[ws.active_tab].color_picker_mode = 7;
+                        ws.tabs[ws.active_tab].color_picker_x = clamp(x - 60, 8, max(8, ws.width - koffice_surface::COLOR_PICKER_W - 8));
+                        ws.tabs[ws.active_tab].color_picker_y = 108;
+                        return true;
+                    }
+                    if (stool == koffice_surface::SLIDE_TOOL_PLAY_START || stool == koffice_surface::SLIDE_TOOL_PLAY_CUR) && deck.slides.len > 0 {
+                        if stool == koffice_surface::SLIDE_TOOL_PLAY_START {
+                            deck.active_slide = 0;
+                            ws.tabs[ws.active_tab].active_page = 0;
+                        }
+                        show_slide_view(ws.tabs[ws.active_tab], deck, ws.width, height, pptx::VIEW_SLIDESHOW);
+                        return true;
+                    }
+                    if stool == koffice_surface::SLIDE_TOOL_VIEW_NORMAL {
+                        ws.tabs[ws.active_tab].slide_rail_mode = koffice_surface::PRES_RAIL_THUMBS;
+                        show_slide_view(ws.tabs[ws.active_tab], deck, ws.width, height, pptx::VIEW_NORMAL);
+                        return true;
+                    }
+                    if stool == koffice_surface::SLIDE_TOOL_VIEW_SORTER {
+                        show_slide_view(ws.tabs[ws.active_tab], deck, ws.width, height, pptx::VIEW_SORTER);
+                        return true;
+                    }
+                    if stool == koffice_surface::SLIDE_TOOL_VIEW_OUTLINE {
+                        ws.tabs[ws.active_tab].slide_rail_mode = koffice_surface::PRES_RAIL_OUTLINE;
+                        show_slide_view(ws.tabs[ws.active_tab], deck, ws.width, height, pptx::VIEW_NORMAL);
+                        return true;
+                    }
+                    return true;
+                }
                 if x >= 10 && x < 128 { action = if x < 69 { ui_shortcuts::CMD_UNDO } else { ui_shortcuts::CMD_REDO }; }
                 if x >= 144 && x < 211 { return commit_edit(ws, doc, sheet, calc, deck, md, pdoc, Edit { kind: EDIT_SLIDE, .. }, ""); }
                 if x >= 362 && x < 536 {
@@ -3544,9 +5301,85 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
                     let kind = if duplicate { EDIT_DUPLICATE_SLIDE } else { EDIT_DELETE_SLIDE };
                     return commit_local(ws,doc,sheet,calc,deck,md,pdoc,Edit { kind: kind, .. },"");
                 }
+                let extra = koffice_surface::slide_ribbon_extra_hit(ws.width, x, y);
+                if extra == koffice_surface::SLIDE_RIBBON_PLAY && deck.slides.len > 0 {
+                    show_slide_view(ws.tabs[ws.active_tab], deck, ws.width, height, pptx::VIEW_SLIDESHOW);
+                    return true;
+                }
+                if (extra == koffice_surface::SLIDE_RIBBON_TEXTBOX || extra == koffice_surface::SLIDE_RIBBON_SHAPE) && deck.slides.len > 0 {
+                    let lbl = if extra == koffice_surface::SLIDE_RIBBON_TEXTBOX {
+                        if ws.locale == i18n::LOCALE_EN_US { "New Text Box" } else { "新建文本框" }
+                    } else {
+                        if ws.locale == i18n::LOCALE_EN_US { "Shape" } else { "形状" }
+                    };
+                    if commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                        Edit { kind: EDIT_SLIDE_ADD_BOX, row: deck.active_slide, .. }, lbl) {
+                        var last_on_slide = -1;
+                        for el, ei in deck.elements {
+                            if el.slide_index == deck.active_slide { last_on_slide = ei; }
+                        }
+                        ws.tabs[ws.active_tab].selected_element = last_on_slide;
+                        return true;
+                    }
+                    return false;
+                }
+                if (extra == koffice_surface::SLIDE_RIBBON_FRONT || extra == koffice_surface::SLIDE_RIBBON_BACK) &&
+                   t.selected_element >= 0 && t.selected_element < deck.elements.len {
+                    let cur = deck.elements[t.selected_element];
+                    let idx = t.selected_element;
+                    if extra == koffice_surface::SLIDE_RIBBON_FRONT && idx + 1 < deck.elements.len {
+                        for k in idx..deck.elements.len - 1 { deck.elements[k] = deck.elements[k + 1]; }
+                        deck.elements[deck.elements.len - 1] = cur;
+                        ws.tabs[ws.active_tab].selected_element = deck.elements.len - 1;
+                    } else if extra == koffice_surface::SLIDE_RIBBON_BACK && idx > 0 {
+                        var k = idx;
+                        while k > 0 { deck.elements[k] = deck.elements[k - 1]; k--; }
+                        deck.elements[0] = cur;
+                        ws.tabs[ws.active_tab].selected_element = 0;
+                    }
+                    deck.dirty = true;
+                    ws.tabs[ws.active_tab].dirty = true;
+                    return true;
+                }
+                if extra >= koffice_surface::SLIDE_RIBBON_ALIGN_L && extra <= koffice_surface::SLIDE_RIBBON_ALIGN_R &&
+                   t.selected_element >= 0 && t.selected_element < deck.elements.len {
+                    deck.elements[t.selected_element].align = extra - koffice_surface::SLIDE_RIBBON_ALIGN_L;
+                    deck.dirty = true;
+                    ws.tabs[ws.active_tab].dirty = true;
+                    return true;
+                }
+                if extra == koffice_surface::SLIDE_RIBBON_BOLD {
+                    let ord = slide_selected_ordinal(deck, t.selected_element);
+                    if ord >= 0 {
+                        return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                            Edit { kind: EDIT_SLIDE_STYLE, row: deck.active_slide, col: ord, delta: 0, .. }, "");
+                    }
+                    return true;
+                }
+                if extra == koffice_surface::SLIDE_RIBBON_TEXT_COLOR || extra == koffice_surface::SLIDE_RIBBON_FILL_COLOR {
+                    ws.tabs[ws.active_tab].color_picker_mode = if extra == koffice_surface::SLIDE_RIBBON_TEXT_COLOR { 5 } else { 6 };
+                    ws.tabs[ws.active_tab].color_picker_x = clamp(x - 60, 8, max(8, ws.width - koffice_surface::COLOR_PICKER_W - 8));
+                    ws.tabs[ws.active_tab].color_picker_y = 92;
+                    return true;
+                }
+                if extra == koffice_surface::SLIDE_RIBBON_DEL_SHAPE {
+                    let ord = slide_selected_ordinal(deck, t.selected_element);
+                    if ord >= 0 {
+                        ws.tabs[ws.active_tab].selected_element = -1;
+                        return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                            Edit { kind: EDIT_SLIDE_DEL, row: deck.active_slide, col: ord, .. }, "");
+                    }
+                    return true;
+                }
             } else if word_find {
                 action = ui_shortcuts::CMD_FIND;
             } else if y >= lo.status_bar.y {
+                let spct = koffice_surface::zoom_slider_hit(ws.width, t.surface, lo.status_bar.y, x, y);
+                if spct >= 10 && policy::zoom_pct_bounded(spct) {
+                    ws.tabs[ws.active_tab].zoom_pct = spct;
+                    ws.tabs[ws.active_tab].drag_zoom = true;
+                    return true;
+                }
                 let zoom_action = if t.surface == kgpui_theme::SURFACE_SPREADSHEET {
                     let dist = ws.width - x;
                     let minus = if ws.width > 960 { 158 } else if ws.width > 700 { 148 } else { 140 };
@@ -3568,6 +5401,59 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
             var rows: koffice_surface::GridBand[>..] = [];
             var columns: koffice_surface::GridBand[>..] = [];
             koffice_surface::grid_layout_at(lo,sheet,calc,t.zoom_pct,t.sheet_origin,rows,columns);
+            let cb = koffice_surface::col_border_hit(lo, columns[..], ev.x, ev.y);
+            if cb >= 0 {
+                let bi = koffice_surface::grid_band_at(columns[..], cb);
+                ws.tabs[ws.active_tab].drag_col = cb;
+                ws.tabs[ws.active_tab].drag_start_x = ev.x;
+                ws.tabs[ws.active_tab].drag_size_start = if bi < columns.len { columns[bi].size } else { koffice_surface::CELL_WIDTH };
+                return true;
+            }
+            let rb = koffice_surface::row_border_hit(lo, rows[..], ev.x, ev.y);
+            if rb >= 0 {
+                let bi = koffice_surface::grid_band_at(rows[..], rb);
+                ws.tabs[ws.active_tab].drag_row = rb;
+                ws.tabs[ws.active_tab].drag_start_y = ev.y;
+                ws.tabs[ws.active_tab].drag_size_start = if bi < rows.len { rows[bi].size } else { koffice_surface::CELL_HEIGHT };
+                return true;
+            }
+            if t.filter_col >= 0 {
+                let fhit = koffice_surface::filter_popover_hit(lo, sheet, rows[..], columns[..], t.filter_col, ev.x, ev.y);
+                let fc = t.filter_col;
+                ws.tabs[ws.active_tab].filter_col = -1;
+                if fhit == 0 || fhit == 1 {
+                    let tool = if fhit == 0 { koffice_surface::SHEET_TOOL_SORT_ASC } else { koffice_surface::SHEET_TOOL_SORT_DESC };
+                    return commit_local(ws, doc, sheet, calc, deck, md, pdoc,
+                        Edit { kind: EDIT_SHEET_STRUCT, sheet_id: t.active_sheet, col: fc, delta: tool, .. }, "");
+                }
+                return true;
+            }
+            let af_col = koffice_surface::autofilter_hit(sheet, rows[..], columns[..], ev.x, ev.y);
+            if af_col >= 0 {
+                ws.tabs[ws.active_tab].filter_col = if t.filter_col == af_col { -1 } else { af_col };
+                let _ = select_cell(ws, sheet, sheet.auto_filters[0].r0, af_col);
+                return true;
+            }
+            let ch_col = koffice_surface::col_header_hit(lo, columns[..], ev.x, ev.y);
+            if ch_col >= 0 {
+                let _ = select_cell(ws, sheet, 0, ch_col);
+                ws.tabs[ws.active_tab].range_row = 24;
+                ws.tabs[ws.active_tab].range_col = ch_col;
+                return true;
+            }
+            let rh_row = koffice_surface::row_header_hit(lo, rows[..], ev.x, ev.y);
+            if rh_row >= 0 {
+                let _ = select_cell(ws, sheet, rh_row, 0);
+                ws.tabs[ws.active_tab].range_row = rh_row;
+                ws.tabs[ws.active_tab].range_col = 11;
+                return true;
+            }
+            let r1 = max(t.active_row, if t.range_row < 0 { t.active_row } else { t.range_row });
+            let c1 = max(t.active_col, if t.range_col < 0 { t.active_col } else { t.range_col });
+            if koffice_surface::fill_handle_hit(lo, rows[..], columns[..], r1, c1, ev.x, ev.y) {
+                ws.tabs[ws.active_tab].drag_fill = true;
+                return true;
+            }
             let row,col = koffice_surface::grid_hit(lo,ev.x,ev.y,rows[..],columns[..]);
             if row >= 0 {
                 if (ev.mods & kgpui_input::MOD_SHIFT) != 0 { return extend_grid_selection(ws,sheet,row,col); }

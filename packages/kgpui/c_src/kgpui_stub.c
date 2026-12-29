@@ -85,3 +85,13 @@ uint8_t kgpui_host_open_window(kgpui_bytes title, int64_t w, int64_t h, kgpui_by
     (void)title; (void)w; (void)h; (void)rgba; (void)max_frames;
     return 1;
 }
+
+int64_t kgpui_host_open_file_dialog(kgpui_bytes out_path) {
+    (void)out_path;
+    return 0;
+}
+
+int64_t kgpui_host_save_file_dialog(kgpui_bytes suggested, kgpui_bytes out_path) {
+    (void)suggested; (void)out_path;
+    return 0;
+}

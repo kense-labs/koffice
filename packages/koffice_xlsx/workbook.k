@@ -74,7 +74,36 @@ struct CondFormatRule {
     threshold: f64 = 0.0,
     op: u8[..8] = "gt", // gt, lt, eq, gte, lte
     match_text: u8[..64] = "",
+    fill_set: bool = true,
     fill_rgb: u32 = 0xFFF3CD,
+    text_set: bool = false,
+    text_rgb: u32 = 0xB91C1C,
+}
+
+struct AutoFilterRange {
+    sheet: i64 = 0,
+    r0: i64 = 0,
+    c0: i64 = 0,
+    r1: i64 = 0,
+    c1: i64 = 0,
+}
+
+struct SheetChart {
+    sheet: i64 = 0,
+    kind: i64 = 0, // 0=bar, 1=line, 2=pie
+    r0: i64 = 0,
+    c0: i64 = 0,
+    r1: i64 = 0,
+    c1: i64 = 0,
+    title: u8[..64] = "",
+    val_start: i64 = 0,
+    val_count: i64 = 0,
+    cat_start: i64 = 0,
+    cat_count: i64 = 0,
+}
+
+struct ChartCatLabel {
+    text: u8[..32] = "",
 }
 
 struct NamedRange {
@@ -118,6 +147,25 @@ struct AlignedCell {
     alignment: GridAlignment,
 }
 
+struct GridCellStyle {
+    fill_set: bool = false,
+    fill_rgb: u32 = 0xFFFFFF,
+    text_set: bool = false,
+    text_rgb: u32 = 0x000000,
+    bold: bool = false,
+    italic: bool = false,
+    underline: bool = false,
+    font_size_pt: i64 = 0,
+    num_fmt_id: i64 = 0,
+    border_mask: i64 = 0, // bit 0=top, 1=right, 2=bottom, 3=left
+    border_rgb: u32 = 0xC8CDD0,
+}
+
+struct StyledCell {
+    key: i64,
+    style: GridCellStyle,
+}
+
 struct GridPane {
     rows: i64 = 0,
     cols: i64 = 0,
@@ -129,6 +177,8 @@ root struct SpreadsheetModel {
     grid_panes: GridPane[>..] = [],
     default_alignment: GridAlignment = GridAlignment { .. },
     aligned_cells: AlignedCell[>..] = [],
+    default_style: GridCellStyle = GridCellStyle { .. },
+    styled_cells: StyledCell[>..] = [],
     date_system: i64 = DATE_1900,
     dirty: bool = false,
     has_defined_names: bool = false,
@@ -143,6 +193,10 @@ root struct SpreadsheetModel {
     merges: MergeRange[>..] = [],
     validations: DataValidation[>..] = [],
     cond_formats: CondFormatRule[>..] = [],
+    auto_filters: AutoFilterRange[>..] = [],
+    charts: SheetChart[>..] = [],
+    chart_vals: f64[>..] = [],
+    chart_cats: ChartCatLabel[>..] = [],
     named_ranges: NamedRange[>..] = [],
     print_setup: PrintSetup = PrintSetup { .. },
 }
@@ -171,9 +225,82 @@ fn selection_aligned(m: const SpreadsheetModel&, top: i64, left: i64, bottom: i6
     return true;
 }
 
+fn grid_cell_style(m: const SpreadsheetModel&, sheet: i64, row: i64, col: i64) -> GridCellStyle {
+    let key = formula::cell_hash_key(sheet, row, col);
+    var lo = 0;
+    var hi = m.styled_cells.len;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let cell = m.styled_cells[mid];
+        if cell.key == key { return cell.style; }
+        if cell.key < key { lo = mid + 1; } else { hi = mid; }
+    }
+    return m.default_style;
+}
+
+fn set_grid_cell_style(m: SpreadsheetModel&, sheet: i64, row: i64, col: i64, st: GridCellStyle) {
+    let key = formula::cell_hash_key(sheet, row, col);
+    var lo = 0;
+    var hi = m.styled_cells.len;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let cell = m.styled_cells[mid];
+        if cell.key == key {
+            m.styled_cells[mid].style = st;
+            return;
+        }
+        if cell.key < key { lo = mid + 1; } else { hi = mid; }
+    }
+    let entry = StyledCell { key: key, style: st };
+    m.styled_cells.push(entry);
+    var i = m.styled_cells.len - 1;
+    while i > lo {
+        m.styled_cells[i] = m.styled_cells[i - 1];
+        i--;
+    }
+    m.styled_cells[lo] = entry;
+}
+
+fn set_band_pitch(dims: SheetDimension[>..]&, sheet: i64, index: i64, pitch: i64) {
+    let clamped = clamp(pitch, 16, 480);
+    for i in dims.len {
+        if dims[i].sheet == sheet && dims[i].first == index && dims[i].after == index + 1 {
+            dims[i].pitch = clamped;
+            return;
+        }
+    }
+    let item = SheetDimension { sheet: sheet, first: index, after: index + 1, pitch: clamped };
+    var pos = dims.len;
+    for i in dims.len {
+        if dims[i].sheet > sheet || (dims[i].sheet == sheet && dims[i].first > index) {
+            pos = i;
+            break;
+        }
+    }
+    dims.push(item);
+    var j = dims.len - 1;
+    while j > pos {
+        dims[j] = dims[j - 1];
+        j--;
+    }
+    dims[pos] = item;
+}
+
+fn find_merge(m: const SpreadsheetModel&, sheet: i64, row: i64, col: i64) -> i64 {
+    for i in m.merges.len {
+        let mr = m.merges[i];
+        if mr.sheet == sheet && row >= mr.r0 && row <= mr.r1 && col >= mr.c0 && col <= mr.c1 {
+            return i;
+        }
+    }
+    return -1;
+}
+
 fn model_init(m: SpreadsheetModel&, calc: formula::Workbook&) {
     m.default_alignment = GridAlignment { .. };
     m.aligned_cells.clear();
+    m.default_style = GridCellStyle { .. };
+    m.styled_cells.clear();
     m.date_system = DATE_1900;
     m.dirty = false;
     m.has_defined_names = false;
@@ -196,6 +323,10 @@ fn model_init(m: SpreadsheetModel&, calc: formula::Workbook&) {
     m.merges.clear();
     m.validations.clear();
     m.cond_formats.clear();
+    m.auto_filters.clear();
+    m.charts.clear();
+    m.chart_vals.clear();
+    m.chart_cats.clear();
     m.named_ranges.clear();
     formula::add_sheet(calc, "Sheet1");
 }
@@ -342,6 +473,77 @@ fn serial_to_ymd(serial: i64, date_system: i64) -> i64, i64, i64 {
     if serial == 60 { return 1900, 2, 29; }
     let adj = if serial > 60 { serial - 1 } else { serial };
     return civil_from_days(days_from_civil(1899, 12, 31) + adj);
+}
+
+fn append_int_grouped(val: i64, out: u8[>..]&) {
+    var digits: u8[>..] = [];
+    let neg = val < 0;
+    var av = if neg { -val } else { val };
+    if av == 0 {
+        out.push('0');
+        return;
+    }
+    while av > 0 {
+        digits.push(('0' as i64 + (av % 10)) as u8);
+        av /= 10;
+    }
+    if neg { out.push('-'); }
+    var i = digits.len - 1;
+    while i >= 0 {
+        out.push(digits[i]);
+        if i > 0 && i % 3 == 0 { out.push(','); }
+        i--;
+    }
+}
+
+fn format_grid_number(val: f64, num_fmt_id: i64, date_system: i64, out: u8[>..]&) -> bool {
+    if num_fmt_id <= 0 { return false; }
+    if num_fmt_id == 9 {
+        out.clear();
+        let pct = floor(val * 100.0 + (if val < 0.0 { -0.5 } else { 0.5 })) as i64;
+        format(out, pct);
+        out.push('%');
+        return true;
+    }
+    if num_fmt_id == 10 {
+        out.clear();
+        let neg = val < 0.0;
+        let av = if neg { -val } else { val };
+        if neg { out.push('-'); }
+        let scaled = floor(av * 10000.0 + 0.5) as i64;
+        format(out, scaled / 100);
+        out.push('.');
+        let frac = scaled % 100;
+        if frac < 10 { out.push('0'); }
+        format(out, frac);
+        out.push('%');
+        return true;
+    }
+    if num_fmt_id == 1 || num_fmt_id == 3 {
+        out.clear();
+        let rounded = floor(val + (if val < 0.0 { -0.5 } else { 0.5 })) as i64;
+        if num_fmt_id == 3 { append_int_grouped(rounded, out); } else { format(out, rounded); }
+        return true;
+    }
+    if num_fmt_id == 2 || num_fmt_id == 4 {
+        out.clear();
+        let neg = val < 0.0;
+        let av = if neg { -val } else { val };
+        if neg { out.push('-'); }
+        let cents = floor(av * 100.0 + 0.5) as i64;
+        let whole = cents / 100;
+        let frac = cents % 100;
+        if num_fmt_id == 4 { append_int_grouped(whole, out); } else { format(out, whole); }
+        out.push('.');
+        if frac < 10 { out.push('0'); }
+        format(out, frac);
+        return true;
+    }
+    if (num_fmt_id >= 14 && num_fmt_id <= 17) || num_fmt_id == 22 {
+        format_number(val, "YYYY-MM-DD", date_system, out);
+        return true;
+    }
+    return false;
 }
 
 // Number formatter supporting General, percent, currency, fixed decimals, and ISO dates.

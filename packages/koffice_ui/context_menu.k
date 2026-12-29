@@ -27,6 +27,29 @@ fn push_item(m: ContextMenu&, cmd_id: i64, key: const u8[:], sep: bool) {
     m.items.push(it);
 }
 
+fn context_menu_clamp(req: i64, size: i64, limit: i64) -> i64
+    requires valid: size >= 0 && size <= 2048 && limit >= 0 && limit <= 8192
+    ensures non_negative: result >= 0
+    ensures fits: (size + 16 > limit) || (result >= 8 && result + size + 8 <= limit)
+{
+    let cap = limit - size - 8;
+    if cap <= 8 {
+        if cap < 0 { return 0; }
+        return cap;
+    }
+    if req < 8 { return 8; }
+    if req > cap { return cap; }
+    return req;
+}
+
+fn context_menu_hit(m: const ContextMenu&, x: i64, y: i64) -> i64 {
+    if !m.open || m.items.len == 0 { return -1; }
+    if x < m.x || x >= m.x + m.w || y < m.y + 6 || y >= m.y + m.h - 6 { return -1; }
+    let idx = (y - (m.y + 6)) / 30;
+    if idx < 0 || idx >= m.items.len { return -1; }
+    return idx;
+}
+
 // Build a surface-specific context menu clamped cleanly inside (win_w, win_h).
 fn open_for_surface(m: ContextMenu&, surface: i64, req_x: i64, req_y: i64, win_w: i64, win_h: i64) {
     m.items.clear();
@@ -65,10 +88,8 @@ fn open_for_surface(m: ContextMenu&, surface: i64, req_x: i64, req_y: i64, win_w
     }
 
     m.h = m.items.len * 30 + 12;
-    let max_x = max(0, win_w - m.w - 8);
-    let max_y = max(0, win_h - m.h - 8);
-    m.x = min(max(8, req_x), max_x);
-    m.y = min(max(8, req_y), max_y);
+    m.x = context_menu_clamp(req_x, min(m.w, 2048), min(max(0, win_w), 8192));
+    m.y = context_menu_clamp(req_y, min(m.h, 2048), min(max(0, win_h), 8192));
 }
 
 fn move_selection(m: ContextMenu&, delta: i64) -> i64 {

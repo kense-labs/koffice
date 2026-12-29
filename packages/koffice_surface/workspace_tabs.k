@@ -54,6 +54,23 @@ fn adjacent_file(ws: const DesktopWorkspace&, delta: i64) -> i64 {
     return -1;
 }
 
+fn file_tab_close_hit(ws: const DesktopWorkspace&, x: i64) -> i64 {
+    if !multiple_files(ws) || x < 0 || x >= ws.width { return -1; }
+    let bar = file_tabs(ws);
+    if bar.stride < 112 || x < bar.inset || x >= ws.width - bar.inset { return -1; }
+    let rel = x - bar.inset;
+    let slot = rel / bar.stride;
+    let local_x = rel % bar.stride;
+    if slot >= bar.visible || local_x < bar.stride - 18 { return -1; }
+    var current = 0;
+    for i in ws.tabs.len {
+        if !ws.tabs[i].open { continue; }
+        if current == bar.start + slot { return i; }
+        current++;
+    }
+    return -1;
+}
+
 fn file_tab_hit(ws: const DesktopWorkspace&, x: i64) -> i64 {
     if x < 0 || x >= ws.width { return -1; }
     let bar = file_tabs(ws);
@@ -126,10 +143,22 @@ fn render_file_bar(ws: const DesktopWorkspace&, canvas: raster::Canvas&, y: i64)
             raster::fill_rect(canvas,x+15,y+15,6,1,p.panel);
             raster::fill_rect(canvas,x+15,y+18,5,1,p.panel);
             var label: u8[>..] = [];
-            let end = x + bar.stride - (if t.dirty { 24 } else { 10 });
-            file_label(canvas,path::base(tab_path(ws,t)),end-x-31,label);
+            let show_close = bar.stride >= 112 && multiple_files(ws);
+            let right_pad = if show_close { if t.dirty { 34 } else { 22 } } else if t.dirty { 24 } else { 10 };
+            let end = x + bar.stride - right_pad;
+            file_label(canvas,path::base(tab_path(ws,t)),max(16, end-x-31),label);
             raster::draw_text_clipped(canvas,x+31,y+10,label[..],12,if active { p.ink } else { p.body },x,y,end,ws.height);
-            if t.dirty { raster::fill_rounded_rect(canvas,x+bar.stride-16,y+14,7,7,3,color); }
+            if t.dirty {
+                let dx = if show_close { x + bar.stride - 28 } else { x + bar.stride - 16 };
+                raster::fill_rounded_rect(canvas, dx, y + 14, 7, 7, 3, color);
+            }
+            if show_close {
+                let cx = x + bar.stride - 12;
+                let cy = y + 17;
+                let xink = if active { p.body } else { p.muted };
+                raster::draw_line(canvas, cx - 3, cy - 3, cx + 3, cy + 3, xink);
+                raster::draw_line(canvas, cx + 3, cy - 3, cx - 3, cy + 3, xink);
+            }
         }
         slot++;
     }

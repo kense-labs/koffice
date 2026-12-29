@@ -29,6 +29,7 @@ enum {
     KGPUI_EVT_IME_CANCEL  = 9,
     KGPUI_EVT_RESIZE      = 10,
     KGPUI_EVT_COMMAND     = 11,
+    KGPUI_EVT_RIGHT_CLICK = 12,
 };
 
 enum {
@@ -147,6 +148,17 @@ static int64_t kgpui_mods_from_flags(NSEventModifierFlags flags) {
     kgpui_queued_event ev;
     memset(&ev, 0, sizeof(ev));
     ev.kind = KGPUI_EVT_MOUSE_DOWN;
+    ev.x = (int64_t)p.x;
+    ev.y = (int64_t)p.y;
+    ev.mods = kgpui_mods_from_flags([event modifierFlags]);
+    [self enqueueEvent:ev];
+}
+
+- (void)rightMouseDown:(NSEvent *)event {
+    NSPoint p = [self topLeftPointForEvent:event];
+    kgpui_queued_event ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.kind = KGPUI_EVT_RIGHT_CLICK;
     ev.x = (int64_t)p.x;
     ev.y = (int64_t)p.y;
     ev.mods = kgpui_mods_from_flags([event modifierFlags]);
@@ -634,6 +646,47 @@ uint8_t kgpui_host_window_close(int64_t handle) {
         box->view = nil;
         free(box);
         return 1;
+    }
+}
+
+int64_t kgpui_host_open_file_dialog(kgpui_bytes out_path) {
+    @autoreleasepool {
+        if (!out_path.data || out_path.len <= 0) return 0;
+        if (!NSApp) return 0;
+        NSOpenPanel *panel = [NSOpenPanel openPanel];
+        [panel setCanChooseFiles:YES];
+        [panel setCanChooseDirectories:NO];
+        [panel setAllowsMultipleSelection:NO];
+        if ([panel runModal] != NSModalResponseOK) return 0;
+        NSURL *url = [[panel URLs] firstObject];
+        if (!url) return 0;
+        const char *u = [[url path] UTF8String];
+        if (!u) return 0;
+        int64_t n = (int64_t)strlen(u);
+        if (n > out_path.len) n = out_path.len;
+        memcpy(out_path.data, u, (size_t)n);
+        return n;
+    }
+}
+
+int64_t kgpui_host_save_file_dialog(kgpui_bytes suggested, kgpui_bytes out_path) {
+    @autoreleasepool {
+        if (!out_path.data || out_path.len <= 0) return 0;
+        if (!NSApp) return 0;
+        NSSavePanel *panel = [NSSavePanel savePanel];
+        if (suggested.data && suggested.len > 0) {
+            NSString *name = [[NSString alloc] initWithBytes:suggested.data length:(NSUInteger)suggested.len encoding:NSUTF8StringEncoding];
+            if (name) [panel setNameFieldStringValue:name];
+        }
+        if ([panel runModal] != NSModalResponseOK) return 0;
+        NSURL *url = [panel URL];
+        if (!url) return 0;
+        const char *u = [[url path] UTF8String];
+        if (!u) return 0;
+        int64_t n = (int64_t)strlen(u);
+        if (n > out_path.len) n = out_path.len;
+        memcpy(out_path.data, u, (size_t)n);
+        return n;
     }
 }
 

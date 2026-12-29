@@ -16,6 +16,7 @@ const DIALOG_INSERT_TABLE: i64 = 3;
 const DIALOG_INSERT_LINK: i64 = 4;
 const DIALOG_FORMAT_CELLS: i64 = 5;
 const DIALOG_PDF_ORGANIZER: i64 = 6;
+const DIALOG_PASSWORD: i64 = 8;
 
 const PANE_NONE: i64 = 0;
 const PANE_OUTLINE: i64 = 1;
@@ -38,6 +39,10 @@ struct OverlayState {
     // Page Setup fields
     margin_mm: i64 = 25,
     landscape: bool = false,
+    // Password / Encryption dialog fields
+    password_input: u8[..64] = "",
+    password_error: bool = false,
+    password_mode: i64 = 0, // 0 = decrypt open, 1 = encrypt save
 }
 
 fn top_layer(st: const OverlayState&) -> i64 {
@@ -48,10 +53,14 @@ fn top_layer(st: const OverlayState&) -> i64 {
 }
 
 fn open_dialog(st: OverlayState&, kind: i64) -> bool {
-    if kind < DIALOG_FIND_REPLACE || kind > DIALOG_PDF_ORGANIZER { return false; }
+    if kind < DIALOG_FIND_REPLACE || kind > DIALOG_PASSWORD { return false; }
     st.context_menu_open = false;
     st.active_dialog = kind;
     st.focus_index = 0;
+    if kind == DIALOG_PASSWORD {
+        st.password_input.clear();
+        st.password_error = false;
+    }
     st.focus_count = if kind == DIALOG_FIND_REPLACE { 5 }
         else if kind == DIALOG_PAGE_SETUP { 4 }
         else if kind == DIALOG_INSERT_TABLE { 4 }
@@ -106,5 +115,6 @@ fn dialog_title(locale: i64, kind: i64) -> const u8[:] {
     if kind == DIALOG_INSERT_LINK { return i18n::msg(locale, "chrome.dialog.insertLinkTitle"); }
     if kind == DIALOG_FORMAT_CELLS { return i18n::msg(locale, "chrome.dialog.formatCellsTitle"); }
     if kind == DIALOG_PDF_ORGANIZER { return i18n::msg(locale, "pdf.org.title"); }
+    if kind == DIALOG_PASSWORD { return if locale == i18n::LOCALE_EN_US { "Document Password" } else { "文档密码保护" }; }
     return "";
 }

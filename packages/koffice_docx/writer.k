@@ -46,6 +46,7 @@ const BLK_PARA: i64 = 0;
 const BLK_HEADING: i64 = 1;
 const BLK_TABLE: i64 = 2;
 const BLK_PAGE_BREAK: i64 = 3;
+const BLK_IMAGE: i64 = 4;
 
 struct SectionSpec {
     size_preset: i64 = PAGE_A4,
@@ -114,6 +115,45 @@ struct DocBlock {
     repeat_header_height: i64 = 0,
     text_off: i64 = 0,
     text_len: i64 = 0,
+    align: i64 = 0,          // 0=left, 1=center, 2=right, 3=justify
+    left_indent_px: i64 = 0, // 96-DPI px from left margin
+    first_line_px: i64 = 0,  // >0 first-line indent, <0 hanging indent
+    rgb_set: bool = false,
+    rgb: u32 = 0,
+    bold: bool = false,
+    font_size_px: i64 = 0,   // 0 = default from kind/heading_level
+    list_prefix: u8[..24] = "",
+    para_index: i64 = 0,     // 1-based top-level <w:p> index for spans/caret (0 = auto)
+    table_id: i64 = -1,      // index into WriterDocument.tables for structured <w:tbl>
+    image_id: i64 = -1,      // index into WriterDocument.images for BLK_IMAGE
+}
+
+struct DocTableMeta {
+    rows: i64 = 0,
+    cols: i64 = 0,
+    border_rgb: u32 = 0xCBD5E1,
+    outer_rgb: u32 = 0xCBD5E1,
+}
+
+struct DocTableCell {
+    table_id: i64 = 0,
+    row: i64 = 0,
+    col: i64 = 0,
+    col_span: i64 = 1,
+    fill_set: bool = false,
+    fill_rgb: u32 = 0xFFFFFF,
+    text_set: bool = false,
+    text_rgb: u32 = 0x171717,
+    bold: bool = false,
+    text_off: i64 = 0,
+    text_len: i64 = 0,
+}
+
+struct DocImage {
+    width_px: i64 = 0,
+    height_px: i64 = 0,
+    raw_off: i64 = 0,
+    raw_len: i64 = 0,
 }
 
 struct FieldItem {
@@ -184,6 +224,10 @@ root struct WriterDocument {
     section: SectionSpec = SectionSpec { .. },
     blocks: DocBlock[>..] = [],
     text_pool: u8[>..] = [],
+    tables: DocTableMeta[>..] = [],
+    table_cells: DocTableCell[>..] = [],
+    images: DocImage[>..] = [],
+    media_pool: u8[>..] = [],
     spans: docx_format::Span[>..] = [],
     fields: FieldItem[>..] = [],
     notes: NoteItem[>..] = [],
@@ -202,6 +246,10 @@ fn doc_init(d: WriterDocument&, title: const u8[:], author: const u8[:]) {
     d.normal_style_known = true;
     d.blocks.clear();
     d.text_pool.clear();
+    d.tables.clear();
+    d.table_cells.clear();
+    d.images.clear();
+    d.media_pool.clear();
     d.spans.clear();
     d.fields.clear();
     d.notes.clear();

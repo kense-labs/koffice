@@ -944,5 +944,5 @@ fn eval_enterprise_func(name: const u8[:], vals: const Value[:]) -> Value {
         return vals[k];
     }
 
-    return val_err("#NAME?");
+    return eval_wps_extended_func(name, vals);
 }

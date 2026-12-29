@@ -171,41 +171,78 @@ fn word_font_origin(width: i64) -> i64
     return 203;
 }
 
+fn file_menu_button_hit(w: i64, x: i64, y: i64) -> bool {
+    return w >= 680 && x >= w - 116 && x < w - 64 && y >= 5 && y < 31;
+}
+
+fn qat_save_button_hit(w: i64, x: i64, y: i64) -> bool {
+    return w >= 680 && x >= w - 60 && x < w - 34 && y >= 5 && y < 31;
+}
+
+// Clickable top Ribbon tab hit-test for Spreadsheet & Presentation surfaces.
+fn surface_ribbon_tab_hit(c: const raster::Canvas&, surface: i64, w: i64, english: bool, x: i64, y: i64) -> i64 {
+    if y < 2 || y >= 35 { return -1; }
+    let slides = surface == kgpui_theme::SURFACE_PRESENTATION;
+    let calc = surface == kgpui_theme::SURFACE_SPREADSHEET;
+    if !slides && !calc { return -1; }
+    let keys: const u8[:][12] = ["ribbon.home", "ribbon.insert", "ribbon.pageLayout", "ribbon.references", "ribbon.formulas", "ribbon.data", "ribbon.design", "ribbon.transitions", "ribbon.animations", "ribbon.slideshow", "ribbon.review", "ribbon.view"];
+    let order: i64[8] = if slides { [0, 1, 6, 7, 8, 9, 10, 11] } else { [0, 1, 2, 4, 5, 10, 11, -1] };
+    var tx = 91;
+    let locale = if english { i18n::LOCALE_EN_US } else { i18n::LOCALE_ZH_CN };
+    for idx, pos in order {
+        if idx < 0 { break; }
+        let label = i18n::msg(locale, keys[idx]);
+        let lw = raster::measure_canvas_text(c, label, 13);
+        if tx + lw >= w - 124 { break; }
+        if x >= tx - 6 && x < tx + lw + 12 { return pos; }
+        tx += lw + 21;
+    }
+    return -1;
+}
+
 fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, collapsed: bool, english: bool,
                       enabled: bool[8] = [true; 8], heading: i64 = 0, scroll: i64 = 0,
-                      word_tab: i64 = 0, word_first: i64 = 0) {
+                      word_tab: i64 = 0, word_first: i64 = 0, active_tab: i64 = 0) {
     let p = kgpui_theme::palette(theme, surface);
     let slides = surface == kgpui_theme::SURFACE_PRESENTATION;
     let calc = surface == kgpui_theme::SURFACE_SPREADSHEET;
     let accent = if slides || calc { p.accent } else { p.blue };
     let height = if collapsed { 36 } else { 111 };
     raster::fill_rect(c, 0, 0, w, height, p.panel);
-    if !slides {
-        raster::draw_icon(c, raster::ICON_UNDO, 12, 12, 12, p.muted);
-        raster::draw_icon(c, raster::ICON_REDO, 39, 12, 12, p.muted);
-        raster::fill_rect(c, 63, 1, 1, 34, p.line);
-    }
+    // Unified QAT Undo/Redo across DOCX, XLSX, and PPTX.
+    raster::draw_icon(c, raster::ICON_UNDO, 12, 12, 12, p.muted);
+    raster::draw_icon(c, raster::ICON_REDO, 39, 12, 12, p.muted);
+    raster::fill_rect(c, 63, 1, 1, 34, p.line);
     if surface == kgpui_theme::SURFACE_DOCUMENT {
         draw_word_tabs(c,w,english,word_first,word_tab,p);
     } else {
         let keys: const u8[:][12] = ["ribbon.home", "ribbon.insert", "ribbon.pageLayout", "ribbon.references", "ribbon.formulas", "ribbon.data", "ribbon.design", "ribbon.transitions", "ribbon.animations", "ribbon.slideshow", "ribbon.review", "ribbon.view"];
         let order: i64[8] = if slides { [0, 1, 6, 7, 8, 9, 10, 11] } else if calc { [0, 1, 2, 4, 5, 10, 11, -1] } else { [0, 1, 2, 3, 10, 11, -1, -1] };
-        var tx = if slides { 27 } else { 91 };
+        var tx = 91;
         let locale = if english { i18n::LOCALE_EN_US } else { i18n::LOCALE_ZH_CN };
-        for i in order {
+        for i, pos in order {
             if i < 0 { break; }
             let label = i18n::msg(locale, keys[i]);
             let lw = raster::measure_canvas_text(c, label, 13);
-            if tx + lw >= w - 36 { break; }
-            raster::draw_text(c, tx, 10, label, 13, if i == 0 { accent } else { p.body });
+            if tx + lw >= w - 124 { break; }
+            let is_act = pos == active_tab;
+            raster::draw_text(c, tx, 10, label, 13, if is_act { accent } else { p.body });
+            if is_act { raster::fill_rect(c, tx, 32, lw, 2, accent); }
             tx += lw + 21;
         }
+    }
+    if w >= 680 {
+        let fl = if english { "File" } else { "文件" };
+        raster::fill_rounded_rect(c, w - 116, 6, 52, 24, 5, accent);
+        let flw = raster::measure_canvas_text(c, fl, 12);
+        raster::draw_text(c, w - 116 + (52 - flw) / 2, 11, fl, 12, raster::rgb(255, 255, 255));
+        raster::draw_icon(c, raster::ICON_SAVE, w - 54, 11, 14, p.muted);
     }
     let dy = if collapsed { -2 } else { 2 };
     raster::draw_line(c, w - 22, 18 + dy, w - 18, 18 - dy, p.muted);
     raster::draw_line(c, w - 18, 18 - dy, w - 14, 18 + dy, p.muted);
     raster::fill_rect(c, 0, height - 1, w, 1, p.line);
-    if collapsed || word_tab != WORD_HOME { return; }
+    if collapsed || word_tab != WORD_HOME || (slides && active_tab != 0) { return; }
     if slides {
         let labels: const u8[:][8] = if english { ["Undo","Redo","New slide","Duplicate","Delete","Copy","Cut","Paste"] }
             else { ["撤销","重做","新建幻灯片","复制幻灯片","删除幻灯片","复制","剪切","粘贴"] };
@@ -217,6 +254,65 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
         ribbon_caption(c, 72, 95, if english { "Undo & Redo" } else { "撤销与恢复" }, 9, p.muted);
         ribbon_caption(c, 244, 95, if english { "Slides" } else { "幻灯片" }, 9, p.muted);
         ribbon_caption(c, 449, 95, if english { "Clipboard" } else { "剪贴板" }, 9, p.muted);
+        if w >= 720 {
+            raster::fill_rect(c, 542, 41, 1, 65, p.line);
+            // Play Slideshow button
+            raster::fill_rounded_rect(c, 554, 44, 52, 42, 6, p.panel_soft);
+            raster::stroke_rect(c, 554, 44, 52, 42, 1, p.accent);
+            raster::draw_line(c, 575, 53, 588, 60, p.accent);
+            raster::draw_line(c, 588, 60, 575, 67, p.accent);
+            raster::draw_line(c, 575, 53, 575, 67, p.accent);
+            ribbon_caption(c, 580, 72, if english { "Play" } else { "放映" }, 10, p.accent);
+            ribbon_caption(c, 580, 95, if english { "Show" } else { "演示" }, 9, p.muted);
+        }
+        if w >= 920 {
+            raster::fill_rect(c, 616, 41, 1, 65, p.line);
+            // Insert TextBox & Shape
+            raster::fill_rounded_rect(c, 626, 46, 56, 38, 6, p.panel_soft);
+            raster::stroke_rect(c, 646, 51, 16, 12, 1, p.body);
+            raster::draw_text(c, 651, 52, "A", 10, p.body);
+            ribbon_caption(c, 654, 70, if english { "Text Box" } else { "文本框" }, 9, p.body);
+            raster::fill_rounded_rect(c, 688, 46, 56, 38, 6, p.panel_soft);
+            raster::fill_rounded_rect(c, 708, 51, 16, 12, 3, p.accent);
+            ribbon_caption(c, 716, 70, if english { "Shape" } else { "形状" }, 9, p.body);
+            ribbon_caption(c, 685, 95, if english { "Insert" } else { "插入" }, 9, p.muted);
+            raster::fill_rect(c, 754, 41, 1, 65, p.line);
+            // Arrange Bring Front / Send Back
+            raster::fill_rounded_rect(c, 764, 46, 54, 38, 6, p.panel_soft);
+            raster::stroke_rect(c, 783, 53, 10, 8, 1, p.muted);
+            raster::fill_rect(c, 788, 50, 10, 8, p.accent);
+            ribbon_caption(c, 791, 70, if english { "Front" } else { "置顶" }, 9, p.body);
+            raster::fill_rounded_rect(c, 824, 46, 54, 38, 6, p.panel_soft);
+            raster::fill_rect(c, 843, 53, 10, 8, p.muted);
+            raster::stroke_rect(c, 848, 50, 10, 8, 1, p.body);
+            ribbon_caption(c, 851, 70, if english { "Back" } else { "置底" }, 9, p.body);
+            ribbon_caption(c, 821, 95, if english { "Arrange" } else { "排列" }, 9, p.muted);
+        }
+        if w >= 1040 {
+            raster::fill_rect(c, 888, 41, 1, 65, p.line);
+            for i in 3 {
+                let ax = 900 + i * 32;
+                raster::fill_rounded_rect(c, ax, 52, 26, 24, 4, p.panel_soft);
+                for j in 3 {
+                    let len = if j == 1 { 8 } else { 14 };
+                    raster::fill_rect(c, ax + 6 + (14 - len) * i / 2, 58 + j * 4, len, 1, p.body);
+                }
+            }
+            ribbon_caption(c, 945, 95, if english { "Align" } else { "对齐" }, 9, p.muted);
+        }
+        if w >= 1180 {
+            raster::fill_rect(c, 998, 41, 1, 65, p.line);
+            // Format & Style group: Bold, Text Color (10x5), Shape Fill (10x5), Delete Shape
+            raster::fill_rounded_rect(c, 1008, 48, 30, 30, 5, p.panel_soft);
+            raster::draw_icon(c, raster::ICON_BOLD, 1017, 57, 12, p.body);
+            raster::fill_rounded_rect(c, 1044, 48, 36, 30, 5, p.panel_soft);
+            raster::draw_icon(c, raster::ICON_FONT_COLOR, 1056, 57, 12, p.accent);
+            raster::fill_rounded_rect(c, 1086, 48, 36, 30, 5, p.panel_soft);
+            raster::draw_icon(c, raster::ICON_FILL_COLOR, 1098, 57, 12, p.accent);
+            raster::fill_rounded_rect(c, 1128, 48, 52, 30, 5, p.panel_soft);
+            ribbon_caption(c, 1154, 57, if english { "Delete" } else { "删除" }, 11, p.red);
+            ribbon_caption(c, 1094, 95, if english { "Format" } else { "样式" }, 9, p.muted);
+        }
         return;
     }
     if calc { return; }
@@ -236,20 +332,30 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
             raster::draw_line(c,x+2*d,66,x+5*d,69,ink);
             raster::draw_line(c,x+2*d,72,x+5*d,69,ink);
         }
-        raster::draw_icon(c,raster::ICON_HIGHLIGHT,dx+97,62,14,p.muted);
+        raster::draw_icon(c,raster::ICON_FORMAT_PAINTER,dx+97,62,14,p.muted);
     } else {
-        ribbon_button(c, dx + 40, -1, if english { "Copy style" } else { "复制格式" }, p);
-        ribbon_button(c, dx + 98, raster::ICON_SAVE, if english { "Paste style" } else { "粘贴格式" }, p);
-        ribbon_button(c, dx + 156, raster::ICON_HIGHLIGHT, if english { "Painter" } else { "格式刷" }, p);
+        ribbon_button(c, dx + 40, raster::ICON_PASTE, if english { "Paste" } else { "粘贴" }, p);
+        ribbon_button(c, dx + 98, raster::ICON_COPY, if english { "Copy" } else { "复制" }, p);
+        ribbon_button(c, dx + 156, raster::ICON_FORMAT_PAINTER, if english { "Painter" } else { "格式刷" }, p);
     }
-    ribbon_input(c, dx + origin, 42, 126, 24, if english { "Default font" } else { "默认字体" }, p);
+    ribbon_input(c, dx + origin, 42, 126, 24, if english { "Calibri" } else { "宋体 / Calibri" }, p);
     ribbon_input(c, dx + origin+128, 42, 64, 24, "10.5", p);
     ribbon_input(c, dx + 738, 42, 96, 24, if english { "Line spacing" } else { "默认行距" }, p);
     let styles: const u8[:][4] = if english { ["Normal","Heading 1","Heading 2","Heading 3"] } else { ["正文","标题 1","标题 2","标题 3"] };
-    let active = dx + STYLE_X+clamp(heading,0,3)*STYLE_STEP;
-    raster::fill_rounded_rect(c, active, 44, 64, 48, 7, accent);
-    raster::fill_rounded_rect(c, active+1, 45, 62, 44, 6, p.panel_strong);
-    for i in 4 { raster::draw_text(c, dx + STYLE_X+9+i*STYLE_STEP, 60, styles[i], 11, if i == heading { accent } else { p.ink }); }
+    let h_blue = if p.dark { raster::hex(0x6CB4EE) } else { raster::hex(0x2E74B5) };
+    let h3_blue = if p.dark { raster::hex(0x5A9FD4) } else { raster::hex(0x1F4D78) };
+    for i in 4 {
+        let tx = dx + STYLE_X + i * STYLE_STEP;
+        let is_act = (i == heading);
+        raster::fill_rounded_rect(c, tx, 44, 64, 48, 7, if is_act { accent } else { p.line });
+        raster::fill_rounded_rect(c, tx + 1, 45, 62, 46, 6, if is_act { p.panel_strong } else { p.panel_soft });
+        let sz = if i == 1 { 14 } else if i == 2 { 12 } else { 11 };
+        let clr = if i == 0 { p.ink } else if i == 3 { h3_blue } else { h_blue };
+        let lw = raster::measure_canvas_text(c, styles[i], sz);
+        let lx = tx + max(4, (64 - lw) / 2);
+        let ly = 44 + (48 - sz) / 2 - 1;
+        raster::draw_text_clipped(c, lx, ly, styles[i], sz, clr, tx + 2, 45, tx + 62, 90, i == 1 || i == 2, false);
+    }
     raster::draw_icon(c, raster::ICON_SEARCH, dx + 1140, 61, 14, p.muted);
     ribbon_caption(c, dx + 982, 95, if english { "Styles" } else { "样式" }, 9, p.muted);
     ribbon_caption(c, dx + 1163, 95, if english { "Editing" } else { "编辑" }, 9, p.muted);
@@ -262,8 +368,14 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
     ribbon_caption(c, dx + (cuts[0] + cuts[1]) / 2, 95, if english { "Font" } else { "字体" }, 9, p.muted);
     ribbon_caption(c, dx + (cuts[1] + cuts[2]) / 2, 95, if english { "Alignment" } else { "段落" }, 9, p.muted);
     for i in 3 { raster::draw_icon(c, raster::ICON_BOLD + i, fx + i * 28, fy, 12, p.muted); }
-    raster::draw_text(c, fx + 93, fy - 2, "S     A     x₂     x²", 12, p.muted);
-    raster::draw_icon(c, raster::ICON_TABLE, fx + 186, fy, 12, p.muted);
+    raster::draw_icon(c, raster::ICON_STRIKETHROUGH, fx + 84, fy, 12, p.muted);
+    raster::draw_icon(c, raster::ICON_FONT_COLOR, fx + 112, fy, 12, p.muted);
+    raster::draw_text(c, fx + 140, fy - 1, "x₂", 12, p.muted);
+    raster::draw_text(c, fx + 166, fy - 1, "x²", 12, p.muted);
+    raster::draw_icon(c, raster::ICON_TEXT_HIGHLIGHT, fx + 194, fy, 12, p.muted);
+    // Paragraph bullets & numbering icons above alignment row
+    raster::draw_icon(c, raster::ICON_BULLETS, dx + cuts[1] + 16, 48, 12, p.muted);
+    raster::draw_icon(c, raster::ICON_NUMBERING, dx + cuts[1] + 46, 48, 12, p.muted);
     for i in 4 {
         let ax = dx + cuts[1] + 16 + i * 30;
         for j in 3 {
@@ -287,6 +399,115 @@ fn zoom_geometry(w: i64, compact: bool) -> i64,i64,i64,i64 {
     let span = if compact { 52 } else { 80 };
     let left = max(0,w-38-span);
     return left-62,left,w-26,span;
+}
+
+const WORD_HOME_NONE: i64 = 0;
+const WORD_HOME_PASTE: i64 = 1;
+const WORD_HOME_COPY: i64 = 2;
+const WORD_HOME_BOLD: i64 = 10;
+const WORD_HOME_ITALIC: i64 = 11;
+const WORD_HOME_UNDERLINE: i64 = 12;
+const WORD_HOME_STRIKE: i64 = 13;
+const WORD_HOME_COLOR: i64 = 14;
+const WORD_HOME_HIGHLIGHT: i64 = 15;
+const WORD_HOME_BULLETS: i64 = 20;
+const WORD_HOME_NUMBERING: i64 = 21;
+const WORD_HOME_ALIGN_LEFT: i64 = 22;
+const WORD_HOME_ALIGN_CENTER: i64 = 23;
+const WORD_HOME_ALIGN_RIGHT: i64 = 24;
+const WORD_HOME_ALIGN_JUSTIFY: i64 = 25;
+
+fn word_home_action(w: i64, scroll: i64, x: i64, y: i64) -> i64 {
+    if y < 40 || y >= 96 { return WORD_HOME_NONE; }
+    let dx = word_ribbon_shift(w, scroll);
+    let origin = word_font_origin(w);
+    let compact = origin < 203;
+    let lx = x - dx;
+    if !compact && y >= 42 && y < 90 {
+        if lx >= 14 && lx < 68 { return WORD_HOME_PASTE; }
+        if lx >= 72 && lx < 126 { return WORD_HOME_COPY; }
+    }
+    let fx = origin + 7;
+    if y >= 68 && y < 92 {
+        if lx >= fx - 6 && lx < fx + 20 { return WORD_HOME_BOLD; }
+        if lx >= fx + 22 && lx < fx + 48 { return WORD_HOME_ITALIC; }
+        if lx >= fx + 50 && lx < fx + 76 { return WORD_HOME_UNDERLINE; }
+        if lx >= fx + 78 && lx < fx + 104 { return WORD_HOME_STRIKE; }
+        if lx >= fx + 106 && lx < fx + 132 { return WORD_HOME_COLOR; }
+        if lx >= fx + 188 && lx < fx + 214 { return WORD_HOME_HIGHLIGHT; }
+    }
+    let p_cut = if compact { 488 } else { 564 };
+    if y >= 42 && y < 66 {
+        if lx >= p_cut + 10 && lx < p_cut + 36 { return WORD_HOME_BULLETS; }
+        if lx >= p_cut + 40 && lx < p_cut + 66 { return WORD_HOME_NUMBERING; }
+    }
+    if y >= 68 && y < 92 {
+        for i in 4 {
+            let ax = p_cut + 10 + i * 30;
+            if lx >= ax && lx < ax + 24 { return WORD_HOME_ALIGN_LEFT + i; }
+        }
+    }
+    return WORD_HOME_NONE;
+}
+
+const SLIDE_RIBBON_NONE: i64 = 0;
+const SLIDE_RIBBON_PLAY: i64 = 1;
+const SLIDE_RIBBON_TEXTBOX: i64 = 2;
+const SLIDE_RIBBON_SHAPE: i64 = 3;
+const SLIDE_RIBBON_FRONT: i64 = 4;
+const SLIDE_RIBBON_BACK: i64 = 5;
+const SLIDE_RIBBON_ALIGN_L: i64 = 6;
+const SLIDE_RIBBON_ALIGN_C: i64 = 7;
+const SLIDE_RIBBON_ALIGN_R: i64 = 8;
+const SLIDE_RIBBON_BOLD: i64 = 9;
+const SLIDE_RIBBON_TEXT_COLOR: i64 = 10;
+const SLIDE_RIBBON_FILL_COLOR: i64 = 11;
+const SLIDE_RIBBON_DEL_SHAPE: i64 = 12;
+
+fn slide_ribbon_extra_hit(w: i64, x: i64, y: i64) -> i64 {
+    if y < 44 || y >= 88 { return SLIDE_RIBBON_NONE; }
+    if w >= 720 && x >= 554 && x < 606 { return SLIDE_RIBBON_PLAY; }
+    if w >= 920 {
+        if x >= 626 && x < 682 { return SLIDE_RIBBON_TEXTBOX; }
+        if x >= 688 && x < 744 { return SLIDE_RIBBON_SHAPE; }
+        if x >= 764 && x < 818 { return SLIDE_RIBBON_FRONT; }
+        if x >= 824 && x < 878 { return SLIDE_RIBBON_BACK; }
+    }
+    if w >= 1040 && y >= 50 && y < 78 {
+        for i in 3 {
+            let ax = 900 + i * 32;
+            if x >= ax && x < ax + 26 { return SLIDE_RIBBON_ALIGN_L + i; }
+        }
+    }
+    if w >= 1180 && y >= 48 && y < 78 {
+        if x >= 1008 && x < 1038 { return SLIDE_RIBBON_BOLD; }
+        if x >= 1044 && x < 1080 { return SLIDE_RIBBON_TEXT_COLOR; }
+        if x >= 1086 && x < 1122 { return SLIDE_RIBBON_FILL_COLOR; }
+        if x >= 1128 && x < 1180 { return SLIDE_RIBBON_DEL_SHAPE; }
+    }
+    return SLIDE_RIBBON_NONE;
+}
+
+fn zoom_slider_pct(left: i64, span: i64, x: i64) -> i64
+    requires valid: left >= 0 && left <= 8192 && span >= 20 && span <= 400 && x >= 0 && x <= 8192
+    ensures bounded: result >= 10 && result <= 310
+{
+    if x <= left { return 10; }
+    let right = left + span;
+    if x >= right { return 310; }
+    let rel = x - left;
+    let raw = (rel * 300) / span;
+    if raw <= 0 { return 10; }
+    if raw >= 300 { return 310; }
+    return 10 + raw;
+}
+
+fn zoom_slider_hit(w: i64, surface: i64, status_y: i64, x: i64, y: i64) -> i64 {
+    let compact = w <= 420 || (surface == kgpui_theme::SURFACE_PRESENTATION && w <= 640);
+    if y < status_y || w < 320 || w > 8192 { return -1; }
+    let _, left, _, span = zoom_geometry(w, compact);
+    if x < left - 4 || x > left + span + 4 { return -1; }
+    return zoom_slider_pct(clamp(left, 0, 8192), clamp(span, 20, 400), clamp(x, 0, 8192));
 }
 
 // 0 means no hit, 1 is zoom out and 2 is zoom in.  The hit boxes are slightly

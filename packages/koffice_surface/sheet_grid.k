@@ -158,7 +158,6 @@ fn grid_layout_at(lo: kgpui_layout::ChromeLayout, model: const xlsx::Spreadsheet
         if calc.cells[i].sheet == sheet { extent = max(extent,calc.cells[i].col+1); }
     }
     var horizontal = x;
-    if x.first == x.frozen { horizontal.limit = min(x.limit,max(extent,x.frozen+1)); }
     grid_axis(y,model.row_dimensions[..],rows);
     grid_axis(horizontal,model.column_dimensions[..],cols);
 }

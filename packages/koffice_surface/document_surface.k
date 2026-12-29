@@ -6,6 +6,7 @@ import kgpui;
 import koffice_docx;
 import koffice_grapheme;
 import .office_ribbon;
+import .scrollbar;
 import .word_tabs;
 import .proofing;
 import .word_fonts;
@@ -17,6 +18,12 @@ struct DocumentSurfaceSpec {
     ribbon_collapsed: bool = false,
     show_ruler: bool = false,
     show_review_pane: bool = false,
+    eye_care: bool = false,
+    show_outline: bool = false,
+    show_revisions: bool = true,
+    table_focus_id: i64 = -1,
+    table_focus_row: i64 = -1,
+    table_focus_col: i64 = -1,
     contextual_tab: i64 = 0,
     zoom_pct: i64 = 90,
     scroll_y: i64 = 0,
@@ -33,21 +40,30 @@ struct DocumentSurfaceSpec {
     ribbon_first: i64 = 0,
 }
 
+fn count_slice_words(s: const u8[:]) -> i64 {
+    var words = 0;
+    var in_word = false;
+    each_utf8(s) { cp =>
+        if cp >= 0x3400 && cp <= 0x9fff {
+            words++;
+            in_word = false;
+        } else if cp <= 32 || cp == 0x3000 {
+            in_word = false;
+        } else {
+            if !in_word { words++; }
+            in_word = true;
+        }
+    }
+    return words;
+}
+
 fn document_word_count(doc: const writer::WriterDocument&) -> i64 {
     var words = 0;
     for b in doc.blocks {
-        var in_word = false;
-        each_utf8(doc.text_pool[b.text_off..b.text_off + b.text_len]) { cp =>
-            if cp >= 0x3400 && cp <= 0x9fff {
-                words++;
-                in_word = false;
-            } else if cp <= 32 || cp == 0x3000 {
-                in_word = false;
-            } else {
-                if !in_word { words++; }
-                in_word = true;
-            }
-        }
+        words += count_slice_words(doc.text_pool[b.text_off..b.text_off + b.text_len]);
+    }
+    for cell in doc.table_cells {
+        words += count_slice_words(doc.text_pool[cell.text_off..cell.text_off + cell.text_len]);
     }
     return words;
 }
@@ -109,17 +125,32 @@ fn document_font_size(g: DocumentGeometry, kind: i64, level: i64 = 1) -> i64 {
     return clamp((size * g.zoom + 50) / 100, 6, 96);
 }
 
+fn document_block_font_size(g: DocumentGeometry, b: writer::DocBlock) -> i64 {
+    if b.font_size_px > 0 { return clamp((b.font_size_px * g.zoom + 50) / 100, 6, 96); }
+    return document_font_size(g, b.kind, b.heading_level);
+}
+
+fn document_line_indent_px(g: DocumentGeometry, b: writer::DocBlock, first: bool) -> i64 {
+    let left_px = (b.left_indent_px * g.zoom + 50) / 100;
+    if b.list_prefix.len > 0 {
+        return clamp(left_px, 0, max(0, g.right - g.left - 32));
+    }
+    let extra = if first { (b.first_line_px * g.zoom + 50) / 100 } else { 0 };
+    return clamp(left_px + extra, 0, max(0, g.right - g.left - 32));
+}
+
 fn document_line(g: DocumentGeometry, pl: layout::Placement, mt: i64, b: writer::DocBlock, first: bool) -> i64, i64, i64 {
     // Margins participate in pagination but do not extend the caret or hit area.
     let before = if first { b.space_before_px } else { 0 };
     let top = document_page_y(g, pl.page_index) + (mt + (pl.y as i64) + before) * g.zoom / 100;
     let height = max(1, b.height_px * g.zoom / 100);
-    return top, height, document_font_size(g,b.kind,b.heading_level);
+    return top, height, document_block_font_size(g, b);
 }
 
 // Byte intervals are relative to the paragraph, excluding explicit line separators.
 // At a soft break the shared caret stop belongs to the start of the following line.
 struct DocumentLine {
+    block_idx: i64 = 0,
     paragraph: i64,
     first: i64,
     count: i64,
@@ -186,11 +217,16 @@ fn document_text_layout(c: const raster::Canvas&, spec: DocumentSurfaceSpec, doc
         let b = doc.blocks[i];
         if b.kind == writer::BLK_PAGE_BREAK { page_break = true; continue; }
         let first = lines.len;
-        if b.kind == writer::BLK_TABLE {
-            lines.push(DocumentLine { paragraph: i + 1, first: 0, count: b.text_len, .. });
+        if b.kind == writer::BLK_TABLE || b.kind == writer::BLK_IMAGE {
+            let p_id = if b.para_index > 0 { b.para_index } else { i + 1 };
+            lines.push(DocumentLine { block_idx: i, paragraph: p_id, first: 0, count: b.text_len, .. });
         } else {
             let text = doc.text_pool[b.text_off..b.text_off + b.text_len];
-            if !wrap_styled(c,text,i+1,width,document_font_size(g,b.kind,b.heading_level),lines,doc.spans[..]) { return false; }
+            let indent = document_line_indent_px(g, b, true);
+            let avail = max(1, width - indent);
+            let p_id = if b.para_index > 0 { b.para_index } else { i + 1 };
+            if !wrap_styled(c,text,p_id,avail,document_block_font_size(g,b),lines,doc.spans[..]) { return false; }
+            for li in first..lines.len { lines[li].block_idx = i; }
         }
         let n = lines.len - first;
         for j in n {
@@ -224,7 +260,7 @@ fn document_hit_canvas(c: const raster::Canvas&, spec: DocumentSurfaceSpec, doc:
     for pl in result.placements {
         if pl.page_index < g.first { continue; }
         let line = lines[pl.block_id];
-        let b = doc.blocks[line.paragraph - 1];
+        let b = doc.blocks[line.block_idx];
         let top, height, size = document_line(g,pl,doc.section.margin_top,b,line.first == 0);
         if top > y { break; }
         if y >= top + height || y >= document_page_y(g, pl.page_index) + g.ph { continue; }
@@ -233,7 +269,12 @@ fn document_hit_canvas(c: const raster::Canvas&, spec: DocumentSurfaceSpec, doc:
         let txt = doc.text_pool[off..off + line.count];
         var stops: i64[>..] = [];
         grapheme::offsets(txt, stops);
-        var pen = g.left;
+        var pen = g.left + document_line_indent_px(g, b, line.first == 0);
+        if b.align == 1 || b.align == 2 {
+            let tw = raster::measure_canvas_text(c, txt, size);
+            let slack = max(0, (g.right - pen) - tw);
+            pen += if b.align == 1 { slack / 2 } else { slack };
+        }
         var prev = 0;
         for stop in stops {
             if stop == 0 { continue; }
@@ -274,7 +315,18 @@ fn document_selection(c: const raster::Canvas&, text: const u8[:], size: i64, an
 }
 
 fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64, size: i64, ink: raster::Rgba,
+                     highlight_set: bool, highlight_rgb: u32,
                      x: i64, y: i64, left: i64, top: i64, right: i64, bottom: i64) -> i64 {
+    if highlight_set {
+        let adv_est = raster::measure_canvas_text(c, txt, size, face);
+        let hx0 = max(left, x);
+        let hx1 = min(right, x + adv_est);
+        let hy0 = max(top, y);
+        let hy1 = min(bottom, y + size + 3);
+        if hx1 > hx0 && hy1 > hy0 {
+            raster::fill_rect(c, hx0, hy0, hx1 - hx0, hy1 - hy0, raster::hex(highlight_rgb));
+        }
+    }
     let advance = raster::draw_text_clipped(c, x, y, txt, size, ink, left, top, right, bottom,
         (flags & 1) != 0, (flags & 2) != 0,face);
     let width = min(advance, right - x);
@@ -295,7 +347,9 @@ fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64
 // Formatting spans are non-overlapping and sorted by paragraph and byte offset.
 // Style a grapheme according to its first scalar, including combining marks.
 fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, line: DocumentLine, txt: const u8[:],
-                      size: i64, ink: raster::Rgba, left: i64, y: i64, top: i64, right: i64, bottom: i64) {
+                      size: i64, ink: raster::Rgba, base_bold: bool, dark: bool,
+                      left: i64, y: i64, top: i64, right: i64, bottom: i64) {
+    let base_flags = if base_bold { 1 } else { 0 };
     var lo = 0;
     var hi = doc.spans.len;
     while lo < hi {
@@ -306,31 +360,58 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         } else { hi = mid; }
     }
     if lo == doc.spans.len || doc.spans[lo].paragraph != line.paragraph || doc.spans[lo].first >= line.first + line.count {
-        raster::draw_text_clipped(c, left, y, txt, size, ink, left, top, right, bottom);
+        raster::draw_text_clipped(c, left, y, txt, size, ink, left, top, right, bottom, base_bold, false);
         return;
     }
     var stops: i64[>..] = [];
     grapheme::offsets(txt, stops);
     var begin = 0;
-    var flags = 0;
+    var flags = base_flags;
     var face = -1;
+    var run_ink = ink;
+    var hl_set = false;
+    var hl_rgb: u32 = 0xFFF066;
     var x = left;
     for stop in stops {
         let offset = line.first + stop;
-        var style = 0;
+        var style = base_flags;
         var next_face = -1;
+        var next_ink = ink;
+        var next_hl_set = false;
+        var next_hl_rgb: u32 = 0xFFF066;
         while lo < doc.spans.len && doc.spans[lo].paragraph == line.paragraph {
             let span = doc.spans[lo];
             if span.first > offset { break; }
-            if offset < span.first + span.count { style = span.flags; next_face = word_fonts::face(span.family[..]); break; }
+            if offset < span.first + span.count {
+                style = span.flags | base_flags;
+                next_face = word_fonts::face(span.family[..]);
+                if span.rgb_set && !(dark && span.rgb == 0) { next_ink = raster::hex(span.rgb); }
+                next_hl_set = span.highlight_set;
+                next_hl_rgb = span.highlight_rgb;
+                break;
+            }
             lo++;
         }
-        if style == flags && face == next_face && stop < txt.len { continue; }
+        let same_ink = (next_ink.r == run_ink.r && next_ink.g == run_ink.g && next_ink.b == run_ink.b);
+        if style == flags && face == next_face && same_ink && next_hl_set == hl_set && next_hl_rgb == hl_rgb && stop < txt.len { continue; }
         if stop > begin {
-            x += draw_document_run(c, txt[begin..stop], flags, face, size, ink, x, y, left, top, right, bottom);
+            var seg = txt[begin..stop];
+            // ECMA-376 §17.3.3.31 visual parity: trim single unpreserved boundary space between CJK styled runs.
+            if stop < txt.len && seg.len >= 2 && seg[seg.len - 1] == ' ' && seg[seg.len - 2] >= 0x80 && txt[stop] >= 0x80 {
+                seg = seg[..seg.len - 1];
+            }
+            if begin > 0 && seg.len >= 2 && seg[0] == ' ' && txt[begin - 1] >= 0x80 && seg[1] >= 0x80 {
+                seg = seg[1..];
+            }
+            if seg.len > 0 {
+                x += draw_document_run(c, seg, flags, face, size, run_ink, hl_set, hl_rgb, x, y, left, top, right, bottom);
+            }
         }
         flags = style;
         face = next_face;
+        run_ink = next_ink;
+        hl_set = next_hl_set;
+        hl_rgb = next_hl_rgb;
         begin = stop;
     }
 }
@@ -412,10 +493,37 @@ fn word_status_text(c: const raster::Canvas&, space: i64, en: bool, dirty: bool,
     if raster::measure_canvas_text(c,out[..],12) > space { out.resize(end,0); }
 }
 
+fn document_total_height(c: const raster::Canvas&, spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&) -> i64 {
+    var layout_result = layout::LayoutResult { .. };
+    var lines: DocumentLine[>..] = [];
+    if !document_text_layout(c, spec, doc, lines, layout_result) { return max(1, doc.section.height_px); }
+    let pages = max(1, layout_result.pages.len);
+    let g = document_geometry(spec, doc, pages);
+    return max(1, pages * (g.ph + g.gap) + g.ruler_h + g.gap);
+}
+
+fn document_outline_hit(spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&, x: i64, y: i64) -> i64 {
+    if !spec.show_outline || spec.width < 900 || x < 0 || x >= 204 { return -1; }
+    let lo = office_layout(spec.width, spec.height, spec.ribbon_collapsed, kgpui_theme::SURFACE_DOCUMENT);
+    let top = lo.workspace.y + 34;
+    if y < top || y >= lo.status_bar.y { return -1; }
+    var oy = top;
+    for b, bi in doc.blocks {
+        if b.kind != writer::BLK_HEADING || b.heading_level < 1 { continue; }
+        if oy + 24 > lo.status_bar.y { break; }
+        if y >= oy && y < oy + 24 { return if b.para_index > 0 { b.para_index } else { bi + 1 }; }
+        oy += 26;
+    }
+    return -1;
+}
+
 fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&) -> bool {
     let pal = kgpui_theme::palette(spec.theme_mode, kgpui_theme::SURFACE_DOCUMENT);
     let lo = office_layout(spec.width, spec.height, spec.ribbon_collapsed, kgpui_theme::SURFACE_DOCUMENT);
-    let backdrop = if pal.dark { raster::hex(0x393B42) } else { raster::hex(0xE5E5E7) };
+    let backdrop = if pal.dark { raster::hex(0x393B42) }
+                   else if spec.eye_care { raster::hex(0xD8E8DC) }
+                   else { raster::hex(0xE5E5E7) };
+    let sheet_bg = if !pal.dark && spec.eye_care { raster::hex(0xC7EDCC) } else { pal.page_sheet };
     if !raster::init(c, spec.width, spec.height, backdrop) { return false; }
     var layout_result = layout::LayoutResult { .. };
     var lines: DocumentLine[>..] = [];
@@ -439,15 +547,55 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
         // Page shadow scales with the page, independently of the canvas DPR.
         raster::box_shadow_clipped(c,px,py,pw,ph,0,(8*z+50)/100,(28*z+50)/100,
             raster::rgba(30,38,55,26),0,wy,canvas_w,lo.status_bar.y);
-        raster::fill_rect(c, px, py, pw, ph, pal.page_sheet);
+        raster::fill_rect(c, px, py, pw, ph, sheet_bg);
+        let mt_px = (doc.section.margin_top * z + 50) / 100;
+        let mb_px = (doc.section.margin_bottom * z + 50) / 100;
+        // WPS-style subtle page margin L-shaped crop marks at the 4 corners of printable area.
+        let crop_c = if pal.dark { raster::hex(0x4B5563) } else { raster::hex(0xCBD5E1) };
+        let ml_x = g.left;
+        let mr_x = right;
+        let mt_y = py + mt_px;
+        let mb_y = py + ph - mb_px;
+        if mt_y > wy + 8 && mt_y < lo.status_bar.y {
+            raster::fill_rect(c, max(px + 4, ml_x - 10), mt_y, 10, 1, crop_c);
+            raster::fill_rect(c, ml_x, max(py + 4, mt_y - 10), 1, 10, crop_c);
+            raster::fill_rect(c, mr_x, mt_y, min(10, px + pw - mr_x - 4), 1, crop_c);
+            raster::fill_rect(c, mr_x, max(py + 4, mt_y - 10), 1, 10, crop_c);
+        }
+        if mb_y > wy && mb_y < lo.status_bar.y - 8 {
+            raster::fill_rect(c, max(px + 4, ml_x - 10), mb_y, 10, 1, crop_c);
+            raster::fill_rect(c, ml_x, mb_y, 1, min(10, py + ph - mb_y - 4), crop_c);
+            raster::fill_rect(c, mr_x, mb_y, min(10, px + pw - mr_x - 4), 1, crop_c);
+            raster::fill_rect(c, mr_x, mb_y, 1, min(10, py + ph - mb_y - 4), crop_c);
+        }
         raster::stroke_rect(c, px, py, pw, ph, 1, pal.line);
+        // Render page header & footer in margin bands when imported from DOCX
+        let hf_sz = clamp((11 * z + 50) / 100, 7, 24);
+        if doc.section.header_default.len > 0 && mt_px >= 20 {
+            let hy = py + max(8, mt_px / 2 - hf_sz / 2);
+            let hw = raster::measure_canvas_text(c, doc.section.header_default[..], hf_sz);
+            let hx = max(g.left, right - hw);
+            if hy >= wy && hy + hf_sz < lo.status_bar.y {
+                raster::draw_text_clipped(c, hx, hy, doc.section.header_default[..], hf_sz, pal.muted,
+                    g.left, max(wy, py), right, min(lo.status_bar.y, py + mt_px));
+            }
+        }
+        if doc.section.footer_default.len > 0 && mb_px >= 20 {
+            let fy = py + ph - max(16, mb_px / 2 + hf_sz / 2);
+            let fw = raster::measure_canvas_text(c, doc.section.footer_default[..], hf_sz);
+            let fx = g.left + max(0, (right - g.left - fw) / 2);
+            if fy >= wy && fy + hf_sz < lo.status_bar.y {
+                raster::draw_text_clipped(c, fx, fy, doc.section.footer_default[..], hf_sz, pal.muted,
+                    g.left, max(wy, py + ph - mb_px), right, min(lo.status_bar.y, py + ph));
+            }
+        }
         pi++;
     }
     for pl in layout_result.placements {
         if pl.page_index < first { continue; }
         if pl.page_index >= pi { break; }
         let line = lines[pl.block_id];
-        let b = doc.blocks[line.paragraph - 1];
+        let b = doc.blocks[line.block_idx];
         let py = document_page_y(g, pl.page_index);
         let by, bh, size = document_line(g,pl,doc.section.margin_top,b,line.first == 0);
         if by >= lo.status_bar.y { break; }
@@ -455,41 +603,229 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
         let off = b.text_off + line.first;
         let txt = doc.text_pool[off..off + line.count];
         let table = b.kind == writer::BLK_TABLE;
-        if table { raster::stroke_rect(c, g.left, by, right - g.left, bh, 1, pal.line_strong); }
+        let image = b.kind == writer::BLK_IMAGE;
         let top = max(wy, by);
         let bottom = min(by + bh, py + ph);
         let edit_bottom = min(bottom, g.bottom);
+        let indent_px = document_line_indent_px(g, b, line.first == 0);
+        var line_left = g.left + indent_px;
+        if !table && !image && (b.align == 1 || b.align == 2) {
+            let tw = raster::measure_canvas_text(c, txt, size);
+            let slack = max(0, (right - line_left) - tw);
+            line_left += if b.align == 1 { slack / 2 } else { slack };
+        }
         var cursor_x = -1;
-        if spec.caret_paragraph == line.paragraph && !table && g.left < g.content_right && top < edit_bottom {
+        if spec.caret_paragraph == line.paragraph && !table && !image && line_left < g.content_right && top < edit_bottom {
             let cursor = clamp(spec.caret_byte, 0, b.text_len);
             let anchor, caret = document_selection(c,txt,size,spec.anchor_byte-line.first,cursor-line.first,doc.spans[..],line);
-            let a = min(g.left + anchor, g.content_right);
-            let bpos = min(g.left + caret, g.content_right);
+            let a = min(line_left + anchor, g.content_right);
+            let bpos = min(line_left + caret, g.content_right);
             if a != bpos {
                 raster::fill_rect(c, min(a, bpos), top, abs(a - bpos), edit_bottom - top, raster::rgba(40, 100, 232, 65));
             }
             let end = line.first + line.count;
             let owns_stop = cursor >= line.first && (cursor < end || (cursor == end && !line.soft_wrap));
-            if owns_stop && g.left + caret <= g.content_right { cursor_x = min(g.content_right - 1, g.left + caret); }
+            if owns_stop && line_left + caret <= g.content_right { cursor_x = min(g.content_right - 1, line_left + caret); }
         }
-        if table {
-            raster::draw_text_clipped(c, g.left + 6, by, txt, size, pal.page_ink, g.left, top, right, bottom);
+        let block_ink = if b.rgb_set {
+            if pal.dark { raster::hex(0x6CB4EE) } else { raster::hex(b.rgb) }
+        } else { pal.page_ink };
+        if image && b.image_id >= 0 && b.image_id < doc.images.len {
+            let img = doc.images[b.image_id];
+            let raw = doc.media_pool[img.raw_off..img.raw_off + img.raw_len];
+            var decoded = raster::Image { .. };
+            let ok_img = raster::decode_png(raw, decoded) || raster::decode_bmp(raw, decoded);
+            let iw = min(right - g.left, max(16, (img.width_px * z + 50) / 100));
+            let ih = max(16, (img.height_px * z + 50) / 100);
+            var ix = g.left;
+            if b.align == 1 { ix = g.left + max(0, (right - g.left - iw) / 2); }
+            else if b.align == 2 { ix = max(g.left, right - iw); }
+            if ok_img {
+                let _ = raster::blit_image_scaled(c, decoded, ix, by, iw, ih);
+            } else {
+                raster::fill_rect(c, ix, max(top, by), iw, max(0, min(bottom, by + ih) - max(top, by)), pal.panel_soft);
+                raster::stroke_rect(c, ix, by, iw, ih, 1, pal.line_strong);
+            }
+        } else if table && b.table_id >= 0 && b.table_id < doc.tables.len {
+            let meta = doc.tables[b.table_id];
+            let tw = max(1, right - g.left);
+            let rows_n = max(1, meta.rows);
+            let cols_n = max(1, meta.cols);
+            let row_h = max(20, bh / rows_n);
+            let cw = max(1, tw / cols_n);
+            let bdr_clr = raster::hex(meta.border_rgb);
+            let out_clr = raster::hex(meta.outer_rgb);
+            let cell_sz = clamp((13 * z + 50) / 100, 7, 36);
+            for cell in doc.table_cells {
+                if cell.table_id != b.table_id { continue; }
+                let ry = by + cell.row * row_h;
+                let rh = if cell.row + 1 == rows_n { max(row_h, by + bh - ry) } else { row_h };
+                let cx = g.left + cell.col * cw;
+                let span_end = min(cols_n, cell.col + max(1, cell.col_span));
+                let cell_w = if span_end == cols_n { max(1, right - cx) } else { (span_end - cell.col) * cw };
+                let cy0 = max(top, ry);
+                let cy1 = min(bottom, ry + rh);
+                if cy1 <= cy0 { continue; }
+                if cell.fill_set {
+                    let raw_c = raster::hex(cell.fill_rgb);
+                    let eff_c = if spec.eye_care && !pal.dark && raw_c.r > 215 && raw_c.g > 215 && raw_c.b > 215 {
+                        raster::hex(0xB8E3BF)
+                    } else { raw_c };
+                    raster::fill_rect(c, cx, cy0, cell_w, cy1 - cy0, eff_c);
+                }
+                raster::stroke_rect(c, cx, ry, cell_w, rh, 1, bdr_clr);
+                let ctxt = doc.text_pool[cell.text_off..cell.text_off + cell.text_len];
+                let cink = if cell.text_set { raster::hex(cell.text_rgb) } else { pal.page_ink };
+                raster::draw_text_clipped(c, cx + 8, ry + max(2, (rh - cell_sz) / 2 - 1), ctxt,
+                    cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
+                if spec.table_focus_id == b.table_id && spec.table_focus_row == cell.row && spec.table_focus_col == cell.col {
+                    raster::stroke_rect(c, cx + 1, cy0 + 1, max(1, cell_w - 2), max(1, cy1 - cy0 - 2), 2, pal.blue);
+                    let caret_x = min(cx + cell_w - 4, cx + 8 + raster::measure_canvas_text(c, ctxt, cell_sz));
+                    let caret_y = max(cy0 + 2, ry + max(2, (rh - cell_sz) / 2 - 1));
+                    raster::fill_rect(c, caret_x, caret_y, 1, min(cell_sz + 2, max(1, cy1 - caret_y - 2)), pal.blue);
+                }
+            }
+            // Crisp top & bottom outer table borders
+            raster::fill_rect(c, g.left, by, tw, 2, out_clr);
+            raster::fill_rect(c, g.left, by + bh - 1, tw, 2, out_clr);
+        } else if table {
+            let tw = right - g.left;
+            // Render structured tab/newline delimited tables as real grid cells.
+            var row_count = 1;
+            for ch in txt { if ch == '\n' { row_count++; } }
+            let row_h = max(18, bh / row_count);
+            var r_idx = 0;
+            var r_start = 0;
+            for pos in txt.len + 1 {
+                if pos < txt.len && txt[pos] != '\n' { continue; }
+                let row_txt = txt[r_start..pos];
+                let ry = by + r_idx * row_h;
+                let rh = if r_idx + 1 == row_count { by + bh - ry } else { row_h };
+                if r_idx == 0 && row_count > 1 {
+                    raster::fill_rect(c, g.left, max(top, ry), tw, max(0, min(bottom, ry + rh) - max(top, ry)), pal.panel_soft);
+                }
+                var cols = 1;
+                for ch in row_txt { if ch == '\t' { cols++; } }
+                let cw = max(1, tw / cols);
+                var c_idx = 0;
+                var c_start = 0;
+                for cp in row_txt.len + 1 {
+                    if cp < row_txt.len && row_txt[cp] != '\t' { continue; }
+                    let cx = g.left + c_idx * cw;
+                    let cell_w = if c_idx + 1 == cols { right - cx } else { cw };
+                    raster::stroke_rect(c, cx, ry, cell_w, rh, 1, pal.line_strong);
+                    raster::draw_text_clipped(c, cx + 6, ry + max(2, (rh - size) / 2), row_txt[c_start..cp],
+                        size, pal.page_ink, cx + 2, max(top, ry), cx + cell_w - 2, min(bottom, ry + rh));
+                    c_idx++;
+                    c_start = cp + 1;
+                }
+                r_idx++;
+                r_start = pos + 1;
+            }
         } else {
-            draw_document_line(c, doc, line, txt, size, pal.page_ink, g.left, by, top, right, bottom);
+            if line.first == 0 && b.list_prefix.len > 0 {
+                let marker_off = max(0, ((b.left_indent_px + min(0, b.first_line_px)) * g.zoom + 50) / 100);
+                let mx = g.left + marker_off;
+                let my = by + size / 2 + 1;
+                if b.list_prefix[..] == "*" {
+                    let dot = max(4, (5 * g.zoom + 50) / 100);
+                    raster::fill_rounded_rect(c, mx + 3, my - dot / 2, dot, dot, dot / 2, block_ink);
+                } else if b.list_prefix[..] == "o" {
+                    let dot = max(4, (5 * g.zoom + 50) / 100);
+                    raster::stroke_rect(c, mx + 3, my - dot / 2, dot, dot, 1, block_ink);
+                } else if b.list_prefix[..] == "s" {
+                    let dot = max(4, (5 * g.zoom + 50) / 100);
+                    raster::fill_rect(c, mx + 3, my - dot / 2, dot, dot, block_ink);
+                } else {
+                    raster::draw_text_clipped(c, mx, by, b.list_prefix[..], size, block_ink, g.left, top, line_left, bottom);
+                }
+            }
+            draw_document_line(c, doc, line, txt, size, block_ink, b.bold, pal.dark, line_left, by, top, right, bottom);
+            if spec.show_revisions && doc.revisions.len > 0 {
+                for rev in doc.revisions {
+                    if rev.status == writer::REV_PENDING && rev.text.len > 0 && find(txt, rev.text[..]) >= 0 {
+                        let rcol = if rev.kind == writer::REV_DELETE { pal.red } else { pal.blue };
+                        raster::fill_rect(c, max(px + 4, g.left - 10), top, 2, max(1, edit_bottom - top), rcol);
+                        if rev.kind == writer::REV_DELETE {
+                            raster::fill_rect(c, line_left, by + size * 6 / 10, min(right - line_left, raster::measure_canvas_text(c, txt, size)), 1, pal.red);
+                        }
+                        break;
+                    }
+                }
+            }
         }
         if cursor_x >= 0 { raster::fill_rect(c, cursor_x, top, 1, edit_bottom - top, pal.blue); }
     }
     if ruler_h > 0 {
         raster::fill_rect(c, 0, lo.workspace.y, canvas_w, ruler_h, pal.panel_soft);
-        for tick in pw / 10 { raster::fill_rect(c, px + tick * 10, wy - 8, 1, if tick % 5 == 0 { 8 } else { 4 }, pal.muted); }
+        raster::fill_rect(c, px, lo.workspace.y + 3, pw, ruler_h - 6, pal.line);
+        raster::fill_rect(c, g.left, lo.workspace.y + 3, max(0, right - g.left), ruler_h - 6, pal.panel);
+        let cm_px = max(24, (38 * z + 50) / 100);
+        var cm = 0;
+        while g.left + cm * cm_px < right {
+            let tx = g.left + cm * cm_px;
+            raster::fill_rect(c, tx, wy - 9, 1, 7, pal.muted);
+            if cm > 0 && cm <= 20 {
+                let lbl = str(cm);
+                raster::draw_text(c, tx - 3, lo.workspace.y + 4, lbl[..], 9, pal.muted);
+            }
+            if tx + cm_px / 2 < right { raster::fill_rect(c, tx + cm_px / 2, wy - 6, 1, 4, pal.muted); }
+            cm++;
+        }
+        for ti in 5 { raster::fill_rect(c, g.left - ti, lo.workspace.y + 4 + ti, 1 + 2 * ti, 1, pal.blue); }
+        raster::fill_rect(c, 0, wy - 1, canvas_w, 1, pal.line);
     }
+    if spec.show_outline && spec.width >= 900 {
+        let ow = 204;
+        raster::fill_rect(c, 0, lo.workspace.y, ow, lo.workspace.h, pal.panel);
+        raster::fill_rect(c, ow - 1, lo.workspace.y, 1, lo.workspace.h, pal.line);
+        raster::draw_text(c, 12, lo.workspace.y + 10, if spec.english { "Navigation" } else { "目录导航" }, 12, pal.muted);
+        raster::draw_text(c, ow - 22, lo.workspace.y + 9, "×", 13, pal.muted);
+        raster::fill_rect(c, 10, lo.workspace.y + 28, ow - 20, 1, pal.line);
+        var oy = lo.workspace.y + 34;
+        var active_hd = -1;
+        var first_hd = -1;
+        for b, bi in doc.blocks {
+            if b.kind != writer::BLK_HEADING || b.heading_level < 1 { continue; }
+            let pnum = if b.para_index > 0 { b.para_index } else { bi + 1 };
+            if first_hd < 0 { first_hd = pnum; }
+            if spec.caret_paragraph >= pnum { active_hd = pnum; }
+        }
+        if active_hd < 0 { active_hd = first_hd; }
+        let pill_bg = if pal.dark { pal.panel_strong } else { raster::hex(0xE8F0FE) };
+        for b, bi in doc.blocks {
+            if b.kind != writer::BLK_HEADING || b.heading_level < 1 { continue; }
+            if oy + 24 > lo.status_bar.y { break; }
+            let pnum = if b.para_index > 0 { b.para_index } else { bi + 1 };
+            let act = pnum == active_hd;
+            if act {
+                raster::fill_rounded_rect(c, 6, oy, ow - 14, 22, 4, pill_bg);
+                raster::fill_rect(c, 6, oy + 4, 3, 14, pal.blue);
+            }
+            let indent = (clamp(b.heading_level, 1, 3) - 1) * 12;
+            let txt = doc.text_pool[b.text_off..b.text_off + b.text_len];
+            raster::draw_text_clipped(c, 14 + indent, oy + 4, txt, 11,
+                if act { pal.blue } else { pal.ink }, 10, oy, ow - 10, oy + 22);
+            oy += 26;
+        }
+    }
+    let total_doc_h = pages * (ph + g.gap) + ruler_h + g.gap;
+    draw_v_scrollbar(c, canvas_w - 11, wy + 2, max(0, lo.status_bar.y - wy - 4), lo.workspace.h, total_doc_h, g.scroll, pal);
     if pane_w > 0 {
         raster::fill_rect(c, canvas_w, lo.workspace.y, pane_w, lo.workspace.h, pal.panel);
         raster::draw_text(c, canvas_w + 14, lo.workspace.y + 12, if spec.english { "Review" } else { "审阅" }, 13, pal.ink);
     }
-    let heading = if spec.caret_paragraph > 0 && spec.caret_paragraph <= doc.blocks.len {
-        doc.blocks[spec.caret_paragraph-1].heading_level
-    } else { 0 };
+    var heading = 0;
+    if spec.caret_paragraph > 0 {
+        var found_blk = -1;
+        for b, bi in doc.blocks {
+            if b.para_index == spec.caret_paragraph { found_blk = bi; break; }
+        }
+        if found_blk < 0 && spec.caret_paragraph <= doc.blocks.len && doc.blocks[spec.caret_paragraph - 1].para_index == 0 {
+            found_blk = spec.caret_paragraph - 1;
+        }
+        if found_blk >= 0 { heading = doc.blocks[found_blk].heading_level; }
+    }
     draw_office_ribbon(c, spec.width, kgpui_theme::SURFACE_DOCUMENT, spec.theme_mode, spec.ribbon_collapsed, spec.english,[true; 8],heading,spec.ribbon_scroll,spec.ribbon_tab,spec.ribbon_first);
     if !spec.ribbon_collapsed && spec.ribbon_tab != WORD_HOME {
         draw_word_tools(c,spec.width,spec.english,spec.ribbon_tab,pal,word_tool_flags(spec,doc),spec.show_ruler,spec.show_review_pane);

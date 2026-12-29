@@ -3,6 +3,7 @@ namespace xlsx_io;
 import std;
 import math;
 import encoding.xml;
+import koffice_opc;
 import koffice_xml;
 import koffice_docx;
 import koffice_formula;
@@ -157,4 +158,605 @@ fn read_dimensions(src: const u8[:], model: xlsx::SpreadsheetModel&, sheet: i64,
     sort(model.column_dimensions[col_start..]) { a,b => a.first < b.first }
     sort(model.row_dimensions[row_start..]) { a,b => a.first < b.first }
     return true;
+}
+
+fn hex_nibble(ch: u8) -> i64 {
+    if ch >= '0' && ch <= '9' { return (ch - '0') as i64; }
+    if ch >= 'a' && ch <= 'f' { return 10 + (ch - 'a') as i64; }
+    if ch >= 'A' && ch <= 'F' { return 10 + (ch - 'A') as i64; }
+    return -1;
+}
+
+fn parse_argb_rgb(s: const u8[:]) -> u32, bool {
+    let n = s.len;
+    if n != 6 && n != 8 { return 0, false; }
+    let off = if n == 8 { 2 } else { 0 };
+    var v: i64 = 0;
+    for i in 6 {
+        let d = hex_nibble(s[off + i]);
+        if d < 0 { return 0, false; }
+        v = (v << 4) | d;
+    }
+    return v as u32, true;
+}
+
+fn flag_enabled(elem: const u8[:]) -> bool {
+    let val = ooxml::element_attr(elem, "val");
+    return val[..] != "0" && val[..] != "false";
+}
+
+struct FontSpec {
+    bold: bool = false,
+    italic: bool = false,
+    underline: bool = false,
+    size_pt: i64 = 0,
+    color_set: bool = false,
+    color_rgb: u32 = 0,
+}
+
+struct FillSpec {
+    solid: bool = false,
+    rgb: u32 = 0xFFFFFF,
+}
+
+struct BorderSpec {
+    mask: i64 = 0,
+    rgb: u32 = 0xC8CDD0,
+}
+
+struct CustomNumFmt {
+    id: i64 = 0,
+    mapped: i64 = 0,
+}
+
+fn classify_num_fmt_code(code: const u8[:]) -> i64 {
+    if find(code, "%") >= 0 {
+        if find(code, ".00") >= 0 { return 10; }
+        return 9;
+    }
+    if find(code, "0.00") >= 0 {
+        if find(code, ",") >= 0 { return 4; }
+        return 2;
+    }
+    if find(code, "#,##0") >= 0 { return 3; }
+    if find(code, "yyyy") >= 0 || find(code, "YYYY") >= 0 { return 14; }
+    return 0;
+}
+
+fn style_differs(a: xlsx::GridCellStyle, b: xlsx::GridCellStyle) -> bool {
+    return a.fill_set != b.fill_set || a.fill_rgb != b.fill_rgb ||
+           a.text_set != b.text_set || a.text_rgb != b.text_rgb ||
+           a.bold != b.bold || a.italic != b.italic || a.underline != b.underline ||
+           a.font_size_pt != b.font_size_pt || a.num_fmt_id != b.num_fmt_id ||
+           a.border_mask != b.border_mask || a.border_rgb != b.border_rgb;
+}
+
+fn elem_unsigned(elem: const u8[:], key: const u8[:], fallback: i64) -> i64 {
+    let raw = ooxml::element_attr(elem, key);
+    if raw.len == 0 { return fallback; }
+    let n, ok = parse_int(trim(raw[..]));
+    return if ok && n >= 0 { n } else { fallback };
+}
+
+fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
+    out.clear();
+    if styles.len == 0 { return; }
+    var spans: xml_dom::Span[>..] = [];
+    var items: xml_dom::Span[>..] = [];
+    var kids: xml_dom::Span[>..] = [];
+
+    // 1. Custom number formats
+    var custom_fmts: CustomNumFmt[>..] = [];
+    if xml_dom::find_spans_at_depth(styles, "numFmts", 2, spans) && spans.len == 1 {
+        let sec = styles[spans[0].start..spans[0].end];
+        if xml_dom::find_spans_at_depth(sec, "numFmt", 2, items) {
+            for sp in items {
+                let elem = sec[sp.start..sp.end];
+                let id = elem_unsigned(elem, "numFmtId", 0);
+                let code = ooxml::element_attr(elem, "formatCode");
+                let mapped = classify_num_fmt_code(code[..]);
+                if id > 0 && mapped > 0 {
+                    custom_fmts.push(CustomNumFmt { id: id, mapped: mapped });
+                }
+            }
+        }
+    }
+
+    // 2. Fonts
+    var fonts: FontSpec[>..] = [];
+    if xml_dom::find_spans_at_depth(styles, "fonts", 2, spans) && spans.len == 1 {
+        let sec = styles[spans[0].start..spans[0].end];
+        if xml_dom::find_spans_at_depth(sec, "font", 2, items) {
+            for sp in items {
+                let elem = sec[sp.start..sp.end];
+                var fs = FontSpec { .. };
+                if xml_dom::find_spans_at_depth(elem, "b", 2, kids) && kids.len > 0 {
+                    fs.bold = flag_enabled(elem[kids[0].start..kids[0].end]);
+                }
+                if xml_dom::find_spans_at_depth(elem, "i", 2, kids) && kids.len > 0 {
+                    fs.italic = flag_enabled(elem[kids[0].start..kids[0].end]);
+                }
+                if xml_dom::find_spans_at_depth(elem, "u", 2, kids) && kids.len > 0 {
+                    let uv = ooxml::element_attr(elem[kids[0].start..kids[0].end], "val");
+                    fs.underline = uv[..] != "none";
+                }
+                if xml_dom::find_spans_at_depth(elem, "sz", 2, kids) && kids.len > 0 {
+                    let sv = ooxml::element_attr(elem[kids[0].start..kids[0].end], "val");
+                    let sz, ok = formula::parse_f64_strict(sv[..]);
+                    if ok && sz >= 6.0 && sz <= 72.0 { fs.size_pt = floor(sz + 0.5) as i64; }
+                }
+                if xml_dom::find_spans_at_depth(elem, "color", 2, kids) && kids.len > 0 {
+                    let cv = ooxml::element_attr(elem[kids[0].start..kids[0].end], "rgb");
+                    let rgb, ok = parse_argb_rgb(cv[..]);
+                    if ok { fs.color_set = true; fs.color_rgb = rgb; }
+                }
+                fonts.push(fs);
+            }
+        }
+    }
+
+    // 3. Fills
+    var fills: FillSpec[>..] = [];
+    if xml_dom::find_spans_at_depth(styles, "fills", 2, spans) && spans.len == 1 {
+        let sec = styles[spans[0].start..spans[0].end];
+        if xml_dom::find_spans_at_depth(sec, "fill", 2, items) {
+            for sp in items {
+                let elem = sec[sp.start..sp.end];
+                var fl = FillSpec { .. };
+                if xml_dom::find_spans_at_depth(elem, "patternFill", 2, kids) && kids.len > 0 {
+                    let pf = elem[kids[0].start..kids[0].end];
+                    let pt = ooxml::element_attr(pf, "patternType");
+                    if pt[..] == "solid" {
+                        var fg: xml_dom::Span[>..] = [];
+                        if xml_dom::find_spans_at_depth(pf, "fgColor", 2, fg) && fg.len > 0 {
+                            let cv = ooxml::element_attr(pf[fg[0].start..fg[0].end], "rgb");
+                            let rgb, ok = parse_argb_rgb(cv[..]);
+                            if ok { fl.solid = true; fl.rgb = rgb; }
+                        }
+                    }
+                }
+                fills.push(fl);
+            }
+        }
+    }
+
+    // 4. Borders
+    var borders: BorderSpec[>..] = [];
+    if xml_dom::find_spans_at_depth(styles, "borders", 2, spans) && spans.len == 1 {
+        let sec = styles[spans[0].start..spans[0].end];
+        if xml_dom::find_spans_at_depth(sec, "border", 2, items) {
+            for sp in items {
+                let elem = sec[sp.start..sp.end];
+                var bd = BorderSpec { .. };
+                let sides = ["top", "right", "bottom", "left"];
+                for si in 4 {
+                    if xml_dom::find_spans_at_depth(elem, sides[si], 2, kids) && kids.len > 0 {
+                        let side = elem[kids[0].start..kids[0].end];
+                        let st = ooxml::element_attr(side, "style");
+                        if st.len > 0 && st[..] != "none" {
+                            bd.mask = bd.mask | (1 << si);
+                            var clr: xml_dom::Span[>..] = [];
+                            if xml_dom::find_spans_at_depth(side, "color", 2, clr) && clr.len > 0 {
+                                let cv = ooxml::element_attr(side[clr[0].start..clr[0].end], "rgb");
+                                let rgb, ok = parse_argb_rgb(cv[..]);
+                                if ok { bd.rgb = rgb; }
+                            }
+                        }
+                    }
+                }
+                borders.push(bd);
+            }
+        }
+    }
+
+    // 5. cellXfs
+    if !xml_dom::find_spans_at_depth(styles, "cellXfs", 2, spans) || spans.len != 1 { return; }
+    let list = styles[spans[0].start..spans[0].end];
+    if !xml_dom::find_spans_at_depth(list, "xf", 2, items) || items.len > 65535 { return; }
+    for sp in items {
+        let xf = list[sp.start..sp.end];
+        var st = xlsx::GridCellStyle { .. };
+        let nf = elem_unsigned(xf, "numFmtId", 0);
+        let apply_nf = ooxml::element_attr(xf, "applyNumberFormat");
+        if nf > 0 && apply_nf[..] != "0" && apply_nf[..] != "false" {
+            var resolved = nf;
+            for cf in custom_fmts {
+                if cf.id == nf { resolved = cf.mapped; break; }
+            }
+            st.num_fmt_id = resolved;
+        }
+        let fi = elem_unsigned(xf, "fontId", 0);
+        let apply_f = ooxml::element_attr(xf, "applyFont");
+        if fi >= 0 && fi < fonts.len && apply_f[..] != "0" && apply_f[..] != "false" {
+            let f = fonts[fi];
+            st.bold = f.bold;
+            st.italic = f.italic;
+            st.underline = f.underline;
+            st.font_size_pt = f.size_pt;
+            st.text_set = f.color_set;
+            st.text_rgb = f.color_rgb;
+        }
+        let fli = elem_unsigned(xf, "fillId", 0);
+        let apply_fl = ooxml::element_attr(xf, "applyFill");
+        if fli >= 0 && fli < fills.len && apply_fl[..] != "0" && apply_fl[..] != "false" {
+            let fl = fills[fli];
+            if fl.solid {
+                st.fill_set = true;
+                st.fill_rgb = fl.rgb;
+            }
+        }
+        let bi = elem_unsigned(xf, "borderId", 0);
+        let apply_b = ooxml::element_attr(xf, "applyBorder");
+        if bi >= 0 && bi < borders.len && apply_b[..] != "0" && apply_b[..] != "false" {
+            st.border_mask = borders[bi].mask;
+            st.border_rgb = borders[bi].rgb;
+        }
+        out.push(st);
+    }
+}
+
+fn read_sheet_visuals(src: const u8[:], model: xlsx::SpreadsheetModel&, sheet: i64,
+    styles: const xlsx::GridCellStyle[:]) -> bool {
+    if styles.len > 0 { model.default_style = styles[0]; }
+    // Parse <mergeCells><mergeCell ref="A1:G1"/></mergeCells>
+    if find(src, "mergeCell") >= 0 {
+        var mspans: xml_dom::Span[>..] = [];
+        if xml_dom::find_spans_at_depth(src, "mergeCells", 2, mspans) && mspans.len == 1 {
+            let mlist = src[mspans[0].start..mspans[0].end];
+            var cells: xml_dom::Span[>..] = [];
+            if xml_dom::find_spans_at_depth(mlist, "mergeCell", 2, cells) {
+                for sp in cells {
+                    let ref_str = ooxml::element_attr(mlist[sp.start..sp.end], "ref");
+                    let colon = find(ref_str[..], ":");
+                    if colon > 0 && colon + 1 < ref_str.len {
+                        let r0, c0, ok0 = formula::parse_a1(ref_str[..colon]);
+                        let r1, c1, ok1 = formula::parse_a1(ref_str[colon + 1..]);
+                        if ok0 && ok1 {
+                            model.merges.push(xlsx::MergeRange {
+                                sheet: sheet,
+                                r0: min(r0, r1), c0: min(c0, c1),
+                                r1: max(r0, r1), c1: max(c0, c1),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if styles.len <= 1 { return true; }
+    let start = model.styled_cells.len;
+    var parser = xml::parser_new(src);
+    var nest = xml_dom::Nest { .. };
+    var rows = false;
+    while true {
+        let depth = nest.names.len;
+        let tok = xml::next_token(parser);
+        if !xml_dom::step_nest(nest, src, tok) { return false; }
+        if tok.kind == xml::TOK_EOF { break; }
+        if tok.kind != xml::TOK_START_ELEM && tok.kind != xml::TOK_SELF_CLOSE { continue; }
+        if depth == 1 {
+            let name = xml_dom::local_name(src[tok.name_start..tok.name_start + tok.name_len]);
+            rows = name == "sheetData" && ooxml_edit::sheet_element(src, tok, nest.names[..1], "");
+            continue;
+        }
+        if rows && depth == 3 && xml_dom::local_name(src[tok.name_start..tok.name_start + tok.name_len]) == "c" {
+            let attrs = src[tok.data_start..tok.data_start + tok.data_len];
+            let index = ooxml::table_unsigned(attrs, "s", 0);
+            if index <= 0 || index >= styles.len { continue; }
+            let st = styles[index];
+            if !style_differs(st, styles[0]) { continue; }
+            let r, c, ok = formula::parse_a1(xml_dom::get_attr(attrs, "r")[..]);
+            if ok && ooxml_edit::sheet_element(src, tok, nest.names[..3], "") {
+                model.styled_cells.push(xlsx::StyledCell { key: formula::cell_hash_key(sheet, r, c), style: st });
+            }
+        }
+    }
+    sort(model.styled_cells[start..]) { a, b => a.key < b.key }
+    return true;
+}
+
+struct DxfStyle {
+    fill_set: bool = false,
+    fill_rgb: u32 = 0xFEE2E2,
+    text_set: bool = false,
+    text_rgb: u32 = 0xB91C1C,
+}
+
+fn read_dxf_styles(styles: const u8[:], out: DxfStyle[>..]&) {
+    out.clear();
+    if styles.len == 0 || find(styles, "dxfs") < 0 { return; }
+    var spans: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(styles, "dxfs", 2, spans) || spans.len != 1 { return; }
+    let sec = styles[spans[0].start..spans[0].end];
+    var items: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(sec, "dxf", 2, items) { return; }
+    var kids: xml_dom::Span[>..] = [];
+    var sub: xml_dom::Span[>..] = [];
+    var sub2: xml_dom::Span[>..] = [];
+    for sp in items {
+        let dxf = sec[sp.start..sp.end];
+        var d = DxfStyle { .. };
+        if xml_dom::find_spans_at_depth(dxf, "fill", 2, kids) && kids.len > 0 {
+            let fl = dxf[kids[0].start..kids[0].end];
+            if xml_dom::find_spans_at_depth(fl, "patternFill", 2, sub) && sub.len > 0 {
+                let pf = fl[sub[0].start..sub[0].end];
+                if xml_dom::find_spans_at_depth(pf, "bgColor", 2, sub2) && sub2.len > 0 {
+                    let rgb, ok = parse_argb_rgb(ooxml::element_attr(pf[sub2[0].start..sub2[0].end], "rgb")[..]);
+                    if ok { d.fill_set = true; d.fill_rgb = rgb; }
+                }
+                if !d.fill_set && xml_dom::find_spans_at_depth(pf, "fgColor", 2, sub2) && sub2.len > 0 {
+                    let rgb, ok = parse_argb_rgb(ooxml::element_attr(pf[sub2[0].start..sub2[0].end], "rgb")[..]);
+                    if ok { d.fill_set = true; d.fill_rgb = rgb; }
+                }
+            }
+        }
+        if xml_dom::find_spans_at_depth(dxf, "font", 2, kids) && kids.len > 0 {
+            let fn_el = dxf[kids[0].start..kids[0].end];
+            if xml_dom::find_spans_at_depth(fn_el, "color", 2, sub) && sub.len > 0 {
+                let rgb, ok = parse_argb_rgb(ooxml::element_attr(fn_el[sub[0].start..sub[0].end], "rgb")[..]);
+                if ok { d.text_set = true; d.text_rgb = rgb; }
+            }
+        }
+        out.push(d);
+    }
+}
+
+fn resolve_opc_rel(book: const opc::Book&, owner_part: const u8[:], rid: const u8[:]) -> u8[>..] {
+    if rid.len == 0 { return []; }
+    let slash = rfind(owner_part, "/");
+    if slash < 0 { return []; }
+    let rel_key = str(owner_part[..slash + 1], "_rels/", owner_part[slash + 1..], ".rels");
+    let rels = opc::read(book, rel_key[..]);
+    if rels.len == 0 { return []; }
+    var p = xml::parser_new(rels);
+    loop {
+        let tok = xml::next_token(p);
+        if tok.kind == xml::TOK_ERR || tok.kind == xml::TOK_EOF { return []; }
+        if tok.kind != xml::TOK_START_ELEM && tok.kind != xml::TOK_SELF_CLOSE { continue; }
+        if xml_dom::local_name(rels[tok.name_start..tok.name_start + tok.name_len]) != "Relationship" { continue; }
+        let attrs = rels[tok.data_start..tok.data_start + tok.data_len];
+        if xml_dom::get_attr(attrs, "Id")[..] != rid { continue; }
+        if xml_dom::get_attr(attrs, "TargetMode")[..] == "External" { return []; }
+        let target = xml_dom::get_attr(attrs, "Target");
+        if target.len == 0 || contains(target[..], ':') || contains(target[..], '\\') { return []; }
+        if target[0] == '/' { return str(target[1..]); }
+        var end = slash + 1;
+        var at = 0;
+        while starts_with(target[at..], "../") {
+            if end == 0 { return []; }
+            end = rfind(owner_part[..end - 1], "/") + 1;
+            at += 3;
+        }
+        if starts_with(target[at..], "./") { at += 2; }
+        return str(owner_part[..end], target[at..]);
+    }
+}
+
+fn elem_inner_text(src: const u8[:], out: u8[>..]&) {
+    out.clear();
+    var p = xml::parser_new(src);
+    loop {
+        let t = xml::next_token(p);
+        if t.kind == xml::TOK_ERR || t.kind == xml::TOK_EOF { break; }
+        if t.kind == xml::TOK_TEXT {
+            let _ = xml::unescape(src[t.data_start..t.data_start + t.data_len], out);
+        }
+    }
+}
+
+fn attr_local(elem: const u8[:], local: const u8[:]) -> u8[>..] {
+    var p = xml::parser_new(elem);
+    let t = xml::next_token(p);
+    if t.kind != xml::TOK_START_ELEM && t.kind != xml::TOK_SELF_CLOSE { return []; }
+    let attrs = elem[t.data_start..t.data_start + t.data_len];
+    var pos = 0;
+    var k: u8[>..] = [];
+    var v: u8[>..] = [];
+    while xml::next_attr(attrs, pos, k, v) {
+        if xml_dom::local_name(k[..]) == local { return v; }
+    }
+    return [];
+}
+
+fn parse_a1_range(ref_str: const u8[:]) -> i64, i64, i64, i64, bool {
+    let colon = find(ref_str, ":");
+    if colon > 0 && colon + 1 < ref_str.len {
+        let r0, c0, ok0 = formula::parse_a1(ref_str[..colon]);
+        let r1, c1, ok1 = formula::parse_a1(ref_str[colon + 1..]);
+        if ok0 && ok1 { return min(r0, r1), min(c0, c1), max(r0, r1), max(c0, c1), true; }
+        return 0, 0, 0, 0, false;
+    }
+    let r, c, ok = formula::parse_a1(ref_str);
+    return r, c, r, c, ok;
+}
+
+fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: xlsx::SheetChart&) -> bool {
+    if chart_xml.len == 0 { return false; }
+    if find(chart_xml, "lineChart") >= 0 { ch.kind = 1; }
+    else if find(chart_xml, "pieChart") >= 0 { ch.kind = 2; }
+    else { ch.kind = 0; }
+    var txt: u8[>..] = [];
+    // Extract chart title from <c:title>
+    var t_spans: xml_dom::Span[>..] = [];
+    if xml_dom::find_spans_at_depth(chart_xml, "title", 3, t_spans) && t_spans.len > 0 {
+        let _ = xml_dom::extract_t_text(chart_xml[t_spans[0].start..t_spans[0].end], txt);
+        if txt.len > 0 { ch.title.append(txt[..min(txt.len, 64)]); }
+    }
+    // Extract category labels from first <c:strCache> and numeric values from first <c:numCache>
+    var p = xml::parser_new(chart_xml);
+    var in_str_cache = false;
+    var in_num_cache = false;
+    var in_v = false;
+    var cur_v: u8[>..] = [];
+    ch.cat_start = model.chart_cats.len;
+    ch.val_start = model.chart_vals.len;
+    loop {
+        let tok = xml::next_token(p);
+        if tok.kind == xml::TOK_ERR || tok.kind == xml::TOK_EOF { break; }
+        let tag = xml_dom::local_name(chart_xml[tok.name_start..tok.name_start + tok.name_len]);
+        if tok.kind == xml::TOK_START_ELEM {
+            if tag == "strCache" && ch.cat_count == 0 { in_str_cache = true; }
+            else if tag == "numCache" && ch.val_count == 0 { in_num_cache = true; }
+            else if tag == "v" && (in_str_cache || in_num_cache) { in_v = true; cur_v.clear(); }
+        } else if tok.kind == xml::TOK_END_ELEM {
+            if tag == "v" && in_v {
+                in_v = false;
+                if in_str_cache {
+                    var lbl = xlsx::ChartCatLabel { .. };
+                    lbl.text.append(cur_v[..min(cur_v.len, 32)]);
+                    model.chart_cats.push(lbl);
+                    ch.cat_count++;
+                } else if in_num_cache {
+                    let nv, ok = formula::parse_f64_strict(trim(cur_v[..]));
+                    if ok {
+                        model.chart_vals.push(nv);
+                        ch.val_count++;
+                    }
+                }
+            } else if tag == "strCache" { in_str_cache = false; }
+            else if tag == "numCache" { in_num_cache = false; }
+        } else if tok.kind == xml::TOK_TEXT && in_v {
+            let _ = xml::unescape(chart_xml[tok.data_start..tok.data_start + tok.data_len], cur_v);
+        }
+    }
+    return ch.val_count > 0;
+}
+
+fn read_sheet_extras(book: const opc::Book&, sheet_part: const u8[:], src: const u8[:],
+    model: xlsx::SpreadsheetModel&, sheet: i64, dxfs: const DxfStyle[:]) {
+    var spans: xml_dom::Span[>..] = [];
+    var kids: xml_dom::Span[>..] = [];
+    var fms: xml_dom::Span[>..] = [];
+    // 1. AutoFilter (<autoFilter ref="A3:E7"/>)
+    if find(src, "autoFilter") >= 0 && xml_dom::find_spans_at_depth(src, "autoFilter", 2, spans) {
+        for sp in spans {
+            let ref_s = ooxml::element_attr(src[sp.start..sp.end], "ref");
+            let r0, c0, r1, c1, ok = parse_a1_range(ref_s[..]);
+            if ok {
+                model.auto_filters.push(xlsx::AutoFilterRange { sheet: sheet, r0: r0, c0: c0, r1: r1, c1: c1 });
+            }
+        }
+    }
+    // 2. Conditional Formatting (<conditionalFormatting sqref="E4:E6"><cfRule ...><formula>0.5</formula>)
+    if find(src, "conditionalFormatting") >= 0 && xml_dom::find_spans_at_depth(src, "conditionalFormatting", 2, spans) {
+        var ftxt: u8[>..] = [];
+        for sp in spans {
+            let cf_el = src[sp.start..sp.end];
+            let sqref = ooxml::element_attr(cf_el, "sqref");
+            let r0, c0, r1, c1, ok = parse_a1_range(trim(sqref[..]));
+            if !ok { continue; }
+            if !xml_dom::find_spans_at_depth(cf_el, "cfRule", 2, kids) { continue; }
+            for ksp in kids {
+                let rule = cf_el[ksp.start..ksp.end];
+                let rtype = ooxml::element_attr(rule, "type");
+                if rtype[..] != "cellIs" { continue; }
+                let op_s = ooxml::element_attr(rule, "operator");
+                var op_code: const u8[:] = "";
+                if op_s[..] == "lessThan" { op_code = "lt"; }
+                else if op_s[..] == "lessThanOrEqual" { op_code = "lte"; }
+                else if op_s[..] == "greaterThan" { op_code = "gt"; }
+                else if op_s[..] == "greaterThanOrEqual" { op_code = "gte"; }
+                else if op_s[..] == "equal" { op_code = "eq"; }
+                if op_code.len == 0 { continue; }
+                if !xml_dom::find_spans_at_depth(rule, "formula", 2, fms) || fms.len == 0 { continue; }
+                elem_inner_text(rule[fms[0].start..fms[0].end], ftxt);
+                let thresh, tok = formula::parse_f64_strict(trim(ftxt[..]));
+                if !tok { continue; }
+                let dxf_id = elem_unsigned(rule, "dxfId", -1);
+                var cfr = xlsx::CondFormatRule {
+                    sheet: sheet, r0: r0, c0: c0, r1: r1, c1: c1,
+                    kind: xlsx::CF_CELL_IS, threshold: thresh, ..
+                };
+                cfr.op.clear();
+                cfr.op.append(op_code);
+                if dxf_id >= 0 && dxf_id < dxfs.len {
+                    cfr.fill_set = dxfs[dxf_id].fill_set;
+                    cfr.fill_rgb = dxfs[dxf_id].fill_rgb;
+                    cfr.text_set = dxfs[dxf_id].text_set;
+                    cfr.text_rgb = dxfs[dxf_id].text_rgb;
+                }
+                model.cond_formats.push(cfr);
+            }
+        }
+    }
+    // 3. Embedded Drawings -> Charts (<drawing r:id="rId1"/> -> xl/drawings/drawing1.xml -> xl/charts/chart1.xml)
+    if find(src, "drawing") >= 0 && xml_dom::find_spans_at_depth(src, "drawing", 2, spans) {
+        for sp in spans {
+            let rid = attr_local(src[sp.start..sp.end], "id");
+            let draw_part = resolve_opc_rel(book, sheet_part, rid[..]);
+            if draw_part.len == 0 { continue; }
+            let draw_xml = opc::read(book, draw_part[..]);
+            if draw_xml.len == 0 { continue; }
+            var anchors: xml_dom::Span[>..] = [];
+            if !xml_dom::find_spans_at_depth(draw_xml, "twoCellAnchor", 2, anchors) { continue; }
+            var tmp: u8[>..] = [];
+            for asp in anchors {
+                let anc = draw_xml[asp.start..asp.end];
+                var from_sp: xml_dom::Span[>..] = [];
+                var to_sp: xml_dom::Span[>..] = [];
+                var ch_sp: xml_dom::Span[>..] = [];
+                if !xml_dom::find_spans_at_depth(anc, "from", 2, from_sp) || from_sp.len == 0 { continue; }
+                if !xml_dom::find_spans_at_depth(anc, "to", 2, to_sp) || to_sp.len == 0 { continue; }
+                // Locate <c:chart r:id="..."/> inside anchor
+                var crid: u8[>..] = [];
+                var cp = xml::parser_new(anc);
+                loop {
+                    let ct = xml::next_token(cp);
+                    if ct.kind == xml::TOK_ERR || ct.kind == xml::TOK_EOF { break; }
+                    if (ct.kind == xml::TOK_START_ELEM || ct.kind == xml::TOK_SELF_CLOSE) &&
+                       xml_dom::local_name(anc[ct.name_start..ct.name_start + ct.name_len]) == "chart" {
+                        let cattrs = anc[ct.data_start..ct.data_start + ct.data_len];
+                        var pos = 0;
+                        var k: u8[>..] = [];
+                        var v: u8[>..] = [];
+                        while xml::next_attr(cattrs, pos, k, v) {
+                            if xml_dom::local_name(k[..]) == "id" { crid.append(v[..]); break; }
+                        }
+                        break;
+                    }
+                }
+                if crid.len == 0 { continue; }
+                let fr = anc[from_sp[0].start..from_sp[0].end];
+                let to = anc[to_sp[0].start..to_sp[0].end];
+                var r0 = 0; var c0 = 0; var r1 = 12; var c1 = 5;
+                if xml_dom::find_spans_at_depth(fr, "row", 2, ch_sp) && ch_sp.len > 0 {
+                    elem_inner_text(fr[ch_sp[0].start..ch_sp[0].end], tmp);
+                    let v, ok = parse_int(trim(tmp[..])); if ok { r0 = v; }
+                }
+                if xml_dom::find_spans_at_depth(fr, "col", 2, ch_sp) && ch_sp.len > 0 {
+                    elem_inner_text(fr[ch_sp[0].start..ch_sp[0].end], tmp);
+                    let v, ok = parse_int(trim(tmp[..])); if ok { c0 = v; }
+                }
+                if xml_dom::find_spans_at_depth(to, "row", 2, ch_sp) && ch_sp.len > 0 {
+                    elem_inner_text(to[ch_sp[0].start..ch_sp[0].end], tmp);
+                    let v, ok = parse_int(trim(tmp[..]));
+                    var roff = 0;
+                    var ro_sp: xml_dom::Span[>..] = [];
+                    if xml_dom::find_spans_at_depth(to, "rowOff", 2, ro_sp) && ro_sp.len > 0 {
+                        elem_inner_text(to[ro_sp[0].start..ro_sp[0].end], tmp);
+                        let rv, rok = parse_int(trim(tmp[..])); if rok { roff = rv; }
+                    }
+                    if ok { r1 = max(r0 + 2, if roff == 0 && v > r0 { v - 1 } else { v }); }
+                }
+                if xml_dom::find_spans_at_depth(to, "col", 2, ch_sp) && ch_sp.len > 0 {
+                    elem_inner_text(to[ch_sp[0].start..ch_sp[0].end], tmp);
+                    let v, ok = parse_int(trim(tmp[..]));
+                    var coff = 0;
+                    var co_sp: xml_dom::Span[>..] = [];
+                    if xml_dom::find_spans_at_depth(to, "colOff", 2, co_sp) && co_sp.len > 0 {
+                        elem_inner_text(to[co_sp[0].start..co_sp[0].end], tmp);
+                        let cv, cok = parse_int(trim(tmp[..])); if cok { coff = cv; }
+                    }
+                    if ok { c1 = max(c0 + 1, if coff == 0 && v > c0 { v - 1 } else { v }); }
+                }
+                let chart_part = resolve_opc_rel(book, draw_part[..], crid[..]);
+                if chart_part.len == 0 { continue; }
+                let chart_xml = opc::read(book, chart_part[..]);
+                var ch = xlsx::SheetChart { sheet: sheet, r0: r0, c0: c0, r1: r1, c1: c1, .. };
+                if parse_chart_xml(chart_xml, model, ch) {
+                    model.charts.push(ch);
+                }
+            }
+        }
+    }
 }

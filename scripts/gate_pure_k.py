@@ -10,7 +10,8 @@ BRIDGE = "packages/kgpui/native_host.k"
 NATIVE = {"packages/kgpui/c_src/kgpui_macos.m", "packages/kgpui/c_src/kgpui_stub.c"}
 SYMBOLS = {"kgpui_host_" + name for name in (
     "probe_gpu", "read_clipboard", "write_clipboard", "open_window", "window_create",
-    "window_is_open", "window_present", "window_poll_event", "window_close")}
+    "window_is_open", "window_present", "window_poll_event", "window_close",
+    "open_file_dialog", "save_file_dialog")}
 BANNED = re.compile(r'coretext|directwrite|dwrite|harfbuzz|freetype|pdfium|poppler|mupdf|pdfkit|'
                     r'webkit|webview|chromium|electron|libnode|libskia|skcanvas|libreoffice|'
                     r'cairo|pango|CGPDF|CGFont|CTFont|CTLine|CTRun|CTFramesetter|NSFont|'

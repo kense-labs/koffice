@@ -15,6 +15,8 @@ extern fn host_window_is_open(handle: i64) -> bool = "kgpui_host_window_is_open"
 extern fn host_window_present(handle: i64, w: i64, h: i64, rgba: const u8[:]) -> bool = "kgpui_host_window_present";
 extern fn host_window_poll_event(handle: i64, out_meta: i64[:], out_key: u8[:], out_text: u8[:]) -> i64 = "kgpui_host_window_poll_event";
 extern fn host_window_close(handle: i64) -> bool = "kgpui_host_window_close";
+extern fn host_open_file_dialog(out_path: u8[:]) -> i64 = "kgpui_host_open_file_dialog";
+extern fn host_save_file_dialog(suggested: const u8[:], out_path: u8[:]) -> i64 = "kgpui_host_save_file_dialog";
 
 struct NativeWindow {
     handle: i64 = 0,
@@ -144,4 +146,26 @@ fn read_host_clipboard(out: u8[>..]&) -> bool {
 fn write_host_clipboard(text: const u8[:]) -> bool {
     if !policy::clipboard_size_bounded(text.len) { return false; }
     return host_write_clipboard(text);
+}
+
+// Show native OS open-file dialog (NSOpenPanel on macOS, returns false if cancelled or headless).
+fn open_file_dialog(out_path: u8[>..]&) -> bool {
+    out_path.clear();
+    var buf: u8[>..] = [];
+    buf.resize(4096, 0);
+    let n = host_open_file_dialog(buf[..]);
+    if n <= 0 || n > 4096 { return false; }
+    out_path.append(buf[..n]);
+    return true;
+}
+
+// Show native OS save-file dialog (NSSavePanel on macOS, returns false if cancelled or headless).
+fn save_file_dialog(suggested: const u8[:], out_path: u8[>..]&) -> bool {
+    out_path.clear();
+    var buf: u8[>..] = [];
+    buf.resize(4096, 0);
+    let n = host_save_file_dialog(suggested, buf[..]);
+    if n <= 0 || n > 4096 { return false; }
+    out_path.append(buf[..n]);
+    return true;
 }

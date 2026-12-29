@@ -8,6 +8,7 @@ import koffice_policy;
 import .flate;
 import .objects;
 import .compressed_xref;
+import .cmap;
 import .vector_render;
 
 const TOOL_SELECT: i64 = 0;
@@ -78,6 +79,43 @@ struct AnnoOp {
     anno_index: i64 = 0,
 }
 
+struct PdfOutlineItem {
+    title: u8[..128] = "",
+    page_index: i64 = 0,
+    depth: i64 = 0,
+}
+
+struct PdfImageEntry {
+    width: i64 = 0,
+    height: i64 = 0,
+    comps: i64 = 3,
+    is_jpeg: bool = false,
+    data_off: i64 = 0,
+    data_len: i64 = 0,
+}
+
+struct PdfLink {
+    page_index: i64 = 0,
+    x: f64 = 0.0,
+    y: f64 = 0.0,
+    w: f64 = 0.0,
+    h: f64 = 0.0,
+    dest_page: i64 = -1,
+    uri: u8[..128] = "",
+}
+
+struct PdfWidget {
+    page_index: i64 = 0,
+    x: f64 = 0.0,
+    y: f64 = 0.0,
+    w: f64 = 0.0,
+    h: f64 = 0.0,
+    is_checkbox: bool = false,
+    checked: bool = false,
+    name: u8[..64] = "",
+    value: u8[..128] = "",
+}
+
 root struct PdfDocument {
     source: u8[>..] = [],
     source_size: i64 = 0,
@@ -103,6 +141,11 @@ root struct PdfDocument {
     form_fields: FormField[>..] = [],
     annotations: PdfAnnotation[>..] = [],
     evidence: EvidenceRegion[>..] = [],
+    outlines: PdfOutlineItem[>..] = [],
+    images: PdfImageEntry[>..] = [],
+    image_pool: u8[>..] = [],
+    links: PdfLink[>..] = [],
+    widgets: PdfWidget[>..] = [],
     draw_cmds: PdfDrawCmd[>..] = [],
     cmd_text_pool: u8[>..] = [],
     flate_streams_decoded: i64 = 0,
@@ -110,9 +153,143 @@ root struct PdfDocument {
     redo_ops: AnnoOp[..64] = [],
 }
 
+fn resolve_dict(raw: const u8[:], offsets: const i64[:], raw_val: const u8[:]) -> const u8[:] {
+    let s = trim(raw_val);
+    if s.len >= 2 && s[0] == '<' && s[1] == '<' { return s; }
+    let id = ref_id(s);
+    if id > 0 {
+        let d, end = get_dict(raw, offsets, id);
+        if end >= 0 { return d; }
+    }
+    return "";
+}
+
+fn load_image_xobject(raw: const u8[:], id: i64, doc: PdfDocument&) -> i64 {
+    if doc.images.len >= 64 || doc.image_pool.len > 33554432 { return -1; }
+    let dict, end = get_dict(raw, doc.body[..], id);
+    if end < 0 || field(dict, "/Subtype") != "/Image" { return -1; }
+    let w, okw = parse_int(field(dict, "/Width"));
+    let h, okh = parse_int(field(dict, "/Height"));
+    if !okw || !okh || w < 1 || h < 1 || w > 4096 || h > 4096 { return -1; }
+    let n, okn = parse_int(field(dict, "/Length"));
+    var p = skip_ws(raw, end);
+    if !okn || n < 1 || n > 16777216 || p + 7 > raw.len || raw[p..p + 6] != "stream" { return -1; }
+    p += 6;
+    if raw[p] == '\r' { p++; if p < raw.len && raw[p] == '\n' { p++; } }
+    else if raw[p] == '\n' { p++; }
+    else { return -1; }
+    if p + n > raw.len { return -1; }
+    let bytes = raw[p..p + n];
+    let filter = trim(field(dict, "/Filter"));
+    let cs = trim(field(dict, "/ColorSpace"));
+    let comps = if cs == "/DeviceGray" { 1 } else if cs == "/DeviceCMYK" { 4 } else { 3 };
+    let off = doc.image_pool.len;
+    if filter == "/DCTDecode" || find(filter, "/DCTDecode") >= 0 {
+        doc.image_pool.append(bytes);
+        doc.images.push(PdfImageEntry { width: w, height: h, comps: comps, is_jpeg: true, data_off: off, data_len: bytes.len });
+        return doc.images.len - 1;
+    }
+    if filter == "/FlateDecode" || find(filter, "/FlateDecode") >= 0 {
+        var inflated: u8[>..] = [];
+        if !inflate_zlib(bytes, 16777216, inflated) { return -1; }
+        doc.image_pool.append(inflated[..]);
+        doc.images.push(PdfImageEntry { width: w, height: h, comps: comps, is_jpeg: false, data_off: off, data_len: inflated.len });
+        return doc.images.len - 1;
+    }
+    if filter.len == 0 {
+        doc.image_pool.append(bytes);
+        doc.images.push(PdfImageEntry { width: w, height: h, comps: comps, is_jpeg: false, data_off: off, data_len: bytes.len });
+        return doc.images.len - 1;
+    }
+    return -1;
+}
+
+fn read_page_xobjects(raw: const u8[:], page_dict: const u8[:], doc: PdfDocument&, out: PdfXObjectRef[>..]&) {
+    let res = resolve_dict(raw, doc.body[..], field(page_dict, "/Resources"));
+    if res.len == 0 { return; }
+    let xdict = resolve_dict(raw, doc.body[..], field(res, "/XObject"));
+    if xdict.len < 4 { return; }
+    var i = 2;
+    while i < xdict.len - 2 && out.len < 32 {
+        while i < xdict.len && is_pdf_ws(xdict[i]) { i++; }
+        if i >= xdict.len - 2 || xdict[i] != '/' { break; }
+        let n0 = i + 1;
+        i++;
+        while i < xdict.len && !is_pdf_ws(xdict[i]) && !is_pdf_delim(xdict[i]) { i++; }
+        let name = xdict[n0..min(i, n0 + 32)];
+        let oid, next_i = reference(xdict, i);
+        if oid > 0 && next_i > i {
+            let img_idx = load_image_xobject(raw, oid, doc);
+            if img_idx >= 0 {
+                var xo = PdfXObjectRef { image_index: img_idx, .. };
+                xo.name.append(name);
+                out.push(xo);
+            }
+            i = next_i;
+        } else {
+            break;
+        }
+    }
+}
+
+fn read_page_fonts(raw: const u8[:], page_dict: const u8[:], doc: const PdfDocument&,
+                   fonts: FontCMap[>..]&, entries: CMapEntry[>..]&, utf8_pool: u8[>..]&) {
+    let res = resolve_dict(raw, doc.body[..], field(page_dict, "/Resources"));
+    if res.len == 0 { return; }
+    let fdict = resolve_dict(raw, doc.body[..], field(res, "/Font"));
+    if fdict.len < 4 { return; }
+    var i = 2;
+    var inflated: u8[>..] = [];
+    while i < fdict.len - 2 && fonts.len < 32 {
+        while i < fdict.len && is_pdf_ws(fdict[i]) { i++; }
+        if i >= fdict.len - 2 || fdict[i] != '/' { break; }
+        let n0 = i + 1;
+        i++;
+        while i < fdict.len && !is_pdf_ws(fdict[i]) && !is_pdf_delim(fdict[i]) { i++; }
+        let fname = fdict[n0..min(i, n0 + 32)];
+        let oid, next_i = reference(fdict, i);
+        if oid <= 0 || next_i <= i { break; }
+        i = next_i;
+        let fd, fd_end = get_dict(raw, doc.body[..], oid);
+        if fd_end < 0 { continue; }
+        let base = field(fd, "/BaseFont");
+        let is_bold = find(base, "Bold") >= 0 || find(base, "BOLD") >= 0 || find(base, "Heavy") >= 0 || find(base, "Black") >= 0 || find(base, "Semibold") >= 0;
+        let tu_id = ref_id(field(fd, "/ToUnicode"));
+        if tu_id > 0 {
+            let td, tend = get_dict(raw, doc.body[..], tu_id);
+            let n, okn = parse_int(field(td, "/Length"));
+            var p = skip_ws(raw, tend);
+            if tend >= 0 && okn && n > 0 && n <= FLATE_DEFAULT_MAX_OUT && p + 7 <= raw.len && raw[p..p + 6] == "stream" {
+                p += 6;
+                if raw[p] == '\r' { p++; if p < raw.len && raw[p] == '\n' { p++; } }
+                else if raw[p] == '\n' { p++; }
+                if p + n <= raw.len {
+                    let sbytes = raw[p..p + n];
+                    let flt = field(td, "/Filter");
+                    if flt == "/FlateDecode" {
+                        inflated.clear();
+                        if inflate_zlib(sbytes, FLATE_DEFAULT_MAX_OUT, inflated) {
+                            parse_tounicode_cmap(inflated[..], fname, is_bold, fonts, entries, utf8_pool);
+                            continue;
+                        }
+                    } else if flt.len == 0 {
+                        parse_tounicode_cmap(sbytes, fname, is_bold, fonts, entries, utf8_pool);
+                        continue;
+                    }
+                }
+            }
+        }
+        var fm = FontCMap { is_bold: is_bold, has_cmap: false, .. };
+        fm.name.append(fname);
+        fonts.push(fm);
+    }
+}
+
 // Resolve page contents through /Kids and /Contents. No scan through raw
 // stream bytes, which can contain images, fonts or even literal /Page tokens.
-fn read_contents(raw: const u8[:], ids: const i64[:], doc: PdfDocument&) -> bool {
+fn read_contents(raw: const u8[:], ids: const i64[:], doc: PdfDocument&, xobjects: const PdfXObjectRef[:] = NO_XOBJECTS[..],
+                 fonts: const FontCMap[:] = NO_FONTS[..], cmap_entries: const CMapEntry[:] = NO_CMAP_ENTRIES[..],
+                 cmap_utf8: const u8[:] = "") -> bool {
     var inflated: u8[>..] = [];
     for id in ids {
         let dict, end = get_dict(raw, doc.body[..], id);
@@ -133,9 +310,9 @@ fn read_contents(raw: const u8[:], ids: const i64[:], doc: PdfDocument&) -> bool
         if filter == "/FlateDecode" {
             if !inflate_zlib(bytes, FLATE_DEFAULT_MAX_OUT, inflated) { return false; }
             doc.flate_streams_decoded++;
-            let _, _ = parse_content_stream(inflated[..], page_idx, doc.text_pool, doc.draw_cmds, doc.cmd_text_pool);
+            let _, _ = parse_content_stream(inflated[..], page_idx, doc.text_pool, doc.draw_cmds, doc.cmd_text_pool, xobjects, fonts, cmap_entries, cmap_utf8);
         } else if filter.len == 0 {
-            let _, _ = parse_content_stream(bytes,page_idx,doc.text_pool,doc.draw_cmds,doc.cmd_text_pool);
+            let _, _ = parse_content_stream(bytes,page_idx,doc.text_pool,doc.draw_cmds,doc.cmd_text_pool, xobjects, fonts, cmap_entries, cmap_utf8);
         } else { return false; }
         if doc.text_pool.len > 67108864 || doc.draw_cmds.len > 1000000 { return false; }
     }
@@ -147,6 +324,52 @@ fn read_annotations(raw: const u8[:], ids: const i64[:], page: PdfPage, doc: Pdf
         let ann, end = get_dict(raw,doc.body[..],id);
         if end < 0 { return false; }
         let subtype = field(ann,"/Subtype");
+        if subtype == "/Link" {
+            var lr: f64[..4] = [];
+            if number_array(field(ann, "/Rect"), lr) && lr.len == 4 && doc.links.len < 256 {
+                var lnk = PdfLink {
+                    page_index: doc.pages.len,
+                    x: (lr[0] - page.left) / page.width_pt,
+                    y: 1.0 - (lr[3] - page.bottom) / page.height_pt,
+                    w: (lr[2] - lr[0]) / page.width_pt,
+                    h: (lr[3] - lr[1]) / page.height_pt, ..
+                };
+                let act = resolve_dict(raw, doc.body[..], field(ann, "/A"));
+                var ubuf: u8[>..] = [];
+                let uri_raw = field(act, "/URI");
+                if uri_raw.len > 0 && annotation_text(uri_raw, ubuf) {
+                    lnk.uri.append(ubuf[..min(ubuf.len, 128)]);
+                }
+                doc.links.push(lnk);
+            }
+            continue;
+        }
+        if subtype == "/Widget" {
+            var wr: f64[..4] = [];
+            if number_array(field(ann, "/Rect"), wr) && wr.len == 4 && doc.widgets.len < 256 {
+                let ft = field(ann, "/FT");
+                var wd = PdfWidget {
+                    page_index: doc.pages.len,
+                    x: (wr[0] - page.left) / page.width_pt,
+                    y: 1.0 - (wr[3] - page.bottom) / page.height_pt,
+                    w: (wr[2] - wr[0]) / page.width_pt,
+                    h: (wr[3] - wr[1]) / page.height_pt,
+                    is_checkbox: ft == "/Btn", ..
+                };
+                var nb: u8[>..] = [];
+                let t_raw = field(ann, "/T");
+                if t_raw.len > 0 && annotation_text(t_raw, nb) { wd.name.append(nb[..min(nb.len, 64)]); }
+                let v_raw = field(ann, "/V");
+                if wd.is_checkbox {
+                    wd.checked = v_raw.len > 0 && v_raw != "/Off";
+                } else if v_raw.len > 0 {
+                    nb.clear();
+                    if annotation_text(v_raw, nb) { wd.value.append(nb[..min(nb.len, 128)]); }
+                }
+                doc.widgets.push(wd);
+            }
+            continue;
+        }
         let tool = if subtype == "/FreeText" { TOOL_FREETEXT }
             else if subtype == "/Highlight" { TOOL_HIGHLIGHT }
             else if subtype == "/Underline" { TOOL_UNDERLINE }
@@ -200,7 +423,13 @@ fn read_page(raw: const u8[:], id: i64, tree: const u8[:], doc: PdfDocument&) ->
     let stream_id = ref_id(contents);
     if stream_id > 0 { refs.push(stream_id); }
     else if !ref_list(contents,refs) { return false; }
-    if !read_contents(raw,refs[..],doc) { return false; }
+    var xobjects: PdfXObjectRef[>..] = [];
+    read_page_xobjects(raw, dict, doc, xobjects);
+    var fonts: FontCMap[>..] = [];
+    var cmap_entries: CMapEntry[>..] = [];
+    var cmap_utf8: u8[>..] = [];
+    read_page_fonts(raw, dict, doc, fonts, cmap_entries, cmap_utf8);
+    if !read_contents(raw,refs[..],doc,xobjects[..],fonts[..],cmap_entries[..],cmap_utf8[..]) { return false; }
     page.text_len = doc.text_pool.len - page.text_off;
     let annots, _ = dict_range(dict,"/Annots");
     if annots < 0 || !ref_list(field(dict,"/Annots"),refs) { return false; }
@@ -216,6 +445,11 @@ fn open_bytes(raw: const u8[:], doc: PdfDocument&) -> bool {
     doc.form_fields.clear();
     doc.annotations.clear();
     doc.evidence.clear();
+    doc.outlines.clear();
+    doc.images.clear();
+    doc.image_pool.clear();
+    doc.links.clear();
+    doc.widgets.clear();
     doc.draw_cmds.clear();
     doc.cmd_text_pool.clear();
     doc.flate_streams_decoded = 0;
@@ -242,6 +476,59 @@ fn open_bytes(raw: const u8[:], doc: PdfDocument&) -> bool {
     var expanded: u8[>..] = [];
     if !expand_xref(raw,pos,expanded) { return false; }
     return read_classic(expanded[..],doc);
+}
+
+fn decode_outline_title(raw_title: const u8[:], out: u8[>..]&) {
+    out.clear();
+    let s = trim(raw_title);
+    if s.len >= 2 && s[0] == '(' && s[s.len - 1] == ')' {
+        var i = 1;
+        while i < s.len - 1 && out.len < 128 {
+            if s[i] == '\\' && i + 1 < s.len - 1 {
+                i++;
+                out.push(s[i]);
+            } else {
+                out.push(s[i]);
+            }
+            i++;
+        }
+    }
+}
+
+fn outline_dest_page(dest: const u8[:], doc: const PdfDocument&) -> i64 {
+    let s = trim(dest);
+    var start = 0;
+    if s.len > 0 && s[0] == '[' { start = 1; }
+    let pid, _ = reference(s, start);
+    if pid <= 0 { return 0; }
+    for p, pi in doc.pages {
+        if p.object_id == pid { return pi; }
+    }
+    return 0;
+}
+
+fn read_outlines(raw: const u8[:], catalog: const u8[:], doc: PdfDocument&) {
+    let oid = ref_id(field(catalog, "/Outlines"));
+    if oid <= 0 || oid >= doc.body.len { return; }
+    let root, _ = get_dict(raw, doc.body[..], oid);
+    var cur = ref_id(field(root, "/First"));
+    var visited: bool[>..] = [];
+    visited.resize(doc.body.len, false);
+    var steps = 0;
+    while cur > 0 && cur < doc.body.len && steps < 256 {
+        if visited[cur] { break; }
+        visited[cur] = true;
+        steps++;
+        let item, _ = get_dict(raw, doc.body[..], cur);
+        var title: u8[>..] = [];
+        decode_outline_title(field(item, "/Title"), title);
+        if title.len > 0 {
+            var entry = PdfOutlineItem { page_index: outline_dest_page(field(item, "/Dest"), doc), depth: 0, .. };
+            entry.title.append(title[..min(title.len, 128)]);
+            doc.outlines.push(entry);
+        }
+        cur = ref_id(field(item, "/Next"));
+    }
 }
 
 fn read_classic(raw: const u8[:], doc: PdfDocument&) -> bool {
@@ -274,6 +561,7 @@ fn read_classic(raw: const u8[:], doc: PdfDocument&) -> bool {
         seen[id] = true;
         if !read_page(raw,id,tree,doc) { return false; }
     }
+    read_outlines(raw, catalog, doc);
     doc.source.append(raw);
     doc.valid = true;
     return true;

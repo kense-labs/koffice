@@ -84,6 +84,10 @@ fn draw_word_tabs(c: raster::Canvas&, w: i64, en: bool, first: i64, active: i64,
             if en { "Page Layout" } else { "页面布局" }
         } else if en { labels[i] } else { zh[i] };
         raster::draw_text(c,t.left[i]+9,10,label,13,if i == active { p.blue } else { p.body });
+        if i == active {
+            let lw = raster::measure_canvas_text(c, label, 13);
+            raster::fill_rect(c, t.left[i] + 9, 32, lw, 2, p.blue);
+        }
     }
     if t.limit > 0 {
         raster::fill_rect(c,t.end,1,1,34,p.line);
@@ -111,14 +115,19 @@ const WORD_LANGUAGE: i64 = 10;
 const WORD_ZOOM_OUT: i64 = 11;
 const WORD_ACTUAL: i64 = 12;
 const WORD_ZOOM_IN: i64 = 13;
+const WORD_INSERT_TABLE: i64 = 14;
+const WORD_PAGE_BREAK: i64 = 15;
+const WORD_ORIENTATION: i64 = 16;
+const WORD_EYE_CARE: i64 = 17;
+const WORD_OUTLINE_NAV: i64 = 18;
 
-fn word_tools(tab: i64) -> i64[3] {
-    if tab == WORD_INSERT { return [WORD_PARAGRAPH,WORD_COMMENT,0]; }
-    if tab == WORD_LAYOUT { return [WORD_FIT_WIDTH,WORD_FIT_PAGE,WORD_RULER]; }
-    if tab == WORD_REFERENCES { return [WORD_PREVIOUS,WORD_NEXT,WORD_FIND]; }
-    if tab == WORD_REVIEW { return [WORD_COMMENTS,WORD_COMMENT,WORD_LANGUAGE]; }
-    if tab == WORD_VIEW { return [WORD_ZOOM_OUT,WORD_ACTUAL,WORD_ZOOM_IN]; }
-    return [0;3];
+fn word_tools(tab: i64) -> i64[6] {
+    if tab == WORD_INSERT { return [WORD_PARAGRAPH,WORD_COMMENT,WORD_INSERT_TABLE,WORD_PAGE_BREAK,0,0]; }
+    if tab == WORD_LAYOUT { return [WORD_FIT_WIDTH,WORD_FIT_PAGE,WORD_RULER,WORD_ORIENTATION,0,0]; }
+    if tab == WORD_REFERENCES { return [WORD_PREVIOUS,WORD_NEXT,WORD_FIND,0,0,0]; }
+    if tab == WORD_REVIEW { return [WORD_COMMENTS,WORD_COMMENT,WORD_LANGUAGE,0,0,0]; }
+    if tab == WORD_VIEW { return [WORD_ZOOM_OUT,WORD_ACTUAL,WORD_ZOOM_IN,WORD_EYE_CARE,WORD_OUTLINE_NAV,WORD_RULER]; }
+    return [0;6];
 }
 
 fn word_tool_width(w: i64) -> i64
@@ -134,26 +143,29 @@ fn word_tool_width(w: i64) -> i64
 fn word_tool_hit(tab: i64, width: i64, x: i64, y: i64) -> i64 {
     if y < 42 || y >= 104 || x < 8 || x >= width-8 { return 0; }
     let span = word_tool_width(clamp(width,320,4096));
+    let cap = if width >= 860 { 6 } else if width >= 720 { 5 } else { 3 };
     let i = (x-8)/span;
-    if i >= 3 || (x-8)%span >= span-4 { return 0; }
+    if i >= cap || (x-8)%span >= span-4 { return 0; }
     let tools = word_tools(tab);
     return tools[i];
 }
 
 fn draw_word_tools(c: raster::Canvas&, w: i64, en: bool, tab: i64, p: kgpui_theme::Palette,
                    enabled: bool[14], ruler: bool, comments: bool) {
-    let zh: const u8[:][14] = ["","分段","新建批注","适合页宽","整页","标尺","上一标题","下一标题","查找","批注窗格","校对语言","缩小","实际大小","放大"];
-    let labels: const u8[:][14] = ["","Paragraph","Comment","Page width","One page","Ruler","Prev heading","Next heading","Find","Comments","Language","Zoom out","Actual size","Zoom in"];
-    let symbols: const u8[:][14] = ["","¶","+","↔","□","","↑","↓","","","Aa","−","100%","+"];
+    let zh: const u8[:][19] = ["","分段","新建批注","适合页宽","整页","标尺","上一标题","下一标题","查找","批注窗格","校对语言","缩小","实际大小","放大","插入表格","分页符","纸张方向","护眼模式","导航窗格"];
+    let labels: const u8[:][19] = ["","Paragraph","Comment","Page width","One page","Ruler","Prev heading","Next heading","Find","Comments","Language","Zoom out","Actual size","Zoom in","Table","Page break","Orientation","Eye care","Outline"];
+    let symbols: const u8[:][19] = ["","¶","+","↔","□","","↑","↓","","","Aa","−","100%","+","⊞","—","▭","◉","☰"];
     let span = word_tool_width(clamp(w,320,4096));
+    let cap = if w >= 860 { 6 } else if w >= 720 { 5 } else { 3 };
     let tools = word_tools(tab);
     for tool,i in tools {
-        if tool == 0 { continue; }
+        if tool == 0 || i >= cap { continue; }
         let left = 8+i*span;
         let mid = left+(span-4)/2;
+        let is_en = if tool < 14 { enabled[tool] } else { true };
         let on = (tool == WORD_RULER && ruler) || (tool == WORD_COMMENTS && comments);
-        let ink = if !enabled[tool] { p.muted } else if on { p.blue } else { p.ink };
-        let icon = if enabled[tool] { p.blue } else { p.muted };
+        let ink = if !is_en { p.muted } else if on { p.blue } else { p.ink };
+        let icon = if is_en { p.blue } else { p.muted };
         if on { raster::fill_rounded_rect(c,left,42,span-4,62,7,p.panel_soft); }
         if i > 0 { raster::fill_rect(c,left-3,49,1,47,p.line); }
         if tool == WORD_FIND {
@@ -168,6 +180,14 @@ fn draw_word_tools(c: raster::Canvas&, w: i64, en: bool, tab: i64, p: kgpui_them
             raster::fill_rect(c,mid-5,58,11,1,icon);
             if tool == WORD_COMMENT { raster::fill_rect(c,mid,53,1,11,icon); }
             else { raster::fill_rect(c,mid-5,61,7,1,icon); }
+        } else if tool == WORD_OUTLINE_NAV {
+            raster::stroke_rect(c, mid - 10, 50, 20, 18, 1, icon);
+            raster::fill_rect(c, mid - 6, 54, 12, 2, icon);
+            raster::fill_rect(c, mid - 6, 59, 9, 2, icon);
+            raster::fill_rect(c, mid - 6, 64, 11, 2, icon);
+        } else if tool == WORD_EYE_CARE {
+            raster::stroke_rect(c, mid - 10, 52, 20, 14, 1, icon);
+            raster::fill_rounded_rect(c, mid - 4, 55, 8, 8, 4, icon);
         } else {
             let text = symbols[tool];
             raster::draw_text(c,mid-raster::measure_canvas_text(c,text,16)/2,48,text,16,icon);

@@ -9,6 +9,7 @@ import koffice_xlsx;
 import koffice_formula;
 import koffice_policy;
 import .office_ribbon;
+import .scrollbar;
 import .sheet_grid;
 import .sheet_ribbon;
 
@@ -17,7 +18,7 @@ const GRID_HEADER: i64 = 22;
 const GRID_MIN_COLS: i64 = 12;
 const CELL_WIDTH: i64 = 97;
 const CELL_HEIGHT: i64 = 25;
-const SHEET_BAR_HEIGHT: i64 = 0;
+const SHEET_BAR_HEIGHT: i64 = 24;
 
 struct CellInput {
     active: bool = false,
@@ -36,6 +37,7 @@ struct SpreadsheetSurfaceSpec {
     zoom_pct: i64 = 100,
     theme_mode: i64 = kgpui_theme::THEME_LIGHT,
     ribbon_collapsed: bool = false,
+    ribbon_tab: i64 = 0,
     ribbon_scroll: i64 = 0,
     alignment_enabled: bool = true,
     format_focus: bool = false,
@@ -43,7 +45,9 @@ struct SpreadsheetSurfaceSpec {
     active_col: i64 = 0,
     range_row: i64 = -1,
     range_col: i64 = -1,
+    filter_col: i64 = -1,
     show_table_tab: bool = false,
+    crosshair_mode: bool = false,
     english: bool = false,
 }
 
@@ -94,13 +98,18 @@ fn draw_sheet_formula(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: k
     raster::fill_rect(c, 0, y + h - 1, w, 1, edge);
     raster::fill_rect(c, name_w - 1, y, 1, h, edge);
     raster::fill_rect(c, name_w + 38, y, 1, h, edge);
-    let left = max(3, (name_w - raster::measure_canvas_text(c, address, 12)) / 2);
-    raster::draw_text_clipped(c, left + 1, y + 4, address, 12, pal.ink, 0, y, name_w - 2, y + h);
-    raster::draw_text(c, name_w + 12, y + 7, "fx", 14, pal.ink);
+    let left = max(3, (name_w - 14 - raster::measure_canvas_text(c, address, 12)) / 2);
+    raster::draw_text_clipped(c, left + 1, y + 4, address, 12, pal.ink, 0, y, name_w - 14, y + h);
+    // Subtle Name Box dropdown chevron
+    raster::draw_line(c, name_w - 11, y + 12, name_w - 8, y + 15, pal.muted);
+    raster::draw_line(c, name_w - 8, y + 15, name_w - 5, y + 12, pal.muted);
     if input.active {
+        raster::draw_text(c, name_w + 6, y + 6, "✕", 11, pal.red);
+        raster::draw_text(c, name_w + 22, y + 6, "✓", 12, pal.accent);
         draw_cell_entry(c,input,pal.ink,name_w+45,y+5,w-4,y+h,12);
         return;
     }
+    raster::draw_text(c, name_w + 12, y + 7, "fx", 14, pal.muted);
     if idx < 0 { return; }
     var text: u8[>..] = [];
     let cell = calc.cells[idx];
@@ -111,30 +120,99 @@ fn draw_sheet_formula(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: k
     raster::draw_text_clipped(c, name_w + 45, y + 5, text[..], 12, pal.ink, name_w + 43, y, w - 4, y + h);
 }
 
+fn grid_cell_font_px(pt: i64, zoom_pct: i64, base_font: i64) -> i64
+    requires valid: zoom_pct >= 10 && zoom_pct <= 400 && base_font >= 6 && base_font <= 96
+    ensures bounded: result >= 6 && result <= 96
+{
+    if pt <= 12 || pt > 72 { return base_font; }
+    let scaled = if pt <= 16 { (20 * zoom_pct + 50) / 100 } else { (26 * zoom_pct + 50) / 100 };
+    if scaled < 6 { return 6; }
+    if scaled > 96 { return 96; }
+    return scaled;
+}
+
 fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: formula::Value,
-    alignment: xlsx::GridAlignment, font: i64, bottom: i64, ink: raster::Rgba, text: u8[>..]&) {
+    alignment: xlsx::GridAlignment, style: xlsx::GridCellStyle, date_system: i64, zoom_pct: i64,
+    base_font: i64, bottom: i64, default_ink: raster::Rgba, dark: bool, text: u8[>..]&, right_reserve: i64 = 0) {
     if row.size < 3 || col.size < 4 { return; }
     text.clear();
-    formula::format_val(value,text);
-    let inset = max(1,(font*4+7)/14);
-    var x = col.pos+inset;
-    if alignment.horizontal >= 2 {
-        let slack = col.size-raster::measure_canvas_text(c,text[..],font);
-        x = col.pos + (if alignment.horizontal == 2 { slack/2 } else { slack-inset });
+    if !(value.kind == formula::VAL_NUMBER && style.num_fmt_id > 0 &&
+         xlsx::format_grid_number(value.num, style.num_fmt_id, date_system, text)) {
+        formula::format_val(value, text);
     }
-    var y = row.pos+max(1,row.size-font-(font*8+7)/14);
-    if alignment.vertical == 1 { y = row.pos+1; }
-    if alignment.vertical == 2 { y = row.pos+(row.size-font-3)/2; }
-    if alignment.vertical == 3 { y = row.pos+row.size-font-4; }
-    raster::draw_text_clipped(c,x,y,text[..],font,ink,
-        col.pos+2,row.pos+1,col.pos+col.size-1,min(row.pos+row.size,bottom));
+    var font = grid_cell_font_px(style.font_size_pt, zoom_pct, base_font);
+    var ink = default_ink;
+    if style.text_set && !(dark && !style.fill_set && style.text_rgb == 0) {
+        ink = raster::hex(style.text_rgb);
+    }
+    var h_align = alignment.horizontal;
+    if h_align == 0 {
+        if value.kind == formula::VAL_NUMBER { h_align = 3; }
+        else if value.kind == formula::VAL_BOOL || value.kind == formula::VAL_ERROR { h_align = 2; }
+    }
+    let avail_w = max(4, col.size - right_reserve);
+    let inset = if right_reserve > 0 { 3 } else { max(2, (font * 4 + 7) / 14) };
+    var tw = raster::measure_canvas_text(c, text[..], font);
+    if right_reserve > 0 && tw > avail_w - inset - 2 && font > 10 {
+        font = max(10, font - 2);
+        tw = raster::measure_canvas_text(c, text[..], font);
+    }
+    var x = col.pos + inset;
+    if h_align >= 2 {
+        let slack = avail_w - tw;
+        x = col.pos + (if h_align == 2 { max(inset, slack / 2) } else { max(inset, slack - inset) });
+    }
+    var y = row.pos + max(1, row.size - font - (font * 8 + 7) / 14);
+    if alignment.vertical == 1 { y = row.pos + 1; }
+    else if alignment.vertical == 2 || (alignment.vertical == 0 && row.size >= font + 10) {
+        y = row.pos + (row.size - font - 2) / 2;
+    } else if alignment.vertical == 3 { y = row.pos + row.size - font - 4; }
+    let clip_b = min(row.pos + row.size, bottom);
+    let clip_r = max(col.pos + 2, col.pos + avail_w - 1);
+    raster::draw_text_clipped(c, x, y, text[..], font, ink,
+        col.pos + 2, row.pos + 1, clip_r, clip_b, style.bold, style.italic);
+    if style.underline && tw > 0 {
+        let uy = y + font + 1;
+        if uy < clip_b {
+            let ux = max(col.pos + 2, x);
+            let uw = min(clip_r, x + tw) - ux;
+            if uw > 0 { raster::fill_rect(c, ux, uy, uw, 1, ink); }
+        }
+    }
+}
+
+fn is_autofilter_header(model: const xlsx::SpreadsheetModel&, row: i64, col: i64) -> bool {
+    for af in model.auto_filters {
+        if af.sheet == model.active_sheet && row == af.r0 && col >= af.c0 && col <= af.c1 {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn apply_cond_formats(model: const xlsx::SpreadsheetModel&, calc: const formula::Workbook&,
+    row: i64, col: i64, st: xlsx::GridCellStyle&) {
+    if model.cond_formats.len == 0 { return; }
+    let idx = formula::find_cell(calc, model.active_sheet, row, col);
+    if idx < 0 { return; }
+    let v = calc.cells[idx].cached;
+    let is_num = v.kind == formula::VAL_NUMBER;
+    for cf in model.cond_formats {
+        if cf.sheet != model.active_sheet { continue; }
+        if row < cf.r0 || row > cf.r1 || col < cf.c0 || col > cf.c1 { continue; }
+        if xlsx::eval_cond_format(cf, v.num, is_num, v.text[..]) {
+            if cf.fill_set { st.fill_set = true; st.fill_rgb = cf.fill_rgb; }
+            if cf.text_set { st.text_set = true; st.text_rgb = cf.text_rgb; }
+            return;
+        }
+    }
 }
 
 fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpui_theme::Palette,
     spec: SpreadsheetSurfaceSpec, model: const xlsx::SpreadsheetModel&, calc: const formula::Workbook&) {
     let top = lo.workspace.y + kgpui_theme::FORMULA_BAR_HEIGHT;
     let first = grid_first_row(lo);
-    let bottom = lo.status_bar.y;
+    let bottom = lo.status_bar.y - SHEET_BAR_HEIGHT;
     let w = lo.viewport.w;
     if top >= bottom { return; }
     var rows: GridBand[>..] = [];
@@ -145,67 +223,282 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
     let line = if pal.dark { raster::hex(0x313131) } else { raster::hex(0xdfdfdf) };
     let ink = if pal.dark { raster::hex(0xe8e8e8) } else { raster::hex(0x000000) };
     let header = if pal.dark { raster::hex(0x1d1d1d) } else { raster::hex(0xededed) };
-    let shade = if pal.dark { raster::hex(0x1d3b2f) } else { raster::hex(0xcee4d9) };
+    let shade = if pal.dark { raster::rgba(46, 160, 108, 48) } else { raster::rgba(16, 124, 65, 34) };
     let target_col = if spec.input.active || spec.range_col < 0 { spec.active_col } else { spec.range_col };
     let target_row = if spec.input.active || spec.range_row < 0 { spec.active_row } else { spec.range_row };
-    let left = min(spec.active_col,target_col);
-    let right = max(spec.active_col,target_col);
-    let upper = min(spec.active_row,target_row);
-    let lower = max(spec.active_row,target_row);
+    var left = min(spec.active_col,target_col);
+    var right = max(spec.active_col,target_col);
+    var upper = min(spec.active_row,target_row);
+    var lower = max(spec.active_row,target_row);
+    var single_cell = (left == right && upper == lower);
+    if single_cell {
+        let mi = xlsx::find_merge(model, model.active_sheet, upper, left);
+        if mi >= 0 {
+            let mr = model.merges[mi];
+            upper = mr.r0; lower = mr.r1; left = mr.c0; right = mr.c1;
+        }
+    }
     let ax,sw = grid_span(cols[..],left,right,GRID_LEFT);
     let ay,sh = grid_span(rows[..],upper,lower,first);
     let visible = sw > 0 && sh > 0;
-    if visible {
-        raster::fill_rect(c, ax + 1, ay + 1, sw - 1, sh - 1, pal.page_sheet);
-        raster::fill_rect(c, ax + 2, ay + 2, sw - 3, sh - 3, shade);
+
+    // 1. WPS Reading Crosshair Highlight (高亮行列模式) painted BEFORE explicit fills so styled headers keep exact colors.
+    if spec.crosshair_mode && visible {
+        let cross_bg = if pal.dark { raster::rgba(46, 160, 108, 34) } else { raster::rgba(16, 124, 65, 22) };
+        raster::fill_rect(c, GRID_LEFT + 1, ay + 1, max(0, end - GRID_LEFT), max(0, min(sh, bottom - ay) - 1), cross_bg);
+        raster::fill_rect(c, ax + 1, first + 1, max(0, sw - 1), max(0, bottom - first - 1), cross_bg);
+    }
+    // Paint per-cell solid fills before gridlines so non-merged data rows keep subtle gridlines.
+    for row in rows {
+        for col in cols {
+            var st = xlsx::grid_cell_style(model, model.active_sheet, row.index, col.index);
+            apply_cond_formats(model, calc, row.index, col.index, st);
+            if st.fill_set {
+                let fy = row.pos + 1;
+                let fh = min(row.pos + row.size, bottom) - fy;
+                if fh > 0 && col.size > 1 {
+                    raster::fill_rect(c, col.pos + 1, fy, col.size - 1, fh, raster::hex(st.fill_rgb));
+                }
+            }
+        }
     }
 
     raster::fill_rect(c, 0, first, end + 1, 1, line);
     raster::fill_rect(c, GRID_LEFT, top, 1, bottom - top, line);
     var text: u8[>..] = [];
+    let hdr_act_bg = if pal.dark { raster::hex(0x1e3329) } else { raster::hex(0xe6f4ec) };
     for col in cols {
         let x = col.pos;
         raster::fill_rect(c, x + col.size, top, 1, bottom - top, line);
-        if col.index >= left && col.index <= right { raster::fill_rect(c, x + 1, top, col.size - 1, GRID_HEADER, header); }
+        let col_act = col.index >= left && col.index <= right;
+        if col_act {
+            raster::fill_rect(c, x + 1, top, col.size - 1, GRID_HEADER, hdr_act_bg);
+            raster::fill_rect(c, x + 1, first - 2, col.size - 1, 2, pal.accent);
+        }
         text.clear();
         xlsx_ops::col_to_letters(col.index, text);
-        let tx = x + (col.size - raster::measure_canvas_text(c, text[..], 15)) / 2 + 2;
-        raster::draw_text_clipped(c, tx, top + 1, text[..], 15, ink, x+1, top, x+col.size, first);
+        let tx = x + (col.size - raster::measure_canvas_text(c, text[..], 14)) / 2 + 1;
+        raster::draw_text_clipped(c, tx, top + 2, text[..], 14, if col_act { pal.accent } else { ink }, x+1, top, x+col.size, first, col_act, false);
     }
     let font = max(6,(14*spec.zoom_pct+50)/100);
     for row in rows {
         let y = row.pos;
-        if row.index >= upper && row.index <= lower { raster::fill_rect(c, 0, y + 1, GRID_LEFT, row.size - 1, header); }
+        let row_act = row.index >= upper && row.index <= lower;
+        if row_act {
+            raster::fill_rect(c, 0, y + 1, GRID_LEFT, row.size - 1, hdr_act_bg);
+            raster::fill_rect(c, GRID_LEFT - 2, y + 1, 2, row.size - 1, pal.accent);
+        }
         raster::fill_rect(c, 0, y + row.size, end + 1, 1, line);
         text.clear();
         format(text, row.index + 1);
-        let tx = (GRID_LEFT - raster::measure_canvas_text(c, text[..], 15)) / 2 + 2;
-        raster::draw_text_clipped(c, tx, y + (row.size-19)/2, text[..], 15, ink, 0, y+1, GRID_LEFT, min(y+row.size,bottom));
+        let tx = (GRID_LEFT - raster::measure_canvas_text(c, text[..], 14)) / 2 + 1;
+        raster::draw_text_clipped(c, tx, y + (row.size-18)/2, text[..], 14, if row_act { pal.accent } else { ink }, 0, y+1, GRID_LEFT, min(y+row.size,bottom), row_act, false);
     }
-    // Use the cheaper traversal for sparse sheets or very narrow rows and
-    // columns. Large documents only probe cells inside the visible bands.
+
+    // 2. Paint merged cell regions after gridlines so interior gridlines are cleanly erased.
+    for mr in model.merges {
+        if mr.sheet != model.active_sheet { continue; }
+        let mx, mw = grid_span(cols[..], mr.c0, mr.c1, GRID_LEFT);
+        let my, mh = grid_span(rows[..], mr.r0, mr.r1, first);
+        if mw <= 1 || mh <= 1 { continue; }
+        let mh_clip = min(my + mh, bottom) - (my + 1);
+        if mh_clip <= 0 { continue; }
+        let st = xlsx::grid_cell_style(model, model.active_sheet, mr.r0, mr.c0);
+        let bg = if st.fill_set { raster::hex(st.fill_rgb) } else { pal.page_sheet };
+        raster::fill_rect(c, mx + 1, my + 1, mw - 1, mh_clip, bg);
+    }
+
+    // 3. Paint explicit cell borders (crisp contrast over faint gridlines).
+    for row in rows {
+        for col in cols {
+            let st = xlsx::grid_cell_style(model, model.active_sheet, row.index, col.index);
+            if st.border_mask == 0 { continue; }
+            let bc = if !pal.dark && (st.border_rgb == 0xCBD5E1 || st.border_rgb == 0xC8CDD0) {
+                raster::hex(0x94A3B8)
+            } else { raster::hex(st.border_rgb) };
+            let y1 = min(row.pos + row.size, bottom);
+            if (st.border_mask & 1) != 0 { raster::fill_rect(c, col.pos, row.pos, col.size + 1, 1, bc); }
+            if (st.border_mask & 2) != 0 { raster::fill_rect(c, col.pos + col.size, row.pos, 1, max(0, y1 - row.pos + 1), bc); }
+            if (st.border_mask & 4) != 0 && y1 <= bottom { raster::fill_rect(c, col.pos, y1, col.size + 1, 1, bc); }
+            if (st.border_mask & 8) != 0 { raster::fill_rect(c, col.pos, row.pos, 1, max(0, y1 - row.pos + 1), bc); }
+        }
+    }
+
+    // 4. Translucent selection tint for multi-cell selections (keep single cell/merge fill crisp).
+    if visible && !single_cell {
+        let sh_clip = min(ay + sh, bottom) - (ay + 1);
+        if sh_clip > 0 && sw > 1 {
+            raster::fill_rect(c, ax + 1, ay + 1, sw - 1, sh_clip, shade);
+        }
+    }
+    // Bottom-right Fill Handle square (填充柄) on selection rectangle.
+    if visible && ay + sh <= bottom && ax + sw < w {
+        raster::fill_rect(c, ax + sw - 3, ay + sh - 3, 7, 7, raster::rgb(255, 255, 255));
+        raster::fill_rect(c, ax + sw - 2, ay + sh - 2, 5, 5, pal.accent);
+    }
+
+    // 5. Render cell values (expanding merged origin cells to full merged span, skipping covered cells).
     if calc.cells.len < rows.len*cols.len {
         for cell in calc.cells {
             if cell.sheet != model.active_sheet { continue; }
-            let r = grid_band_at(rows[..],cell.row);
-            let k = grid_band_at(cols[..],cell.col);
-            if r >= rows.len || k >= cols.len || rows[r].index != cell.row || cols[k].index != cell.col { continue; }
+            let mi = xlsx::find_merge(model, model.active_sheet, cell.row, cell.col);
+            var rb = GridBand { index: cell.row, pos: 0, size: 0 };
+            var cb = GridBand { index: cell.col, pos: 0, size: 0 };
+            if mi >= 0 {
+                let mr = model.merges[mi];
+                if cell.row != mr.r0 || cell.col != mr.c0 { continue; }
+                let mx, mw = grid_span(cols[..], mr.c0, mr.c1, GRID_LEFT);
+                let my, mh = grid_span(rows[..], mr.r0, mr.r1, first);
+                if mw <= 0 || mh <= 0 { continue; }
+                rb = GridBand { index: mr.r0, pos: my, size: mh };
+                cb = GridBand { index: mr.c0, pos: mx, size: mw };
+            } else {
+                let r = grid_band_at(rows[..],cell.row);
+                let k = grid_band_at(cols[..],cell.col);
+                if r >= rows.len || k >= cols.len || rows[r].index != cell.row || cols[k].index != cell.col { continue; }
+                rb = rows[r];
+                cb = cols[k];
+            }
             let alignment = xlsx::grid_alignment(model,model.active_sheet,cell.row,cell.col);
-            draw_grid_value(c,rows[r],cols[k],cell.cached,alignment,font,bottom,ink,text);
+            var style = xlsx::grid_cell_style(model,model.active_sheet,cell.row,cell.col);
+            apply_cond_formats(model, calc, cell.row, cell.col, style);
+            let af_pad = if mi < 0 && is_autofilter_header(model, cell.row, cell.col) { 18 } else { 0 };
+            draw_grid_value(c,rb,cb,cell.cached,alignment,style,model.date_system,spec.zoom_pct,font,bottom,ink,pal.dark,text,af_pad);
         }
     } else {
         for row in rows {
             for col in cols {
+                let mi = xlsx::find_merge(model, model.active_sheet, row.index, col.index);
+                var rb = row;
+                var cb = col;
+                if mi >= 0 {
+                    let mr = model.merges[mi];
+                    if row.index != mr.r0 || col.index != mr.c0 { continue; }
+                    let mx, mw = grid_span(cols[..], mr.c0, mr.c1, GRID_LEFT);
+                    let my, mh = grid_span(rows[..], mr.r0, mr.r1, first);
+                    if mw <= 0 || mh <= 0 { continue; }
+                    rb = GridBand { index: mr.r0, pos: my, size: mh };
+                    cb = GridBand { index: mr.c0, pos: mx, size: mw };
+                }
                 let n = formula::find_cell(calc, model.active_sheet, row.index, col.index);
                 if n >= 0 {
                     let alignment = xlsx::grid_alignment(model,model.active_sheet,row.index,col.index);
-                    draw_grid_value(c,row,col,calc.cells[n].cached,alignment,font,bottom,ink,text);
+                    var style = xlsx::grid_cell_style(model,model.active_sheet,row.index,col.index);
+                    apply_cond_formats(model, calc, row.index, col.index, style);
+                    let af_pad = if mi < 0 && is_autofilter_header(model, row.index, col.index) { 18 } else { 0 };
+                    draw_grid_value(c,rb,cb,calc.cells[n].cached,alignment,style,model.date_system,spec.zoom_pct,font,bottom,ink,pal.dark,text,af_pad);
                 }
             }
         }
     }
+
+    // 5b. Paint AutoFilter header dropdown buttons (matching WPS/Excel).
+    for af in model.auto_filters {
+        if af.sheet != model.active_sheet { continue; }
+        let ri = grid_band_at(rows[..], af.r0);
+        if ri >= rows.len || rows[ri].index != af.r0 { continue; }
+        let rb = rows[ri];
+        if rb.size < 14 || rb.pos >= bottom { continue; }
+        for col in cols {
+            if col.index < af.c0 || col.index > af.c1 || col.size < 24 { continue; }
+            let bx = col.pos + col.size - 16;
+            let by = rb.pos + (rb.size - 13) / 2;
+            if by + 13 > bottom { continue; }
+            let af_open = spec.filter_col == col.index;
+            let chip_bg = if af_open { pal.accent } else if pal.dark { raster::hex(0x26352e) } else { raster::hex(0xf0f7f4) };
+            let chip_bd = if af_open { pal.accent } else if pal.dark { raster::hex(0x3f5e4f) } else { raster::hex(0xa8cbb9) };
+            let tri_c = if af_open { raster::rgb(255, 255, 255) } else if pal.dark { raster::hex(0x9be2bf) } else { pal.accent };
+            raster::fill_rounded_rect(c, bx, by, 13, 13, 2, chip_bg);
+            raster::stroke_rect(c, bx, by, 13, 13, 1, chip_bd);
+            for ti in 4 {
+                raster::fill_rect(c, bx + 3 + ti, by + 5 + ti, 7 - 2 * ti, 1, tri_c);
+            }
+        }
+    }
+
+    // 5c. Paint embedded OOXML charts anchored over the grid via Batch 1 raster::render_chart.
+    for ch in model.charts {
+        if ch.sheet != model.active_sheet || ch.val_count <= 0 { continue; }
+        let cx, cw = grid_span(cols[..], ch.c0, ch.c1, GRID_LEFT);
+        let cy, ch_h = grid_span(rows[..], ch.r0, ch.r1, first);
+        let clip_h = min(cy + ch_h, bottom - 4) - cy;
+        if cw < 100 || clip_h < 80 { continue; }
+        let title_h = if ch.title.len > 0 { 30 } else { 8 };
+        let cat_h = if ch.cat_count > 0 { 20 } else { 0 };
+        raster::fill_rect(c, cx, cy, cw, clip_h, if pal.dark { raster::hex(0x1f242d) } else { raster::hex(0xffffff) });
+        raster::stroke_rect(c, cx, cy, cw, clip_h, 1, if pal.dark { raster::hex(0x3a414a) } else { raster::hex(0xcbd5e1) });
+        if ch.title.len > 0 {
+            let tw = raster::measure_canvas_text(c, ch.title[..], 15);
+            raster::draw_text_clipped(c, cx + max(8, (cw - tw) / 2), cy + 7, ch.title[..], 15, ink,
+                cx + 4, cy + 2, cx + cw - 4, cy + title_h, true, false);
+        }
+        let vals = model.chart_vals[ch.val_start..ch.val_start + ch.val_count];
+        var raw_max: f64 = 0.0;
+        for v in vals { if v > raw_max { raw_max = v; } }
+        let nice_max, nice_steps = raster::nice_chart_scale(raw_max);
+        let y_axis_w = if ch.kind == raster::CHART_PIE { 0 } else { 52 };
+        var cspec = raster::ChartSpec {
+            kind: ch.kind,
+            x: cx + 6 + y_axis_w, y: cy + title_h,
+            width: max(48, cw - 12 - y_axis_w), height: max(48, clip_h - title_h - cat_h - 4),
+            y_max: nice_max, grid_steps: nice_steps,
+            bg: if pal.dark { raster::hex(0x1f242d) } else { raster::hex(0xffffff) },
+            border: if pal.dark { raster::hex(0x2d333b) } else { raster::hex(0xf1f5f9) },
+            ..
+        };
+        raster::chart_add_series(cspec, raster::hex(0x2E74B5), vals);
+        let _ = raster::render_chart(c, cspec);
+        // Clear default legend bar swatch at bottom-left of plot and paint clean nice-scale Y-axis + category labels
+        let plot_y = cspec.y + 16;
+        let plot_h = max(16, cspec.height - 42);
+        raster::fill_rect(c, cspec.x + 2, cspec.y + cspec.height - 16, max(1, cspec.width - 4), 14, cspec.bg);
+        if ch.kind != raster::CHART_PIE && y_axis_w > 0 {
+            let steps = clamp(nice_steps, 2, 10);
+            for gi in (steps + 1) {
+                let tick_v = nice_max * ((steps - gi) as f64) / (steps as f64);
+                text.clear();
+                xlsx::format_grid_number(tick_v, 3, model.date_system, text);
+                let tw_y = raster::measure_canvas_text(c, text[..], 9);
+                let gy = plot_y + (plot_h * gi) / steps - 5;
+                raster::draw_text_clipped(c, cx + 6 + y_axis_w + 20 - tw_y, gy, text[..], 9, pal.muted,
+                    cx + 4, cy + title_h, cx + 6 + y_axis_w + 24, cy + clip_h);
+            }
+        }
+        if ch.cat_count > 0 && ch.kind != raster::CHART_PIE {
+            let plot_x = cspec.x + 28;
+            let plot_w = max(1, cspec.width - 44);
+            let slot_w = plot_w / ch.cat_count;
+            let ly = cy + clip_h - cat_h - 4;
+            for ci in ch.cat_count {
+                let lbl = model.chart_cats[ch.cat_start + ci].text[..];
+                let lw = raster::measure_canvas_text(c, lbl, 10);
+                let lx = plot_x + ci * slot_w + max(0, (slot_w - lw) / 2);
+                raster::draw_text_clipped(c, lx, ly, lbl, 10, pal.muted, plot_x + ci * slot_w, ly, plot_x + (ci + 1) * slot_w, cy + clip_h);
+            }
+        }
+    }
+
+    // 6. Freeze-pane divider lines when active sheet has frozen rows/cols.
+    if model.active_sheet >= 0 && model.active_sheet < model.grid_panes.len {
+        let pane = model.grid_panes[model.active_sheet];
+        let freeze_col = if pal.dark { raster::hex(0x6e7681) } else { raster::hex(0x9ca3af) };
+        if pane.rows > 0 {
+            let fy, fh = grid_span(rows[..], 0, pane.rows - 1, first);
+            if fh > 0 && fy + fh < bottom { raster::fill_rect(c, 0, fy + fh, end + 1, 2, freeze_col); }
+        }
+        if pane.cols > 0 {
+            let fx, fw = grid_span(cols[..], 0, pane.cols - 1, GRID_LEFT);
+            if fw > 0 { raster::fill_rect(c, fx + fw, top, 2, bottom - top, freeze_col); }
+        }
+    }
+
     raster::stroke_rect(c, 0, top, w, bottom - top, 1, if pal.dark { raster::rgba(60, 207, 145, 60) } else { raster::rgba(16, 124, 65, 60) });
     raster::fill_rect(c, 0, top, GRID_LEFT, GRID_HEADER - 1, if pal.dark { raster::hex(0x181c22) } else { raster::hex(0xfafcfb) });
+    // Subtle Select-All corner triangle (bottom-right of corner header cell, matching WPS/Excel).
+    let tri = if pal.dark { raster::hex(0x4b5563) } else { raster::hex(0xc4c9c7) };
+    for ti in 9 {
+        raster::fill_rect(c, GRID_LEFT - 4 - ti, first - 4 - (8 - ti), ti + 1, 1, tri);
+    }
     let grip = raster::hex(0xdddddd);
     raster::fill_rect(c, GRID_LEFT + 1, top, 3, GRID_HEADER, grip);
     raster::fill_rect(c, 0, first - 1, GRID_LEFT + 1, 3, grip);
@@ -214,6 +507,9 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
             raster::fill_rect(c,ax+1,ay+1,sw-1,sh-1,pal.page_sheet);
             draw_cell_entry(c,spec.input,ink,ax+4,ay+max(2,(sh-font)/2),min(w,ax+sw-2),min(bottom,ay+sh-1),font);
         }
+        if sw > 4 && sh > 4 {
+            raster::stroke_rect(c, ax + 1, ay + 1, sw - 1, sh - 1, 1, raster::rgba(255, 255, 255, 210));
+        }
         raster::stroke_rect(c, ax, ay, sw + 1, sh + 1, 1, pal.accent);
         let far_edge = if pal.dark { raster::hex(0x3fcf92) } else { raster::hex(0x137e43) };
         raster::fill_rect(c, ax + 1, ay + sh, sw - 2, 1, far_edge);
@@ -221,6 +517,56 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         raster::fill_rect(c, ax + sw - 1, ay + sh - 1, 6, 6, pal.page_sheet);
         raster::fill_rect(c, ax + sw, ay + sh, 4, 4, pal.accent);
     }
+    // Interactive AutoFilter Sort/Filter Popover
+    if spec.filter_col >= 0 && model.auto_filters.len > 0 {
+        let af = model.auto_filters[0];
+        let ri = grid_band_at(rows[..], af.r0);
+        let ci = grid_band_at(cols[..], spec.filter_col);
+        if ri < rows.len && ci < cols.len {
+            let px = clamp(cols[ci].pos, GRID_LEFT + 2, max(GRID_LEFT + 2, w - 168));
+            let py = min(rows[ri].pos + rows[ri].size + 1, max(first, bottom - 104));
+            raster::fill_rounded_rect(c, px, py, 160, 96, 6, pal.panel);
+            raster::stroke_rect(c, px, py, 160, 96, 1, pal.line_strong);
+            let items: const u8[:][3] = if spec.english { ["Sort A to Z", "Sort Z to A", "Clear Filter"] }
+                                        else { ["升序排序 (A→Z)", "降序排序 (Z→A)", "清除筛选"] };
+            for i in 3 {
+                let iy = py + 6 + i * 28;
+                raster::draw_text(c, px + 14, iy + 6, items[i], 12, if i == 2 { pal.muted } else { pal.ink });
+                if i < 2 { raster::fill_rect(c, px + 10, iy + 27, 140, 1, pal.line); }
+            }
+        }
+    }
+}
+
+fn filter_popover_hit(lo: kgpui_layout::ChromeLayout, model: const xlsx::SpreadsheetModel&,
+                      rows: const GridBand[:], cols: const GridBand[:], filter_col: i64, x: i64, y: i64) -> i64 {
+    if filter_col < 0 || model.auto_filters.len == 0 { return -1; }
+    let af = model.auto_filters[0];
+    let ri = grid_band_at(rows, af.r0);
+    let ci = grid_band_at(cols, filter_col);
+    if ri >= rows.len || ci >= cols.len { return -1; }
+    let first = grid_first_row(lo);
+    let bottom = lo.status_bar.y - SHEET_BAR_HEIGHT;
+    let px = clamp(cols[ci].pos, GRID_LEFT + 2, max(GRID_LEFT + 2, lo.viewport.w - 168));
+    let py = min(rows[ri].pos + rows[ri].size + 1, max(first, bottom - 104));
+    if x < px || x >= px + 160 || y < py + 6 || y >= py + 90 { return -1; }
+    return (y - (py + 6)) / 28;
+}
+
+fn sheet_add_button_hit(w: i64, x: i64) -> bool {
+    let shift = if w <= 700 { 46 } else { 0 };
+    return x >= 76 - shift && x < 98 - shift;
+}
+
+fn col_header_hit(lo: kgpui_layout::ChromeLayout, cols: const GridBand[:], x: i64, y: i64) -> i64 {
+    let top = lo.workspace.y + kgpui_theme::FORMULA_BAR_HEIGHT;
+    if y < top || y >= top + GRID_HEADER || x < GRID_LEFT { return -1; }
+    return grid_pick(cols, x);
+}
+
+fn row_header_hit(lo: kgpui_layout::ChromeLayout, rows: const GridBand[:], x: i64, y: i64) -> i64 {
+    if x < 0 || x >= GRID_LEFT || y < grid_first_row(lo) || y >= lo.status_bar.y - SHEET_BAR_HEIGHT { return -1; }
+    return grid_pick(rows, y);
 }
 
 // Geometry and targeting use the same logical tab slots, independent of
@@ -248,62 +594,178 @@ fn sheet_tab_at(w: i64, x: i64, active: i64, count: i64) -> i64 {
     return if index < count { index } else { -1 };
 }
 
+fn fill_handle_hit(lo: kgpui_layout::ChromeLayout, rows: const GridBand[:], cols: const GridBand[:],
+                   r1: i64, c1: i64, x: i64, y: i64) -> bool {
+    let first = grid_first_row(lo);
+    let ax, sw = grid_span(cols, c1, c1, GRID_LEFT);
+    let ay, sh = grid_span(rows, r1, r1, first);
+    if sw <= 0 || sh <= 0 { return false; }
+    let hx = ax + sw;
+    let hy = ay + sh;
+    return abs(x - hx) <= 5 && abs(y - hy) <= 5;
+}
+
+fn sheet_crosshair_hit(w: i64, status_y: i64, x: i64, y: i64) -> bool {
+    if w <= 700 || y < status_y { return false; }
+    let zx = if w <= 960 { w - 192 } else { w - 202 };
+    return x >= zx && x < zx + 24;
+}
+
+fn col_border_hit(lo: kgpui_layout::ChromeLayout, cols: const GridBand[:], x: i64, y: i64) -> i64 {
+    let top = lo.workspace.y + kgpui_theme::FORMULA_BAR_HEIGHT;
+    if y < top || y >= top + GRID_HEADER { return -1; }
+    for col in cols {
+        let edge = col.pos + col.size;
+        if abs(x - edge) <= 4 { return col.index; }
+    }
+    return -1;
+}
+
+fn row_border_hit(lo: kgpui_layout::ChromeLayout, rows: const GridBand[:], x: i64, y: i64) -> i64 {
+    if x < 0 || x >= GRID_LEFT { return -1; }
+    for row in rows {
+        let edge = row.pos + row.size;
+        if abs(y - edge) <= 4 { return row.index; }
+    }
+    return -1;
+}
+
+fn autofilter_hit(model: const xlsx::SpreadsheetModel&, rows: const GridBand[:], cols: const GridBand[:], x: i64, y: i64) -> i64 {
+    if model.auto_filters.len == 0 { return -1; }
+    let r = grid_pick(rows, y);
+    let c = grid_pick(cols, x);
+    if r < 0 || c < 0 || !is_autofilter_header(model, r, c) { return -1; }
+    let bi = grid_band_at(cols, c);
+    if bi < cols.len && x >= cols[bi].pos + cols[bi].size - 18 { return c; }
+    return -1;
+}
+
+fn format_stat_num(v: f64, out: u8[>..]&) {
+    let r = (v * 100.0 + (if v < 0.0 { -0.5 } else { 0.5 })) as i64;
+    if r < 0 { out.push('-'); }
+    let a = abs(r);
+    format(out, a / 100);
+    let frac = a % 100;
+    if frac != 0 {
+        out.push('.');
+        if frac % 10 == 0 { format(out, frac / 10); }
+        else {
+            if frac < 10 { out.push('0'); }
+            format(out, frac);
+        }
+    }
+}
+
 fn draw_sheet_footer(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpui_theme::Palette,
-    english: bool, zoom: i64, address: const u8[:], model: const xlsx::SpreadsheetModel&, calc: const formula::Workbook&) {
+    spec: SpreadsheetSurfaceSpec, address: const u8[:], model: const xlsx::SpreadsheetModel&, calc: const formula::Workbook&) {
+    let english = spec.english;
+    let zoom = spec.zoom_pct;
     let w = lo.viewport.w;
-    let y = lo.status_bar.y;
-    let h = lo.status_bar.h;
-    let mid = y + h / 2 + 1;
     let edge = if pal.dark { raster::hex(0x3a414a) } else { raster::hex(0xe5e9e7) };
     let dim = if pal.dark { pal.body } else { raster::hex(0xd5d5d5) };
-    raster::fill_rect(c, 0, y, w, h, if pal.dark { raster::hex(0x181c22) } else { raster::hex(0xfafcfb) });
-    raster::fill_rect(c, 0, y, w, 1, edge);
-    // Sheet navigation, worksheet list and add-sheet affordances.
     let compact = w <= 700;
     let shift = if compact { 46 } else { 0 };
+
+    // 1. Dedicated 24px Sheet-Tab Strip (above Status Bar, matching WPS Spreadsheets)
+    let tab_y = lo.status_bar.y - SHEET_BAR_HEIGHT;
+    let tab_h = SHEET_BAR_HEIGHT;
+    let tab_mid = tab_y + tab_h / 2 + 1;
+    raster::fill_rect(c, 0, tab_y, w, tab_h, if pal.dark { raster::hex(0x1c2128) } else { raster::hex(0xf3f5f4) });
+    raster::fill_rect(c, 0, tab_y, w, 1, edge);
     if !compact {
-        raster::draw_line(c, 17, mid - 4, 13, mid, dim);
-        raster::draw_line(c, 13, mid, 17, mid + 4, dim);
-        raster::draw_line(c, 37, mid - 4, 41, mid, dim);
-        raster::draw_line(c, 41, mid, 37, mid + 4, dim);
+        raster::draw_line(c, 17, tab_mid - 4, 13, tab_mid, dim);
+        raster::draw_line(c, 13, tab_mid, 17, tab_mid + 4, dim);
+        raster::draw_line(c, 37, tab_mid - 4, 41, tab_mid, dim);
+        raster::draw_line(c, 41, tab_mid, 37, tab_mid + 4, dim);
     }
-    raster::draw_line(c, 56 - shift, mid - 3, 62 - shift, mid - 6, pal.muted);
-    raster::draw_line(c, 62 - shift, mid - 6, 68 - shift, mid - 3, pal.muted);
+    raster::draw_line(c, 56 - shift, tab_mid - 3, 62 - shift, tab_mid - 6, pal.muted);
+    raster::draw_line(c, 62 - shift, tab_mid - 6, 68 - shift, tab_mid - 3, pal.muted);
     for offset in 2 {
-        let base = mid - 3 + offset * 5;
+        let base = tab_mid - 3 + offset * 5;
         raster::draw_line(c, 56 - shift, base, 62 - shift, base + 3, pal.muted);
         raster::draw_line(c, 62 - shift, base + 3, 68 - shift, base, pal.muted);
     }
-    raster::fill_rect(c, 87 - shift, mid - 5, 1, 10, pal.accent);
-    raster::fill_rect(c, 82 - shift, mid, 11, 1, pal.accent);
+    // "+" Add Sheet button
+    raster::fill_rect(c, 87 - shift, tab_mid - 5, 1, 10, pal.accent);
+    raster::fill_rect(c, 82 - shift, tab_mid, 11, 1, pal.accent);
     let left, right, slot_w, first = sheet_tab_layout(w, model.active_sheet, model.sheet_count);
-    let status_w = w - right;
+    let tab_right = w - 12;
     var tab_x = left;
     var si = 0;
     var start = 0;
     for pos in calc.sheet_names.len + 1 {
-        if tab_x >= right || si >= model.sheet_count { break; }
+        if tab_x >= tab_right || si >= model.sheet_count { break; }
         if pos < calc.sheet_names.len && calc.sheet_names[pos] != '\n' { continue; }
         if si < first { si++; start = pos + 1; continue; }
         let name = calc.sheet_names[start..pos];
         let active = si == model.active_sheet;
-        let tab_w = min(right - tab_x, slot_w);
+        let tab_w = min(tab_right - tab_x, slot_w);
         if active {
-            raster::fill_rect(c, tab_x, y + 1, tab_w, h - 1, if pal.dark { raster::hex(0x181f25) } else { raster::hex(0xf5faf7) });
-            raster::fill_rect(c, tab_x + 9, y + h - 2, tab_w - 17, 2, pal.accent);
+            raster::fill_rect(c, tab_x, tab_y + 1, tab_w, tab_h - 1, if pal.dark { raster::hex(0x181f25) } else { raster::hex(0xffffff) });
+            raster::fill_rect(c, tab_x + 8, tab_y + tab_h - 2, tab_w - 16, 2, pal.accent);
         }
-        raster::fill_rect(c, tab_x, y + 1, 1, h - 1, edge);
-        raster::draw_text_clipped(c, tab_x + 16, mid - 7, name, 11, if active { pal.accent } else { pal.ink },
-            tab_x + 4, y + 1, tab_x + tab_w - (if compact { 18 } else { 5 }), y + h);
-        if compact && tab_w >= 64 {
-            raster::draw_line(c, tab_x + tab_w - 15, mid - 2, tab_x + tab_w - 11, mid + 1, pal.muted);
-            raster::draw_line(c, tab_x + tab_w - 11, mid + 1, tab_x + tab_w - 7, mid - 2, pal.muted);
-        }
+        raster::fill_rect(c, tab_x, tab_y + 1, 1, tab_h - 1, edge);
+        raster::draw_text_clipped(c, tab_x + 14, tab_mid - 7, name, 11, if active { pal.accent } else { pal.ink },
+            tab_x + 4, tab_y + 1, tab_x + tab_w - 6, tab_y + tab_h, active, false);
         tab_x += tab_w;
         start = pos + 1;
         si++;
     }
-    raster::fill_rect(c, tab_x, y + 1, 1, h - 1, edge);
+    raster::fill_rect(c, tab_x, tab_y + 1, 1, tab_h - 1, edge);
+
+    // 2. Clean 24px Bottom Status Bar (Ready | Address | Save State | Live Avg/Count/Sum | Crosshair | Zoom)
+    let y = lo.status_bar.y;
+    let h = lo.status_bar.h;
+    let mid = y + h / 2 + 1;
+    raster::fill_rect(c, 0, y, w, h, if pal.dark { raster::hex(0x181c22) } else { raster::hex(0xfafcfb) });
+    raster::fill_rect(c, 0, y, w, 1, edge);
+    let ready_lbl = if model.dirty { if english { "Modified" } else { "已修改" } }
+                    else { if english { "Ready" } else { "就绪" } };
+    raster::draw_text(c, 12, mid - 8, ready_lbl, 11, pal.muted);
+    let status_w = w - right;
+    // Multi-cell live selection stats (Avg / Count / Sum) in the spacious center-left status strip.
+    let tr = if spec.range_row < 0 { spec.active_row } else { spec.range_row };
+    let tc = if spec.range_col < 0 { spec.active_col } else { spec.range_col };
+    if (tr != spec.active_row || tc != spec.active_col) && right > 220 {
+        let r0 = min(spec.active_row, tr);
+        let r1 = max(spec.active_row, tr);
+        let c0 = min(spec.active_col, tc);
+        let c1 = max(spec.active_col, tc);
+        var cnt = 0;
+        var num_cnt = 0;
+        var sum = 0.0;
+        var scanned = 0;
+        for rr in r0..r1 + 1 {
+            for cc in c0..c1 + 1 {
+                if scanned >= 256 { break; }
+                scanned++;
+                let ci = formula::find_cell(calc, model.active_sheet, rr, cc);
+                if ci >= 0 {
+                    let cv = calc.cells[ci].cached;
+                    if cv.kind == formula::VAL_NUMBER { cnt++; num_cnt++; sum += cv.num; }
+                    else if cv.kind == formula::VAL_TEXT && cv.text.len > 0 { cnt++; }
+                }
+            }
+            if scanned >= 256 { break; }
+        }
+        if cnt > 0 {
+            var stats: u8[>..] = [];
+            if num_cnt > 0 {
+                stats.append(if english { "Avg: " } else { "平均值: " });
+                format_stat_num(sum / num_cnt, stats);
+                stats.append(if english { "   Count: " } else { "   计数: " });
+                format(stats, cnt);
+                stats.append(if english { "   Sum: " } else { "   求和: " });
+                format_stat_num(sum, stats);
+            } else {
+                stats.append(if english { "Count: " } else { "计数: " });
+                format(stats, cnt);
+            }
+            let sw = raster::measure_canvas_text(c, stats[..], 11);
+            let sx = max(72, right - sw - 14);
+            raster::draw_text_clipped(c, sx, mid - 8, stats[..], 11, pal.body, 68, y, right - 6, y + h);
+        }
+    }
     if w <= 264 { return; }
     raster::fill_rect(c, right, y + 1, 1, h - 1, edge);
     if status_w == 227 {
@@ -318,11 +780,14 @@ fn draw_sheet_footer(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kg
     }
     let zx = if compact { w - 184 } else if w <= 960 { w - 192 } else { w - 202 };
     if !compact {
-        raster::fill_rounded_rect(c, zx, mid - 11, 22, 22, 4, if pal.dark { raster::hex(0x1b2c2c) } else { raster::hex(0xe5f1ea) });
-        raster::stroke_rect(c, zx + 6, mid - 6, 11, 11, 1, pal.accent);
+        let ch_bg = if spec.crosshair_mode { pal.accent }
+                    else if pal.dark { raster::hex(0x1b2c2c) } else { raster::hex(0xe5f1ea) };
+        let ch_fg = if spec.crosshair_mode { raster::rgb(255, 255, 255) } else { pal.accent };
+        raster::fill_rounded_rect(c, zx, mid - 11, 22, 22, 4, ch_bg);
+        raster::stroke_rect(c, zx + 6, mid - 6, 11, 11, 1, ch_fg);
         for i in 2 {
-            raster::fill_rect(c, zx + 9 + 4 * i, mid - 6, 1, 11, pal.accent);
-            raster::fill_rect(c, zx + 6, mid - 3 + 4 * i, 11, 1, pal.accent);
+            raster::fill_rect(c, zx + 9 + 4 * i, mid - 6, 1, 11, ch_fg);
+            raster::fill_rect(c, zx + 6, mid - 3 + 4 * i, 11, 1, ch_fg);
         }
         raster::fill_rect(c, zx + 27, mid - 8, 1, 16, edge);
     }
@@ -344,10 +809,16 @@ fn render_spreadsheet_surface(c: raster::Canvas&, spec: SpreadsheetSurfaceSpec,
     let pal = kgpui_theme::palette(spec.theme_mode, surface);
     let lo = office_layout(spec.width, spec.height, spec.ribbon_collapsed, surface);
     if !raster::init(c, lo.viewport.w, lo.viewport.h, pal.panel) { return false; }
-    draw_office_ribbon(c, lo.viewport.w, surface, spec.theme_mode, spec.ribbon_collapsed, spec.english);
+    draw_office_ribbon(c, lo.viewport.w, surface, spec.theme_mode, spec.ribbon_collapsed, spec.english,
+                       [true; 8], 0, 0, 0, 0, spec.ribbon_tab);
     if !spec.ribbon_collapsed {
-        let selected = xlsx::grid_alignment(model,model.active_sheet,spec.active_row,spec.active_col);
-        draw_sheet_ribbon(c,lo.viewport.w,pal,spec.english,spec.ribbon_scroll,selected,spec.alignment_enabled,spec.format_focus);
+        if spec.ribbon_tab == SHEET_TAB_HOME {
+            let selected = xlsx::grid_alignment(model,model.active_sheet,spec.active_row,spec.active_col);
+            let active_style = xlsx::grid_cell_style(model,model.active_sheet,spec.active_row,spec.active_col);
+            draw_sheet_ribbon(c,lo.viewport.w,pal,spec.english,spec.ribbon_scroll,selected,spec.alignment_enabled,spec.format_focus,active_style);
+        } else {
+            draw_sheet_tab_tools(c, lo.viewport.w, pal, spec.english, spec.ribbon_tab, spec.crosshair_mode);
+        }
     }
     if spec.show_table_tab && lo.viewport.w > 640 {
         raster::draw_text(c, 520, 10, if spec.english { "Table Design" } else { "表格设计" }, 13, pal.accent);
@@ -357,6 +828,18 @@ fn render_spreadsheet_surface(c: raster::Canvas&, spec: SpreadsheetSurfaceSpec,
     let idx = formula::find_cell(calc, model.active_sheet, spec.active_row, spec.active_col);
     draw_sheet_formula(c, lo, pal, address[..], calc, idx,spec.input);
     draw_sheet_grid(c, lo, pal, spec, model, calc);
-    draw_sheet_footer(c, lo, pal, spec.english, spec.zoom_pct, address[..], model, calc);
+    let grid_top = grid_first_row(lo);
+    let grid_bot = lo.status_bar.y - SHEET_BAR_HEIGHT;
+    let grid_h = max(0, grid_bot - grid_top - 12);
+    let grid_w = max(0, lo.viewport.w - GRID_LEFT - 12);
+    let used_rows = max(40, spec.active_row + 30);
+    let used_cols = max(16, spec.active_col + 10);
+    let first_r = if spec.origin.row >= 0 { spec.origin.row } else { 0 };
+    let first_c = if spec.origin.col >= 0 { spec.origin.col } else { 0 };
+    let vis_rows = max(1, grid_h / max(1, (CELL_HEIGHT * spec.zoom_pct + 50) / 100));
+    let vis_cols = max(1, grid_w / max(1, (CELL_WIDTH * spec.zoom_pct + 50) / 100));
+    draw_v_scrollbar(c, lo.viewport.w - 11, grid_top, grid_h, vis_rows, max(used_rows, first_r + vis_rows + 10), first_r, pal);
+    draw_h_scrollbar(c, GRID_LEFT, grid_bot - 11, grid_w, vis_cols, max(used_cols, first_c + vis_cols + 6), first_c, pal);
+    draw_sheet_footer(c, lo, pal, spec, address[..], model, calc);
     return true;
 }
