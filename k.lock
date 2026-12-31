@@ -20,7 +20,7 @@ path	koffice_i18n	packages/koffice_i18n			9dbc271a09c8873ec9d87cb7c201762eb7f2e8
 path	koffice_raster	packages/koffice_raster			160fbd4c6c47fa97581b42284c271da9513b884462fc801f1b83ea5f1e29f99e	
 path	kgpui	packages/kgpui			4c40ecc2018f2ca5c2ab5eda1d3ebc0f53d47ddc391aa82e3d5f17dfa7111361	
 path	koffice_ui	packages/koffice_ui			8da3d5d64f5af8687224bef7c9062f1546b9aed4476b0eeb0dba7aaa45f5bf22	
-path	koffice_surface	packages/koffice_surface			8d2fdcc5bdc89a03b780750bf0f00e20a8abadc4094476d0ccb192dcaf3c0542	
+path	koffice_surface	packages/koffice_surface			6175c0c37ab85e42d53b80c628c9e25d30639cf5e97927bb8357341cb7b12622	
 path	koffice_session	packages/koffice_session			b6c76c50e6b8a12a7348c5845b1c92dc032b7b37170ecfb1c91476d8603313ba	
 path	koffice_sdk	packages/koffice_sdk			bdb588a3c7fcf332b933797019dded874f1007fa0aa037929cd577f8b3e57db3	
 path	koffice_abi	packages/koffice_abi			f5f958f6c7278ad4996b3f0b99d958b3294ef14a5df1dd31facbe41f3101e8fc	
@@ -48,4 +48,4 @@ edge	0	21	run
 edge	0	22	run	
 edge	0	23	run	
 edge	0	24	run	
-checksum	5b8207df25bd5f65a12fd43123d3c3d4e400000590a419110c557a9ec8a56272
+checksum	2f51543001882b9592dfe06f51b1f2d1508efda32fe97045da2a639618637ebd

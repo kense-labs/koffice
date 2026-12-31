@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "mode": "offline-airgapped",
+  "network": {
+    "outboundEgress": "denied",
+    "autoUpdate": "disabled",
+    "telemetry": "disabled"
+  },
+  "service": {
+    "binary": "bin/koffice-server",
+    "tlsRequired": true,
+    "localCaBundle": true
+  },
+  "storage": {
+    "ledger": {
+      "engine": "postgresql",
+      "migrations": [
+        "deploy/postgres/001_document_ledger.sql"
+      ]
+    },
+    "objects": {
+      "adapter": "local-s3-or-fs",
+      "offlineVerification": true
+    }
+  },
+  "assets": {
+    "bundledFonts": true,
+    "bundledTemplates": true,
+    "bundledSkills": true
+  }
+}

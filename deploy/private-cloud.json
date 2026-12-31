@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "mode": "private-cloud",
+  "service": {
+    "binary": "bin/koffice-server",
+    "tlsRequired": true,
+    "mtlsEnabled": true,
+    "credentialRotation": "supported"
+  },
+  "storage": {
+    "ledger": {
+      "engine": "postgresql",
+      "minVersion": "16.0",
+      "migrations": [
+        "deploy/postgres/001_document_ledger.sql"
+      ]
+    },
+    "objects": {
+      "adapter": "s3-compatible",
+      "immutableReceipts": true
+    }
+  },
+  "identity": {
+    "oidc": true,
+    "tenantIsolation": true,
+    "auditLog": true
+  },
+  "slo": {
+    "onlineUsersMin": 1000,
+    "editorsPerDocumentMin": 50,
+    "activeDocumentsMin": 100,
+    "sustainedOpsPerSecondMin": 200,
+    "lanP95MsMax": 200,
+    "lanP99MsMax": 500,
+    "failoverSecondsMax": 60,
+    "acknowledgedLossesMax": 0
+  }
+}

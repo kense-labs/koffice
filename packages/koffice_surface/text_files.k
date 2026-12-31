@@ -16,6 +16,9 @@ const TSV: i64 = 3;
 const HTML: i64 = 4;
 const ODS: i64 = 5;
 const XLS: i64 = 6;
+const ODT: i64 = 7;
+const ODP: i64 = 8;
+const RTF: i64 = 9;
 
 fn kind(name: const u8[:]) -> i64 {
     var ext = str(path::ext(name));
@@ -23,6 +26,9 @@ fn kind(name: const u8[:]) -> i64 {
     if ext[..] == ".html" || ext[..] == ".htm" { return HTML; }
     if ext[..] == ".xls" { return XLS; }
     if ext[..] == ".ods" { return ODS; }
+    if ext[..] == ".odt" { return ODT; }
+    if ext[..] == ".odp" { return ODP; }
+    if ext[..] == ".rtf" { return RTF; }
     if ext[..] == ".txt" { return PLAIN; }
     if ext[..] == ".csv" { return CSV; }
     if ext[..] == ".tsv" { return TSV; }

@@ -565,12 +565,42 @@ fn apply_edit(surface: i64, ed: Edit, text: const u8[:],
     return true;
 }
 
+fn load_extracted_lines(title: const u8[:], extracted: const u8[:], doc: writer::WriterDocument&) {
+    writer::doc_init(doc, title, "KOffice");
+    var pos: i64 = 0;
+    var count: i64 = 0;
+    while pos <= extracted.len && count < 4096 {
+        let nl = find(extracted[pos..], "\n");
+        let end = if nl < 0 { extracted.len } else { pos + nl };
+        let line = extracted[pos..end];
+        if line.len > 0 || count == 0 {
+            let _ = writer::add_paragraph(doc, line, 24);
+            count++;
+        }
+        if nl < 0 { break; }
+        pos = end + 1;
+    }
+}
+
 fn load_local_text(ws: DesktopWorkspace&, fmt: i64, raw: const u8[:],
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&) -> bool {
     if fmt == text_files::XLS {
         if !xls::load(raw,ws.local_fields,sheet,calc) { return false; }
     } else if fmt == text_files::ODS {
         if !ods::load(raw,ws.local_fields,sheet,calc) { return false; }
+    } else if fmt == text_files::ODT || fmt == text_files::ODP {
+        var odf_kind: i64 = 0;
+        var extracted: u8[>..] = [];
+        if !odf::extract_text(raw, odf_kind, extracted) { return false; }
+        let wanted = if fmt == text_files::ODT { odf::ODF_ODT } else { odf::ODF_ODP };
+        if odf_kind != wanted { return false; }
+        ws.local_fields.clear();
+        load_extracted_lines(if fmt == text_files::ODT { "ODT Preview" } else { "ODP Preview" }, extracted[..], doc);
+    } else if fmt == text_files::RTF {
+        var extracted: u8[>..] = [];
+        if !rtf::extract_text(raw, extracted) { return false; }
+        ws.local_fields.clear();
+        load_extracted_lines("RTF Preview", extracted[..], doc);
     } else if !text_files::load(fmt,raw,ws.local_fields,doc,sheet,calc) { return false; }
     ws.local_bytes.clear();
     ws.local_bytes.append(raw);
@@ -579,6 +609,9 @@ fn load_local_text(ws: DesktopWorkspace&, fmt: i64, raw: const u8[:],
 
 fn edit_local_text(ws: DesktopWorkspace&, t: TabEntry, ed: Edit, text: const u8[:],
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&) -> bool {
+    if t.text_format == text_files::ODT || t.text_format == text_files::ODP || t.text_format == text_files::RTF {
+        return false;
+    }
     var row = ed.row;
     if t.surface == kgpui_theme::SURFACE_DOCUMENT {
         if ed.kind == EDIT_TEXT { row = -1; }
@@ -930,7 +963,7 @@ fn open_tab_from_disk(ws: DesktopWorkspace&, path: const u8[:],
         return -1;
     }
     var surf = detect_surface_from_path(path);
-    if fmt == text_files::PLAIN || fmt == text_files::HTML { surf = kgpui_theme::SURFACE_DOCUMENT; }
+    if fmt == text_files::PLAIN || fmt == text_files::HTML || fmt == text_files::ODT || fmt == text_files::ODP || fmt == text_files::RTF { surf = kgpui_theme::SURFACE_DOCUMENT; }
     else if fmt != 0 { surf = kgpui_theme::SURFACE_SPREADSHEET; }
     var encrypted_cfbf = false;
     var encrypted_pdf = false;
