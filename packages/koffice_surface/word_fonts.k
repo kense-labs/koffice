@@ -131,9 +131,9 @@ fn render(c: raster::Canvas&, x: i64, d: Picker, p: kgpui_theme::Palette, en: bo
     matches(d.query[..],ids);
     let h = 34+22*max(1,ids.len);
     raster::fill_rounded_rect(c,x,68,WIDTH,h,6,p.panel);
-    raster::stroke_rect(c,x,68,WIDTH,h,1,p.line_strong);
+    raster::stroke_rounded_rect(c,x,68,WIDTH,h,6,1,p.line_strong);
     raster::fill_rounded_rect(c,x+5,72,WIDTH-10,23,4,p.panel_soft);
-    raster::stroke_rect(c,x+5,72,WIDTH-10,23,1,p.blue);
+    raster::stroke_rounded_rect(c,x+5,72,WIDTH-10,23,4,1,p.blue);
     if d.query.len == 0 {
         raster::draw_text(c,x+12,76,if en { "Search fonts" } else { "搜索字体" },12,p.muted);
     } else {

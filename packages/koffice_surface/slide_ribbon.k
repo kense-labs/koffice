@@ -95,7 +95,7 @@ fn draw_slide_tab_tools(c: raster::Canvas&, w: i64, p: kgpui_theme::Palette, eng
                 else if tool == SLIDE_TOOL_THEME_EMERALD { 0x064E3B }
                 else { 0x18181B };
             raster::fill_rounded_rect(c, mid - 22, 48, 44, 24, 4, raster::hex(sw_c));
-            raster::stroke_rect(c, mid - 22, 48, 44, 24, 1, p.line_strong);
+            raster::stroke_rounded_rect(c, mid - 22, 48, 44, 24, 4, 1, p.line_strong);
         } else {
             let sym: const u8[:] = if tool == SLIDE_TOOL_NEW_SLIDE { "+页" }
                 else if tool == SLIDE_TOOL_TEXTBOX { "A" }

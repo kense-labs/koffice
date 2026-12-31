@@ -287,25 +287,40 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                     raster::fill_rect(c, col.pos + 1, fy, col.size - 1, fh, raster::hex(st.fill_rgb));
                 }
             }
-            // Conditional Formatting Data Bars (smooth WPS gradient fill inside cell)
+            // Conditional Formatting Data Bars & Color Scales (WPS gradient / smooth interpolation)
             if model.cond_formats.len > 0 {
                 let cidx = formula::find_cell(calc, model.active_sheet, row.index, col.index);
                 if cidx >= 0 && calc.cells[cidx].cached.kind == formula::VAL_NUMBER {
                     let cval = calc.cells[cidx].cached.num;
                     for cf in model.cond_formats {
-                        if cf.sheet != model.active_sheet || cf.kind != xlsx::CF_DATA_BAR { continue; }
+                        if cf.sheet != model.active_sheet { continue; }
                         if row.index < cf.r0 || row.index > cf.r1 || col.index < cf.c0 || col.index > cf.c1 { continue; }
                         let denom = if cf.threshold > 0.0 { cf.threshold } else { 100.0 };
                         let frac = clamp(cval / denom, 0.0, 1.0);
-                        let bw = trunc(((col.size - 6) as f64) * frac) as i64;
-                        let bh = min(row.pos + row.size - 3, bottom - 2) - (row.pos + 3);
-                        if bw >= 2 && bh >= 4 {
-                            let bar_c = raster::hex(cf.fill_rgb);
-                            let end_c = raster::rgba(bar_c.r, bar_c.g, bar_c.b, 95);
-                            raster::fill_rect_gradient(c, col.pos + 3, row.pos + 3, bw, bh, bar_c, end_c, false);
-                            raster::stroke_rect(c, col.pos + 3, row.pos + 3, bw, bh, 1, bar_c);
+                        if cf.kind == xlsx::CF_DATA_BAR {
+                            let bw = trunc(((col.size - 6) as f64) * frac) as i64;
+                            let bh = min(row.pos + row.size - 3, bottom - 2) - (row.pos + 3);
+                            if bw >= 2 && bh >= 4 {
+                                let bar_c = raster::hex(cf.fill_rgb);
+                                let end_c = raster::rgba(bar_c.r, bar_c.g, bar_c.b, 95);
+                                raster::fill_rect_gradient(c, col.pos + 3, row.pos + 3, bw, bh, bar_c, end_c, false);
+                                raster::stroke_rect(c, col.pos + 3, row.pos + 3, bw, bh, 1, bar_c);
+                            }
+                            break;
+                        } else if cf.kind == xlsx::CF_COLOR_SCALE {
+                            let pos_i = clamp(trunc(frac * 100.0 + 0.5) as i64, 0, 100);
+                            let base_c = if pal.dark { raster::hex(0x1f2937) } else { raster::hex(0xFFFBEB) };
+                            let hi_c = raster::hex(cf.fill_rgb);
+                            let cr = raster::lerp_channel(base_c.r, hi_c.r, pos_i, 100);
+                            let cg = raster::lerp_channel(base_c.g, hi_c.g, pos_i, 100);
+                            let cb = raster::lerp_channel(base_c.b, hi_c.b, pos_i, 100);
+                            let fy = row.pos + 1;
+                            let fh = min(row.pos + row.size, bottom) - fy;
+                            if fh > 0 && col.size > 1 {
+                                raster::fill_rect(c, col.pos + 1, fy, col.size - 1, fh, raster::rgb(cr, cg, cb));
+                            }
+                            break;
                         }
-                        break;
                     }
                 }
             }
@@ -586,7 +601,7 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
             let px = clamp(cols[ci].pos, GRID_LEFT + 2, max(GRID_LEFT + 2, w - 168));
             let py = min(rows[ri].pos + rows[ri].size + 1, max(first, bottom - 104));
             raster::fill_rounded_rect(c, px, py, 160, 96, 6, pal.panel);
-            raster::stroke_rect(c, px, py, 160, 96, 1, pal.line_strong);
+            raster::stroke_rounded_rect(c, px, py, 160, 96, 6, 1, pal.line_strong);
             let items: const u8[:][3] = if spec.english { ["Sort A to Z", "Sort Z to A", "Clear Filter"] }
                                         else { ["升序排序 (A→Z)", "降序排序 (Z→A)", "清除筛选"] };
             for i in 3 {

@@ -505,7 +505,7 @@ fn draw_element_handles(c: raster::Canvas&, sx: i64, sy: i64, sw: i64, sh: i64,
     if ey > sy + 18 {
         raster::fill_rect(c, ex + ew / 2, ey - 14, 1, 14, pal.accent);
         raster::fill_rounded_rect(c, ex + ew / 2 - 4, ey - 20, 9, 9, 4, raster::rgb(255, 255, 255));
-        raster::stroke_rect(c, ex + ew / 2 - 4, ey - 20, 9, 9, 1, pal.accent);
+        raster::stroke_rounded_rect(c, ex + ew / 2 - 4, ey - 20, 9, 9, 4, 1, pal.accent);
     }
     let hx: i64[8] = [ex, ex + ew / 2, ex + ew, ex + ew, ex + ew, ex + ew / 2, ex, ex];
     let hy: i64[8] = [ey, ey, ey, ey + eh / 2, ey + eh, ey + eh, ey + eh, ey + eh / 2];
@@ -664,7 +664,7 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
                 raster::fill_rounded_rect(c, 8, py + 1, pw, 22, 6, pal.panel_soft);
                 let act_x = if spec.rail_mode == PRES_RAIL_OUTLINE { 8 + hw } else { 8 };
                 raster::fill_rounded_rect(c, act_x + 1, py + 2, hw - 2, 20, 5, pal.panel);
-                raster::stroke_rect(c, act_x + 1, py + 2, hw - 2, 20, 1, pal.line);
+                raster::stroke_rounded_rect(c, act_x + 1, py + 2, hw - 2, 20, 5, 1, pal.line);
                 let t1 = if spec.english { "Slides" } else { "幻灯片" };
                 let t2 = if spec.english { "Outline" } else { "大纲" };
                 let c1 = if spec.rail_mode == PRES_RAIL_THUMBS { pal.accent } else { pal.muted };

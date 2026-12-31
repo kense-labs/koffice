@@ -102,7 +102,7 @@ fn color_picker_rgb(idx: i64) -> u32 {
 
 fn render_color_picker(c: raster::Canvas&, px: i64, py: i64, pal: kgpui_theme::Palette, english: bool) {
     raster::fill_rounded_rect(c, px, py, COLOR_PICKER_W, COLOR_PICKER_H, 6, pal.panel);
-    raster::stroke_rect(c, px, py, COLOR_PICKER_W, COLOR_PICKER_H, 1, pal.line_strong);
+    raster::stroke_rounded_rect(c, px, py, COLOR_PICKER_W, COLOR_PICKER_H, 6, 1, pal.line_strong);
     raster::draw_text(c, px + 12, py + 8, if english { "Theme Colors" } else { "主题颜色" }, 11, pal.muted);
     for r in 5 {
         for col in 10 {
@@ -123,7 +123,7 @@ fn render_color_picker(c: raster::Canvas&, px: i64, py: i64, pal: kgpui_theme::P
     }
     raster::fill_rect(c, px + 12, py + 164, 200, 1, pal.line);
     raster::fill_rounded_rect(c, px + 12, py + 170, 200, 24, 4, pal.panel_soft);
-    raster::stroke_rect(c, px + 12, py + 170, 200, 24, 1, pal.line);
+    raster::stroke_rounded_rect(c, px + 12, py + 170, 200, 24, 4, 1, pal.line);
     let no_lbl = if english { "Automatic / No Fill" } else { "自动 / 无填充色" };
     raster::button_text(c, px + 12, py + 170, 200, 24, no_lbl, 11, pal.ink);
 }

@@ -876,6 +876,9 @@ fn render_pdf_surface(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::
         if cont_next && ok2 {
             let ny = eff_top + main_h + 18;
             if ny < spec.height - PDF_STATUS_H {
+                raster::box_shadow_clipped(c, eff_left, ny, main_w, main_h, 0, 6, 20,
+                    if pal.dark { raster::rgba(0, 0, 0, 90) } else { raster::rgba(20, 28, 45, 34) },
+                    rail.width, bar_h, spec.width, spec.height - PDF_STATUS_H);
                 blit_pdf_page(c, p2_buf[..], pw, ph, doc.pages[doc.active_page + 1].rotation_deg, eff_left, ny);
                 raster::stroke_rect(c, eff_left - 1, ny - 1, main_w + 2, main_h + 2, 1, page_edge);
             }

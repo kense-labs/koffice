@@ -303,9 +303,9 @@ def check(app: Path, folder: Path, deep_dir: Optional[Path] = None):
     # 1. PPTX: dark navy slide background #16213D + visible white text on canvas
     pptx = folder / "deck.pptx"
     make_pptx(pptx)
-    w, h, buf = capture(app, pptx, folder / "deck.png")
-    navy = count_matching(w, h and buf, 300, 180, 1180, 680, lambda r, g, b: abs(r - 0x16) <= 4 and abs(g - 0x21) <= 4 and abs(b - 0x3D) <= 4)
-    bright = count_matching(w, buf, 320, 260, 950, 440, lambda r, g, b: r > 200 and g > 200 and b > 200)
+    pw, ph, pbuf = capture(app, pptx, folder / "deck.png")
+    navy = count_matching(pw, pbuf, 300, 180, 1180, 680, lambda r, g, b: abs(r - 0x16) <= 4 and abs(g - 0x21) <= 4 and abs(b - 0x3D) <= 4)
+    bright = count_matching(pw, pbuf, 320, 260, 950, 440, lambda r, g, b: r > 200 and g > 200 and b > 200)
     assert navy > 100000, f"expected PPTX #16213D navy slide fill, got {navy}"
     assert bright > 40, f"expected visible white title pixels on dark slide, got {bright}"
 
@@ -324,8 +324,8 @@ def check(app: Path, folder: Path, deep_dir: Optional[Path] = None):
     # 3. DOCX: steel blue Heading1 (#2E74B5) rendered on page
     docx = folder / "brief.docx"
     make_docx(docx)
-    w, h, buf = capture(app, docx, folder / "brief.png")
-    steel_blue = count_matching(w, buf, 280, 160, 980, 360, lambda r, g, b: r < 80 and g > 80 and b > 140)
+    dw, dh, dbuf = capture(app, docx, folder / "brief.png")
+    steel_blue = count_matching(dw, dbuf, 280, 160, 980, 360, lambda r, g, b: r < 80 and g > 80 and b > 140)
     assert steel_blue > 30, f"expected #2E74B5 steel-blue Heading1 pixels on page, got {steel_blue}"
 
     # 4. PDF dark mode: toolbar must actually render dark (not hardcoded THEME_LIGHT)
@@ -370,6 +370,14 @@ def check(app: Path, folder: Path, deep_dir: Optional[Path] = None):
     assert ssim_det >= 0.9999, f"expected bit-identical deterministic replay SSIM=1.0, got {ssim_det:.6f}"
     ssim_hidpi = region_ssim(xw, xbuf, w2, buf2, 40, 140, 520, 300, scale2=2)
     assert ssim_hidpi >= 0.92, f"expected 1x-vs-2x XLSX grid SSIM >= 0.92, got {ssim_hidpi:.4f}"
+    dw2, dh2, dbuf2 = capture(app, docx, folder / "brief-2x.png", theme="light", dpr=2)
+    assert dw2 == 2560 and dh2 == 1600
+    ssim_docx = region_ssim(dw, dbuf, dw2, dbuf2, 260, 140, 980, 420, scale2=2)
+    assert ssim_docx >= 0.92, f"expected 1x-vs-2x DOCX page SSIM >= 0.92, got {ssim_docx:.4f}"
+    pw2, ph2, pbuf2 = capture(app, pptx, folder / "deck-2x.png", theme="light", dpr=2)
+    assert pw2 == 2560 and ph2 == 1600
+    ssim_pptx = region_ssim(pw, pbuf, pw2, pbuf2, 280, 160, 1180, 680, scale2=2)
+    assert ssim_pptx >= 0.92, f"expected 1x-vs-2x PPTX stage SSIM >= 0.92, got {ssim_pptx:.4f}"
 
     # 5. Phase A complex object parity: DOCX table+PNG+run highlight/color, XLSX CF+chart, PPTX <p:pic> PNG
     if deep_dir is not None:
