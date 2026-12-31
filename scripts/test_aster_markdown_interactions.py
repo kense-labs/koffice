@@ -61,6 +61,14 @@ def exercise(app, root):
             raise AssertionError(("reopen", fresh))
         count += 1
 
+    # A blank visual document has no layout block. A click still sets a
+    # collapsed caret so the first input does not append a paragraph break.
+    word = "中文🌟 Alpha"
+    typed = [VISUAL, click(105, 110), text(word, "ime_commit")]
+    check("", typed, word, (1, 0), caret=(10, 10))
+    check("", typed + [UNDO], "", (0, 1), caret=(0, 0))
+    check("", typed + [UNDO, REDO, SOURCE], word, (1, 0), caret=(10, 10))
+
     created = [VISUAL, TABLE]
     restored = created + [SOURCE, UNDO, REDO, VISUAL]
     edited = restored + [text("X")]

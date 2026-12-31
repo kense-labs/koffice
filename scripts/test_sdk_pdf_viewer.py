@@ -27,6 +27,7 @@ def check_save_retry(sdk, data, rotate, refusal):
           call("storage_finish", doc, ticket, 0, b"late") == STALE and
           read("storage_version", doc) == b"original" and call("session_close", doc, 0) == DIRTY,
           "failed write incorrectly acknowledged")
+    check(save_label(sdk, doc, True, 375) == "Save failed", "narrow failure label")
     failed = [save_label(sdk, doc), save_label(sdk, doc, False, 640)]
     check(failed == ["Save failed", "保存失败"], f"Failed PDF save not shown: {failed}")
     check(call("session_undo", doc, 1) == 2 and read("session_export", doc, 2) == data and
@@ -38,6 +39,7 @@ def check_save_retry(sdk, data, rotate, refusal):
     check(saved == draft and call("storage_finish", doc, retry, 0, b"saved") == 0 and
           read("storage_version", doc) == b"saved",
           "retry failed to commit the original draft")
+    check(save_label(sdk, doc, True, 320) == "Saved", "narrow retry label")
     accepted = [save_label(sdk, doc), save_label(sdk, doc, False, 640)]
     check(accepted == ["Saved", "已保存"], f"Successful PDF retry not shown: {accepted}")
     check(call("session_close", doc, 0) == 0, "Close saved PDF")
@@ -104,8 +106,8 @@ def check_navigation(sdk, doc, locked, editor, viewer, restricted, render):
         check(call("editor_resize", handle, 1280, 800) == 0, "thumbnail view")
         click(handle, session, 40, 250, 1)
         click(handle, session, 40, 250, 1, False)
-        check(call("editor_pointer", handle, session, 0, 40, 230, 0) == -2, "thumbnail gutter accepted")
-        click(handle, session, 40, 60, 0)
+        check(call("editor_pointer", handle, session, 0, 20, 230, 0) == -2, "thumbnail gutter accepted")
+        click(handle, session, 40, 100, 0)
     click(viewer, doc, 1046, 18, 1)
     check(call("editor_set_session", viewer, locked) == 0, "switch PDF")
     page(viewer, locked, 0)
@@ -190,6 +192,21 @@ def run(root):
         for handle in views:
             check(handle > 0 and call("editor_attach", handle, 640, 400) == 0, "attach PDF view")
 
+        text = call("session_open", sdk.runtime, b"md", b"# Plain", 0)
+        check(text > 0, "non-PDF session")
+        check(call("editor_resize", viewer, 319, 400) == -2, "accepted invalid PDF width")
+        for width in (320, 375, 480, 481, 639):
+            check(call("editor_resize", viewer, width, 400) == 0 and render(viewer, width), "narrow PDF")
+            check(call("editor_pointer", viewer, doc, 0, 44, 20, 0) == 0, "next page")
+            before = read("editor_selection", viewer)
+            check(json.loads(before)["pageIndex"] == 1, "narrow viewer page")
+            check(call("editor_set_session", viewer, text) == -2 and read("editor_selection", viewer) == before,
+                  "incompatible switch changed session or page")
+            check(call("editor_pointer", viewer, doc, 0, 43, 20, 0) == 0
+                  and json.loads(read("editor_selection", viewer))["pageIndex"] == 0, "previous page")
+        check(call("editor_resize", viewer, 640, 400) == 0 and call("editor_set_session", viewer, text) == 0
+              and call("editor_resize", viewer, 639, 400) == -2 and call("editor_set_session", viewer, doc) == 0
+              and call("session_close", text, 0) == 0, "restore full width before switching")
         for width, english, tools_end in ((640, 0, 400), (1280, 1, 558)):
             for handle in views:
                 check(call("editor_resize", handle, width, 400) == 0 and

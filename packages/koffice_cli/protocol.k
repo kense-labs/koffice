@@ -303,9 +303,11 @@ fn serve_mcp() -> i64 {
                 } else {
                     let part, _ = json::as_string(json::member(args_n, "part"));
                     var rj: u8[>..] = [];
-                    if ooxml::raw_part_json(bk, part, rj) {
+                    var decoded: u8[>..] = [];
+                    let issue = ooxml::inspect_xml_part(bk,part,true,decoded,rj,true);
+                    if issue.len == 0 {
                         mcp_reply_tool(id_str[..], false, str("{\"session\":", sj[..], ",\"result\":", rj[..], "}"));
-                    } else { mcp_reply_tool(id_str[..], true, "{\"code\":\"use.office.part_not_found\"}"); }
+                    } else { mcp_error(id_str[..],issue); }
                 }
             } else if tname == "office_apply_batch" {
                 let sid, _ = json::as_string(json::member(args_n, "session"));

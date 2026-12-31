@@ -53,7 +53,9 @@ def audit(ref, root):
             require(expected == after, "unexpected package difference")
         table = next(t for t in (b"<d:tbl ", b"<w:tbl ", b"<tbl ") if t in before[DOC])
         require(after[DOC].endswith(before[DOC][before[DOC].index(table):]), "table or tail changed")
-        require(reopen(path)["docBlocks"] == 2, "reopen")
+        # The imported fixture includes a table block in addition to its two
+        # Word paragraphs.
+        require(reopen(path)["docBlocks"] == 3, "reopen")
         node = invoke(ref, "get", path, P, "--depth", "3")["node"]
         require(node["text"] == "ABCDEFGHI" and node["format"]["alignment"] == "right", "text/alignment")
         require(node["children"][1]["format"]["bold"] == "true", "bold run changed")

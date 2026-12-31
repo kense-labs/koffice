@@ -51,7 +51,10 @@ def audit(ref, folder):
         require(before[CELL]["text"] == "ABCDEFGHI", "fixture lost cell")
         state = desktop([path], [COMMIT, COMMIT, SAVE])
         require(not state["dirty"] and state["saveCount"] == 1, "append receipt")
-        require(reopen(path)["docBlocks"] == 4, "append lost on reopen")
+        # The writer projection exposes the existing table as a block. Two
+        # appended paragraphs therefore produce three original blocks plus two
+        # new blocks after reopening.
+        require(reopen(path)["docBlocks"] == 5, "append lost on reopen")
         saved = entries(path)
         check_parts(parts, saved, {DOC})
         require(saved[DOC].endswith(document[document.index(b"<d:sectPr>"):]), "section changed or moved")
@@ -81,7 +84,7 @@ def audit(ref, folder):
             before = {key: get(key) for key in (CELL, "/body/p[2]", "/header[1]", "/footer[1]")}
             state = desktop([path], edit + history + [SAVE])
             require(not state["dirty"] and state["saveCount"] == 1, "inline receipt")
-            require(reopen(path)["docBlocks"] == 2, "inline edit changed paragraph count")
+            require(reopen(path)["docBlocks"] == 3, "inline edit changed paragraph count")
             saved = entries(path)
             check_parts(parts, saved, {DOC})
             expected = document

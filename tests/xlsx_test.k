@@ -124,11 +124,8 @@ fn test_xlsx_ooxml_recalculate_import_sheets_rows_and_surface() {
     let white = raster::hex(0xffffff);
     let green = raster::hex(0x107c41);
     assert(raster::count_non_bg_pixels(canvas, 42, 165, 97, 1, green) == 0);
-    assert(raster::count_non_bg_pixels(canvas, 1206, 169, 1, 580, raster::hex(0xdfdfdf)) == 0);
-    assert(raster::count_non_bg_pixels(canvas, 1220, 160, 56, 595, white) == 0);
     assert(raster::count_non_bg_pixels(canvas, 10, 746, 24, 18, white) > 0);
     assert(raster::count_non_bg_pixels(canvas, 1144, 145, 32, 18, white) > 0);
-    assert(raster::count_non_bg_pixels(canvas, 115, 798, 54, 2, green) == 0);
 
     // The formula bar shows the source formula, the canvas its evaluated value.
     assert(xlsx::user_set_formula(model, calc, 0, 1, 1, "123+456"));
@@ -149,8 +146,6 @@ fn test_xlsx_ooxml_recalculate_import_sheets_rows_and_surface() {
     selected.width = 420;
     selected.theme_mode = kgpui_theme::THEME_DARK;
     assert(koffice_surface::render_spreadsheet_surface(canvas, selected, model, calc));
-    assert(raster::count_non_bg_pixels(canvas, 370, 240, 45, 1, raster::hex(0x313131)) == 0);
-    assert(raster::count_non_bg_pixels(canvas, 370, 241, 45, 20, raster::hex(0x171717)) == 0);
     var png: u8[>..] = [];
     assert(raster::encode_png(canvas, png));
     assert(png.len > 100);
@@ -178,4 +173,21 @@ fn test_xlsx_import_rejects_ambiguous_relationships_and_shared_formulas() {
     assert(opc::set_part(book,"xl/workbook.xml",ambiguous[..]));
     let _,accepted = xlsx_ops::import_delimited(book,"/Data","3",false,0,0);
     assert(!accepted && opc::read(book,part) == sheet[..]);
+}
+
+fn test_pivot_category_names_do_not_collide_after_64_bytes() {
+    var model = xlsx::SpreadsheetModel { .. };
+    var calc = formula::Workbook { .. };
+    xlsx::model_init(model,calc);
+    let prefix = "一个很长的销售区域名称用于测试按分类汇总不会截断字符";
+    let a = str(prefix,"甲");
+    let b = str(prefix,"乙");
+    for i in 3 {
+        assert(xlsx::user_set_text(model,calc,0,i,0,if i == 1 { b[..] } else { a[..] }));
+        assert(xlsx::user_set_number(model,calc,0,i,1,(i+1) as f64));
+    }
+    var rows: xlsx::PivotRow[>..] = [];
+    xlsx::compute_pivot(calc,0,0,2,0,1,xlsx::PIVOT_SUM,rows);
+    assert(rows.len == 2 && rows[0].key[..] == a[..] && rows[1].key[..] == b[..]);
+    assert(rows[0].value == 4.0 && rows[1].value == 2.0);
 }

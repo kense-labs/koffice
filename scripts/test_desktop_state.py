@@ -71,6 +71,13 @@ def exercise(app, folder):
     selected = run("selected-heading", "heading.docx", [{"action": "select_text", "paragraph": 1, "start": 0}])
     require(selected["headingLevel"] == 0, "Expected ordinary paragraph")
     require(not matches(state, dict(selected, headingLevel=4)), "Unexpected heading level")
+    proofing = run("proofing", "heading.docx", [
+        {"action": "select_text", "paragraph": 1, "start": 1, "end": 5},
+        {"action": "input", "type": "click", "x": 1038, "y": 785}])
+    require(proofing["dialog"] == 7 and proofing["proofingExpanded"] and proofing["proofingFocus"] == 0,
+            "Expected language picker")
+    require(not matches(state, dict(selected, proofingFocus=0)), "Inactive proofing leaked focus")
+    require(not matches(state, dict(proofing, proofingExpanded=1)), "Invalid menu state")
     grid = run("spreadsheet", "grid.xlsx", [{"action": "select_cell", "row": 4, "col": 2}])
     require((grid["activeRow"], grid["activeCol"]) == (4, 2), "Spreadsheet offsets")
     blank = run("empty-presentation", "talk.pptx", [])

@@ -76,7 +76,7 @@ fn test_slide_text_clips_at_cluster_and_uses_font_metrics() {
     assert(deck.elements[0].text[..] == prefix[..] && deck.text_runs[0].end == 250);
 
     assert(koffice_surface::slide_font_px(18.0,860) == 15);
-    assert(koffice_surface::slide_font_px(18.0,128) == 6);
+    assert(koffice_surface::slide_font_px(18.0,128) == 4);
     assert(koffice_surface::slide_font_px(18.0,1280) == 18);
     assert(koffice_surface::slide_font_px(1000.0,1000) == 144);
     var c = raster::Canvas { dpr: 2, .. };

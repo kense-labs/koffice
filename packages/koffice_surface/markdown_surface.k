@@ -68,8 +68,7 @@ fn md_toolbar(c: raster::Canvas&, spec: MarkdownSurfaceSpec, doc: const markdown
         let label = if english { en[i] } else { zh[i] };
         let selected = spec.edit_mode == i;
         if selected { raster::fill_rounded_rect(c,x,8,width,22,6,pal.panel); }
-        let tw = raster::measure_canvas_text(c,label,12);
-        raster::draw_text(c,x+(width-tw)/2,10,label,12,if selected {pal.ink} else {pal.muted});
+        raster::button_text(c,x,8,width,22,label,12,if selected {pal.ink} else {pal.muted});
     }
     let right = left - 6;
     if right < 72 { return; }
@@ -83,11 +82,9 @@ fn md_toolbar(c: raster::Canvas&, spec: MarkdownSurfaceSpec, doc: const markdown
     let heading = doc.blocks.len > 0 && doc.blocks[0].kind == markdown::BLOCK_HEADING;
     let label = if heading { if english { "Heading " } else { "标题 " } } else { if english { "Paragraph" } else { "正文" } };
     raster::fill_rounded_rect(c,83,5,min(104,right-83),28,7,pal.panel_soft);
-    let lw = raster::draw_text_clipped(c,92,12,label,12,pal.ink,83,5,right,33);
-    if heading {
-        let num = str(doc.blocks[0].level);
-        raster::draw_text_clipped(c,92+lw,12,num[..],12,pal.ink,83,5,right,33);
-    }
+    let caption = if heading { str(label,doc.blocks[0].level) } else { str(label) };
+    let available = if right >= 187 { 84 } else { right-83 };
+    raster::button_text(c,83,5,available,28,caption[..],12,pal.ink);
     if right >= 187 {
         raster::draw_line(c,169,17,172,20,pal.muted);
         raster::draw_line(c,172,20,175,17,pal.muted);
@@ -107,10 +104,10 @@ fn md_toolbar(c: raster::Canvas&, spec: MarkdownSurfaceSpec, doc: const markdown
                 raster::fill_rect(c,sx,13+5*j,n,1,pal.body);
             }
         } else {
-            let tx = if i >= 4 && i <= 6 { x+7 } else { x+(30-raster::measure_canvas_text(c,labels[i],13))/2 };
+            let list_marker = i >= 4 && i <= 6;
             let col = if i==13 {pal.muted} else {pal.body};
-            raster::draw_text(c,tx,12,labels[i],13,col);
-            if i >= 4 && i <= 6 {
+            raster::button_text(c,x,4,if list_marker { 16 } else { 30 },30,labels[i],13,col);
+            if list_marker {
                 for j in 3 { raster::fill_rect(c,x+15,13+5*j,8,1,col); }
             }
             if i == 2 { raster::fill_rect(c,x+9,18,12,1,col); }

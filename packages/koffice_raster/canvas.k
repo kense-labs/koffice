@@ -162,47 +162,67 @@ fn fill_device_rect(c: Canvas&, x: i64, y: i64, w: i64, h: i64, color: Rgba) {
     }
 }
 
+// Blend a pixel once, including the caller's opacity. Distances are measured
+// from device pixel centres; a boundary through the centre covers half a pixel.
+fn paint_edge(c: Canvas&, x: i64, y: i64, color: Rgba, coverage: f64) {
+    if coverage <= 0.0 { return; }
+    if coverage >= 1.0 { set_pixel(c,x,y,color); return; }
+    var ink = color;
+    ink.a = trunc(coverage * color.a + 0.5) as u8;
+    set_pixel(c,x,y,ink);
+}
+
 fn fill_rounded_rect(c: Canvas&, lx: i64, ly: i64, lw: i64, lh: i64, lr: i64, color: Rgba) {
     let d = c.dpr;
     let x = lx * d;
     let y = ly * d;
     let w = lw * d;
     let h = lh * d;
-    let radius = lr * d;
     if w <= 0 || h <= 0 { return; }
-    let r = min(radius, min(w / 2, h / 2));
-    if r <= 0 { fill_device_rect(c, x, y, w, h, color); return; }
-    let x0 = max(0, x);
-    let y0 = max(0, y);
-    let x1 = min(c.width, x + w);
-    let y1 = min(c.height, y + h);
-    let r2 = r * r;
-    var py = y0;
-    while py < y1 {
-        var px = x0;
-        while px < x1 {
-            var inside = true;
-            if px < x + r && py < y + r {
-                let dx = x + r - px;
-                let dy = y + r - py;
-                inside = dx * dx + dy * dy <= r2;
-            } else if px >= x + w - r && py < y + r {
-                let dx = px - (x + w - r - 1);
-                let dy = y + r - py;
-                inside = dx * dx + dy * dy <= r2;
-            } else if px < x + r && py >= y + h - r {
-                let dx = x + r - px;
-                let dy = py - (y + h - r - 1);
-                inside = dx * dx + dy * dy <= r2;
-            } else if px >= x + w - r && py >= y + h - r {
-                let dx = px - (x + w - r - 1);
-                let dy = py - (y + h - r - 1);
-                inside = dx * dx + dy * dy <= r2;
+    let r = min(lr*d, min(w/2,h/2));
+    if r <= 0 { fill_device_rect(c,x,y,w,h,color); return; }
+    let x0 = max(0,x);
+    let x1 = min(c.width,x+w);
+    if x0 >= x1 { return; }
+    // Use doubled coordinates to keep both sides symmetric. Only the
+    // one-pixel transition band needs a square root.
+    let inner = (2*r-1)*(2*r-1);
+    let outer = (2*r+1)*(2*r+1);
+    var py = max(0,y);
+    while py < min(c.height,y+h) {
+        let dy = max(0,abs(2*(py-y)+1-h) - (h-2*r));
+        if dy == 0 {
+            fill_device_rect(c,x0,py,x1-x0,1,color);
+        } else {
+            var px = x0;
+            while px < x1 {
+                let dx = max(0,abs(2*(px-x)+1-w) - (w-2*r));
+                let dist = dx*dx + dy*dy;
+                if dist <= inner { set_pixel(c,px,py,color); }
+                else if dist < outer {
+                    paint_edge(c,px,py,color,0.5*((2*r+1) as f64 - sqrt(dist as f64)));
+                }
+                px++;
             }
-            if inside { set_pixel(c, px, py, color); }
-            px++;
         }
         py++;
+    }
+}
+
+// A hollow, background-independent ring for toolbar glyphs.
+fn draw_ring(c: Canvas&, x: i64, y: i64, size: i64, color: Rgba, half: i64 = 0) {
+    // Negative selects the left semicircle, positive the right.
+    let d = c.dpr;
+    let n = size*d;
+    let radius = (n-d) as f64 * 0.5;
+    for j in n {
+        let dy = (2*j+1-n) as f64 * 0.5;
+        for i in n {
+            if (half < 0 && i >= n/2) || (half > 0 && i < n/2) { continue; }
+            let dx = (2*i+1-n) as f64 * 0.5;
+            let distance = sqrt(dx*dx+dy*dy)-radius;
+            paint_edge(c,x*d+i,y*d+j,color,0.5*(d+1)-abs(distance));
+        }
     }
 }
 
@@ -214,29 +234,47 @@ fn stroke_rect(c: Canvas&, x: i64, y: i64, w: i64, h: i64, thickness: i64, color
     fill_rect(c, x + w - thickness, y, thickness, h, color);
 }
 
-fn draw_line(c: Canvas&, x0_in: i64, y0_in: i64, xe: i64, ye: i64, color: Rgba) {
+fn draw_line(c: Canvas&, x0: i64, y0: i64, x1: i64, y1: i64, color: Rgba) {
+    // Horizontal and vertical strokes already follow device pixel boundaries.
+    if y0 == y1 { fill_rect(c,min(x0,x1),y0,abs(x1-x0)+1,1,color); return; }
+    if x0 == x1 { fill_rect(c,x0,min(y0,y1),1,abs(y1-y0)+1,color); return; }
     let d = c.dpr;
-    var x0 = x0_in * d;
-    var y0 = y0_in * d;
-    let x1 = xe * d;
-    let y1 = ye * d;
-    let dx = abs(x1 - x0);
-    let sx = if x0 < x1 { 1 } else { -1 };
-    let dy = -abs(y1 - y0);
-    let sy = if y0 < y1 { 1 } else { -1 };
-    var err = dx + dy;
-    var steps = 0;
-    while steps < 8192 {
-        set_pixel(c, x0, y0, color);
-        if d == 2 {
-            if dx >= -dy { set_pixel(c, x0, y0 + 1, color); }
-            else { set_pixel(c, x0 + 1, y0, color); }
+    let steep = abs(y1-y0) > abs(x1-x0);
+    let a = if steep { y0 } else { x0 };
+    let b = if steep { y1 } else { x1 };
+    let u = if steep { x0 } else { y0 };
+    let v = if steep { x1 } else { y1 };
+    let major = if steep { c.height } else { c.width };
+    let minor = if steep { c.width } else { c.height };
+    let start = min(a,b)*d;
+    let end = max(a,b)*d;
+    let origin = if a < b { u*d } else { v*d };
+    let slope = ((v-u) as f64) / (b-a);
+    let norm = 1.0 / sqrt(1.0+slope*slope);
+    let offset = ((d-1) as f64)*0.5;
+    let radius = (d as f64)*0.5;
+    // Visit a narrow strip along the major axis, even for long clipped lines.
+    var i = max(0,start);
+    while i < min(major,end+d) {
+        let t = (i-start) - offset;
+        let centre = origin + offset + slope*t;
+        let base = floor(centre) as i64;
+        var j = max(0,base-2);
+        while j < min(minor,base+4) {
+            let delta = j - centre;
+            let along = t + delta*slope*norm*norm;
+            var dist = abs(delta)*norm;
+            if along < 0.0 || along > (end-start) {
+                let dt = if along < 0.0 { t } else { t-(end-start) };
+                let dv = delta + dt*slope;
+                dist = sqrt(dt*dt+dv*dv);
+            }
+            let coverage = radius+0.5-dist;
+            if steep { paint_edge(c,j,i,color,coverage); }
+            else { paint_edge(c,i,j,color,coverage); }
+            j++;
         }
-        if x0 == x1 && y0 == y1 { break; }
-        let e2 = 2 * err;
-        if e2 >= dy { err += dy; x0 += sx; }
-        if e2 <= dx { err += dx; y0 += sy; }
-        steps++;
+        i++;
     }
 }
 

@@ -285,7 +285,7 @@ class SlideOrder(unittest.TestCase):
     def test_view_and_clipboard_discovery_validate_before_the_first_save(self):
         schema = invoke(APP, "schema", "desktop")["scriptSchema"]["items"]["oneOf"]
         actions = {s["properties"]["action"]["const"]: s for s in schema}
-        self.assertEqual(actions["set_slide_view"]["properties"]["mode"]["enum"], ["normal", "sorter"])
+        self.assertEqual(actions["set_slide_view"]["properties"]["mode"]["enum"], ["normal", "sorter", "slideshow", "presenter"])
         for action in (COPY, CUT, PASTE, DEL, DUP):
             self.assertIn(action["action"], actions)
         self.desktop(DEL, SAVE, dict(action="set_slide_view", mode="other"), reject=2)

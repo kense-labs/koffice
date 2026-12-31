@@ -232,17 +232,17 @@ class AsterJourneys(unittest.TestCase):
         from aster_pdf_journeys import rail_frame
         frame = Image.new("RGB", (1280, 900), "white")
         for i in range(3):
-            y = 54+182*i
-            frame.paste("gray", (14+i, y+6, 16+i, y+14))
-            frame.paste("gray", (36, y+6, 156, y+7))
-            frame.paste("gray", (36, y+165, 156, y+166))
-        frame.paste("black", (10, 54, 162, 56))
-        frame.paste("black", (10, 54, 12, 226))
+            y = 74+173*i
+            frame.paste("gray", (98+i, y+148, 100+i, y+156))
+            frame.paste("gray", (49, y, 156, y+1))
+            frame.paste("gray", (49, y+142, 156, y+143))
+        frame.paste("crimson", (46, 71, 159, 74))
+        frame.paste("crimson", (46, 71, 49, 220))
         rail_frame(frame, 3, 1, j.require)
         for pages, selected in ((3, 3), (4, 1)):
             with self.assertRaises(ValueError):
                 rail_frame(frame, pages, selected, j.require)
-        for area in ((13, 422, 34, 441), (36, 424, 156, 425), (10, 54, 162, 56)):
+        for area in ((91, 567, 114, 583), (49, 420, 156, 421), (46, 71, 159, 74)):
             broken = frame.copy()
             broken.paste("white", area)
             with self.assertRaises(ValueError):

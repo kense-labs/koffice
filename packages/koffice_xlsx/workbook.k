@@ -121,7 +121,7 @@ struct PrintSetup {
 }
 
 struct PivotRow {
-    key: u8[..64] = "",
+    key: u8[..formula::MAX_TEXT_BYTES] = "",
     value: f64 = 0.0,
     count: i64 = 0,
 }
@@ -616,7 +616,7 @@ fn compute_pivot(
                 }
                 if found < 0 {
                     var pr = PivotRow { value: vv.num, count: 1, .. };
-                    pr.key.append(kv.text[..min(kv.text.len, 64)]);
+                    pr.key.append(kv.text[..]);
                     out.push(pr);
                 } else {
                     var pr = out[found];

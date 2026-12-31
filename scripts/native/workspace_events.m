@@ -20,7 +20,37 @@ static void key(NSWindow *win, NSString *text, unsigned short code, NSEventModif
             location:NSZeroPoint modifierFlags:mods timestamp:NSProcessInfo.processInfo.systemUptime
             windowNumber:win.windowNumber context:nil characters:text charactersIgnoringModifiers:text
             isARepeat:NO keyCode:code];
+        // AppKit reconstructs a queued multi-unit event from the physical
+        // key code unless the underlying keyboard event carries its UTF-16
+        // payload. Code 0 would turn both "Reviewed" and an emoji into "a".
+        // Post only to this disposable NSApp, never to the system event tap.
+        if (!up && text.length > 1) {
+            if (text.length > 256 || !event.CGEvent) abort();
+            unichar units[256];
+            [text getCharacters:units range:NSMakeRange(0, text.length)];
+            CGEventRef raw = CGEventCreateCopy(event.CGEvent);
+            if (!raw) abort();
+            CGEventKeyboardSetUnicodeString(raw, text.length, units);
+            event = [NSEvent eventWithCGEvent:raw];
+            CFRelease(raw);
+            if (!event || ![event.characters isEqualToString:text]) abort();
+        }
         [NSApp postEvent:event atStart:NO];
+    }
+}
+
+static void postTextEvents(NSWindow *win, NSString *text) {
+    // AppKit key events represent one physical key. Post one event per
+    // character, keeping a non-BMP surrogate pair together for emoji.
+    for (NSUInteger i = 0; i < text.length; ++i) {
+        NSUInteger length = 1;
+        unichar unit = [text characterAtIndex:i];
+        if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length) {
+            unichar next = [text characterAtIndex:i + 1];
+            if (next >= 0xdc00 && next <= 0xdfff) length = 2;
+        }
+        key(win, [text substringWithRange:NSMakeRange(i, length)], 0, 0);
+        i += length - 1;
     }
 }
 
@@ -48,26 +78,161 @@ static void reviewDocument(NSWindow *window) {
 }
 
 static void exercise(NSWindow *window) {
+    NSString *scenario = NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"];
+    const NSEventModifierFlags cmd = NSEventModifierFlagCommand;
     if (![window.title isEqualToString:@"KOffice"] || !window.isVisible ||
         !window.isKeyWindow || window.firstResponder != window.contentView) return;
     static BOOL submitted = NO;
     if (submitted) return;
     submitted = YES;
     fprintf(stderr, "KOFFICE_APPKIT_READY window=%ld\n", (long)window.windowNumber);
+    if ([scenario isEqualToString:@"aster-events"]) {
+        // Disposable driver only. The runner passes input, never expected state.
+        NSData *data = [NSProcessInfo.processInfo.environment[@"KOFFICE_ASTER_EVENTS"]
+                        dataUsingEncoding:NSUTF8StringEncoding];
+        NSArray *events = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (![events isKindOfClass:NSArray.class] || events.count > 128) return;
+        // The host harness has an editable field outside the document. Add
+        // it only to this test window. A real click must give it focus.
+        if ([events.firstObject[@"type"] isEqual:@"outside"]) {
+            NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(
+                650, NSHeight(window.contentView.bounds) - 140, 180, 32)];
+            [window.contentView addSubview:field];
+            [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *e) {
+                if (e.window == window && field.currentEditor && window.firstResponder == field.currentEditor) {
+                    fprintf(stderr, "KOFFICE_HOST_FIELD window=%ld code=%d\n",
+                            (long)window.windowNumber, (int)e.keyCode);
+                }
+                return e;
+            }];
+        }
+        for (NSDictionary *event in events) {
+            NSString *type = event[@"type"];
+            if ([type isEqual:@"outside"]) {
+                click(window, 738, 124);
+            } else if ([type isEqual:@"click"]) {
+                click(window, [event[@"x"] doubleValue], [event[@"y"] doubleValue]);
+            } else if ([type isEqual:@"text"]) {
+                key(window, event[@"text"], 0, 0);
+            } else if ([type isEqual:@"key"]) {
+                NSString *name = event[@"key"];
+                NSDictionary *codes = @{@"z":@6, @"s":@1, @"a":@0, @"f":@3, @"y":@16,
+                                         @"b":@11, @"k":@40, @"Tab":@48, @"Space":@49,
+                                         @"ArrowLeft":@123, @"ArrowRight":@124, @"ArrowDown":@125, @"ArrowUp":@126,
+                                         @"Enter":@36, @"Backspace":@51, @"Escape":@53};
+                if (!codes[name]) return;
+                NSDictionary *special = @{@"Tab":@"\t", @"Space":@" ", @"ArrowLeft":@"\uF702",
+                                           @"ArrowRight":@"\uF703", @"ArrowDown":@"\uF701", @"ArrowUp":@"\uF700",
+                                           @"Enter":@"\r", @"Backspace":@"\x7f", @"Escape":@"\x1b"};
+                NSUInteger mask = [event[@"mods"] unsignedIntegerValue];
+                key(window, special[name] ?: name, [codes[name] unsignedShortValue],
+                    (mask & 1 ? cmd : 0) | (mask & 2 ? NSEventModifierFlagControl : 0) | (mask & 4 ? NSEventModifierFlagShift : 0));
+            } else return;
+        }
+        fprintf(stderr, "KOFFICE_ASTER_EVENTS window=%ld count=%lu\n",
+                (long)window.windowNumber, (unsigned long)events.count);
+        return;
+    }
+    // Generic native evidence mode. The scripted application actions are
+    // supplied by the caller, while this disposable driver only attests that
+    // the action stream ran in a real key AppKit window. It intentionally
+    // posts no editor-specific events so the normal KOffice script path is
+    // exercised without mixing in a hidden test action.
+    if ([scenario isEqualToString:@"aster-generic-script"]) {
+        return;
+    }
     if ([NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"] isEqualToString:@"docx-review"]) {
         reviewDocument(window);
         return;
     }
+    if ([scenario isEqualToString:@"aster-docx-journey"]) {
+        // This branch mirrors the reviewed Aster document journey through the
+        // real AppKit event queue. The fixture contains the original heading,
+        // so the independent ZIP reader can verify every saved state.
+        // The fixture has one paragraph near the top of the document canvas.
+        // Keep the pointer inside that line before Meta+A is posted.
+        click(window, 160, 230); // focus-document
+        key(window, @"a", 0, cmd); // select-document
+        // Let the click and Cmd+A events run before posting the replacement.
+        // AppKit processes posted NSEvents on the next run-loop turn, so a
+        // synchronous NSTextInputClient call here can race the selection.
+        NSString *replacement = @"Aster Document";
+        NSString *phase = NSProcessInfo.processInfo.environment[@"KOFFICE_ASTER_DOCX_PHASE"] ?: @"restored";
+        [NSTimer scheduledTimerWithTimeInterval:0.15 repeats:NO block:^(NSTimer *timer) {
+            postTextEvents(window, replacement); // replace-document through AppKit
+            [NSTimer scheduledTimerWithTimeInterval:0.15 repeats:NO block:^(NSTimer *next) {
+                if (![phase isEqualToString:@"edited"]) {
+                    for (NSUInteger i = 0; i < replacement.length; ++i) key(window, @"z", 6, cmd); // undo
+                }
+                if ([phase isEqualToString:@"original"]) {
+                    fprintf(stderr, "KOFFICE_APPKIT_ASTER_DOCX window=%ld phase=original\n", (long)window.windowNumber);
+                    return;
+                }
+                if (![phase isEqualToString:@"edited"]) {
+                    for (NSUInteger i = 0; i < replacement.length; ++i) {
+                        key(window, @"z", 6, cmd | NSEventModifierFlagShift); // redo
+                    }
+                }
+                [NSTimer scheduledTimerWithTimeInterval:0.15 repeats:NO block:^(NSTimer *saveTimer) {
+                    key(window, @"s", 1, cmd); // export-reopen
+                    fprintf(stderr, "KOFFICE_APPKIT_ASTER_DOCX window=%ld phase=%s\n",
+                            (long)window.windowNumber, phase.UTF8String);
+                }];
+            }];
+        }];
+        return;
+    }
+    if ([scenario isEqualToString:@"aster-xlsx-journey"]) {
+        // Exercise the spreadsheet formula-bar editor through ordinary
+        // AppKit events. Each phase opens the same file independently so the
+        // second phase proves that the exported XLSX remains editable after a
+        // real reopen.
+        click(window, 90, 180); // focus-cell A1
+        key(window, @"a", 0, cmd); // select-cell-text
+        key(window, @"\x7f", 51, 0); // clear-cell
+        NSString *replacement = [NSProcessInfo.processInfo.environment[@"KOFFICE_ASTER_XLSX_PHASE"] isEqualToString:@"second"]
+            ? @"After reopen 中文🌟" : @"Aster 表格 中文🌟";
+        [NSTimer scheduledTimerWithTimeInterval:0.15 repeats:NO block:^(NSTimer *timer) {
+            postTextEvents(window, replacement); // edit-cell through NSTextInputClient
+            [NSTimer scheduledTimerWithTimeInterval:0.15 repeats:NO block:^(NSTimer *commitTimer) {
+                key(window, @"\r", 36, 0); // commit-cell
+                [NSTimer scheduledTimerWithTimeInterval:0.35 repeats:NO block:^(NSTimer *saveTimer) {
+                    // A second Enter is harmless after a committed cell and
+                    // ensures the native formula editor has returned focus to
+                    // the sheet before the save shortcut is posted.
+                    key(window, @"\r", 36, 0);
+                    key(window, @"s", 1, cmd); // export-reopen
+                    fprintf(stderr, "KOFFICE_APPKIT_ASTER_XLSX window=%ld phase=%s\n",
+                            (long)window.windowNumber,
+                            [NSProcessInfo.processInfo.environment[@"KOFFICE_ASTER_XLSX_PHASE"] UTF8String]);
+                }];
+            }];
+        }];
+        return;
+    }
+    if ([scenario isEqualToString:@"aster-pptx-journey"]) {
+        // The notes editor is below the slide canvas at the standard desktop
+        // geometry. AppKit delivers the complete Unicode note as one text
+        // input event, then the normal save shortcut persists the package.
+        click(window, 400, 748); // edit-notes
+        NSString *note = @"Speaker 中文🌟";
+        [NSTimer scheduledTimerWithTimeInterval:0.15 repeats:NO block:^(NSTimer *timer) {
+            key(window, note, 0, 0);
+            [NSTimer scheduledTimerWithTimeInterval:0.15 repeats:NO block:^(NSTimer *saveTimer) {
+                key(window, @"s", 1, cmd); // export-reopen
+                fprintf(stderr, "KOFFICE_APPKIT_ASTER_PPTX window=%ld\n", (long)window.windowNumber);
+            }];
+        }];
+        return;
+    }
     if ([NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"] isEqualToString:@"pptx-notes"]) {
-        click(window, 400, 710);
+        click(window, 400, 748);
         key(window, @"o", 31, 0);
         key(window, @"k", 40, 0);
         key(window, @"s", 1, NSEventModifierFlagCommand);
         fprintf(stderr, "KOFFICE_APPKIT_NOTES window=%ld\n", (long)window.windowNumber);
         return;
     }
-    const NSEventModifierFlags cmd = NSEventModifierFlagCommand;
-    NSString *scenario = NSProcessInfo.processInfo.environment[@"KOFFICE_APPKIT_SCENARIO"];
     if ([scenario hasPrefix:@"sheet-format-"]) {
         // Separate run-loop turns let the application present each state.
         BOOL close = ![scenario isEqualToString:@"sheet-format-open"];
@@ -252,7 +417,9 @@ static void exercise(NSWindow *window) {
         } else if ([scenario isEqualToString:@"bombadil-xlsx"]) {
             click(window, 90 + (n % 5) * 97, 252 + (n / 5) * 25);
         } else if ([scenario isEqualToString:@"bombadil-pptx"]) {
-            click(window, 400, 710);
+            // The notes footer is below the stage at the current desktop
+            // geometry. Keep the Bombadil input on the editable notes panel.
+            click(window, 400, 748);
         } else if (![scenario isEqualToString:@"bombadil-md"] &&
                    ![scenario isEqualToString:@"bombadil-pdf"]) {
             return;

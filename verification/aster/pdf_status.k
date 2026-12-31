@@ -17,12 +17,12 @@ fn main() {
                     else if i == 2 { "保存失败" } else { "已保存" };
         assert(raster::init(canvas,67,30,pal.panel));
         if i == 4 {
-            raster::draw_icon(canvas,raster::ICON_SAVE,10,7,14,pal.body);
-            raster::draw_text(canvas,30,5,"Save",13,pal.body);
+            let margin = raster::button_text(canvas,0,0,67,30,"Save",13,pal.body,false,false,16);
+            raster::draw_icon(canvas,raster::ICON_SAVE,margin-2,8,14,pal.body);
         } else {
             let width = raster::measure_canvas_text(canvas,label,11);
             assert(width > 0 && width <= 63);
-            raster::draw_text(canvas,(67-width)/2,7,label,11,if i % 2 == 0 { pal.red } else { pal.body });
+            raster::button_text(canvas,0,0,67,30,label,11,if i % 2 == 0 { pal.red } else { pal.body });
         }
         var ink = 0;
         for y in 20 {

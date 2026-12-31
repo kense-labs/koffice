@@ -5,11 +5,13 @@ backgrounds, merged-cell banners, number formatting, DOCX heading theme colors,
 list markers, indents, or PDF dark-mode chrome fail closed.
 """
 import argparse
+import os
 import struct
 import subprocess
 import tempfile
 import zlib
 from pathlib import Path
+from typing import Optional
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -257,7 +259,7 @@ def make_docx(path: Path):
         )
 
 
-def check(app: Path, folder: Path):
+def check(app: Path, folder: Path, deep_dir: Optional[Path] = None):
     # 1. PPTX: dark navy slide background #16213D + visible white text on canvas
     pptx = folder / "deck.pptx"
     make_pptx(pptx)
@@ -297,8 +299,12 @@ def check(app: Path, folder: Path):
         assert dark_bar > 20000, f"expected dark PDF toolbar in dark theme, got {dark_bar}"
 
     # 5. Phase A complex object parity: DOCX table+PNG+run highlight/color, XLSX CF+chart, PPTX <p:pic> PNG
-    deep_dir = Path("/Users/roylin/.gemini/antigravity/brain/0f7f63e8-8111-4db5-a847-62ac82fce48c/scratch/wps-deep-audit")
-    if (deep_dir / "enterprise-report.docx").exists():
+    if deep_dir is not None:
+        deep_dir = deep_dir.resolve()
+        required = ("enterprise-report.docx", "financial-dashboard.xlsx", "product-launch.pptx")
+        missing = [name for name in required if not (deep_dir / name).is_file()]
+        assert not missing, f"WPS deep corpus is incomplete at {deep_dir}: missing {', '.join(missing)}"
+
         w, h, buf = capture(app, deep_dir / "enterprise-report.docx", folder / "deep-docx.png")
         tbl_blue = count_matching(w, buf, 300, 260, 960, 450, lambda r, g, b: abs(r - 0x2E) <= 6 and abs(g - 0x74) <= 6 and abs(b - 0xB5) <= 6)
         hl_yellow = count_matching(w, buf, 300, 200, 960, 320, lambda r, g, b: r > 235 and g > 220 and b < 130)
@@ -306,22 +312,34 @@ def check(app: Path, folder: Path):
         assert tbl_blue > 4000, f"expected DOCX <w:tbl> #2E74B5 header pixels, got {tbl_blue}"
         assert hl_yellow > 300, f"expected DOCX yellow highlight pixels, got {hl_yellow}"
         assert png_orange > 1000, f"expected DOCX embedded PNG orange bar pixels, got {png_orange}"
-    if (deep_dir / "financial-dashboard.xlsx").exists():
-        w, h, buf = capture(app, deep_dir / "financial-dashboard.xlsx", folder / "deep-xlsx.png")
-        cf_pink = count_matching(w, buf, 450, 270, 700, 340, lambda r, g, b: abs(r - 0xFE) <= 6 and abs(g - 0xE2) <= 6 and abs(b - 0xE2) <= 6)
-        chart_blue = count_matching(w, buf, 60, 380, 680, 740, lambda r, g, b: abs(r - 0x2E) <= 6 and abs(g - 0x74) <= 6 and abs(b - 0xB5) <= 6)
-        assert cf_pink > 600, f"expected XLSX E6 conditional formatting #FEE2E2 pink pixels, got {cf_pink}"
-        assert chart_blue > 4000, f"expected XLSX embedded bar chart #2E74B5 pixels, got {chart_blue}"
-    if (deep_dir / "product-launch.pptx").exists():
-        w, h, buf = capture(app, deep_dir / "product-launch.pptx", folder / "deep-pptx.png")
-        pic_green = count_matching(w, buf, 620, 200, 1240, 600, lambda r, g, b: abs(r - 0x16) <= 8 and abs(g - 0x8F) <= 8 and abs(b - 0x72) <= 8)
-        assert pic_green > 800, f"expected PPTX <p:pic> embedded PNG green bar pixels, got {pic_green}"
+        if (deep_dir / "financial-dashboard.xlsx").exists():
+            w, h, buf = capture(app, deep_dir / "financial-dashboard.xlsx", folder / "deep-xlsx.png")
+            cf_pink = count_matching(w, buf, 450, 270, 700, 340, lambda r, g, b: abs(r - 0xFE) <= 6 and abs(g - 0xE2) <= 6 and abs(b - 0xE2) <= 6)
+            chart_blue = count_matching(w, buf, 60, 380, 680, 740, lambda r, g, b: abs(r - 0x2E) <= 6 and abs(g - 0x74) <= 6 and abs(b - 0xB5) <= 6)
+            assert cf_pink > 600, f"expected XLSX E6 conditional formatting #FEE2E2 pink pixels, got {cf_pink}"
+            assert chart_blue > 4000, f"expected XLSX embedded bar chart #2E74B5 pixels, got {chart_blue}"
+        if (deep_dir / "product-launch.pptx").exists():
+            w, h, buf = capture(app, deep_dir / "product-launch.pptx", folder / "deep-pptx.png")
+            pic_green = count_matching(w, buf, 620, 200, 1240, 600, lambda r, g, b: abs(r - 0x16) <= 8 and abs(g - 0x8F) <= 8 and abs(b - 0x72) <= 8)
+            assert pic_green > 800, f"expected PPTX <p:pic> embedded PNG green bar pixels, got {pic_green}"
+
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", required=True, type=Path)
+    parser.add_argument("--deep-corpus", type=Path,
+                        help="Directory containing the enterprise DOCX, XLSX and PPTX parity corpus")
+    parser.add_argument("--require-deep-corpus", action="store_true",
+                        help="Fail when no deep parity corpus is configured")
     args = parser.parse_args()
+    corpus = args.deep_corpus
+    if corpus is None:
+        configured = os.environ.get("KOFFICE_WPS_CORPUS", "").strip()
+        corpus = Path(configured).expanduser() if configured else None
+    if args.require_deep_corpus and corpus is None:
+        parser.error("--require-deep-corpus needs --deep-corpus or KOFFICE_WPS_CORPUS")
     with tempfile.TemporaryDirectory(prefix="koffice-wps-parity-") as folder:
-        check(args.app.resolve(), Path(folder))
-    print("WPS rendering parity checks passed (PPTX bg, XLSX merges/fills, DOCX theme headings, PDF dark mode)")
+        check(args.app.resolve(), Path(folder), corpus)
+    suffix = " with deep corpus" if corpus is not None else " with synthetic corpus"
+    print("WPS rendering parity checks passed" + suffix + " (PPTX bg, XLSX merges/fills, DOCX theme headings, PDF dark mode)")

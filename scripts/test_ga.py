@@ -26,7 +26,7 @@ def inputs(root):
     coverage = "verification/ga/coverage.json"
     registry = ga.parse((ga.ROOT / coverage).read_bytes())
     for path in ("k.lock", "k.kcl", ".kact/products.json", "justfile", "verification/baseline/office.json",
-                 "verification/ga/requirements.json", coverage, ga.LEDGER_SQL, "sdk/include/koffice.h",
+                 "verification/baseline/functional.json", "verification/ga/requirements.json", coverage, ga.LEDGER_SQL, "sdk/include/koffice.h",
                  "packages/koffice_sdk/runtime.k",
                  *registry["partial_tests"], *(b["test"] for b in registry["bindings"].values())):
         write(root / path, (ga.ROOT / path).read_bytes())
@@ -59,14 +59,28 @@ class Matrix(unittest.TestCase):
         self.assertIn("scripts/gate_ab_cli_mcp.py", rows["cli.get"]["partial_tests"])
         self.assertTrue(all(not row["verified"] for row in rows.values()))
 
-    def test_injected_motion_preferences_are_partial_on_all_platforms(self):
+    def test_motion_mapping_does_not_promote_injected_preferences_to_verification(self):
+        cases = {"scenario.controls-journeys.dialog-motion-lifetime": "no-preference",
+                 "scenario.controls-reduced-motion.dialog-reduced-motion-lifetime": "reduce"}
         rows = ga.inventory(ga.ROOT)
-        for key in ("scenario.controls-journeys.dialog-motion-lifetime",
-                    "scenario.controls-reduced-motion.dialog-reduced-motion-lifetime"):
-            row = rows[key]
-            self.assertIn("tests/sheet_format_dialog_test.k", row["partial_tests"])
-            self.assertEqual(row["stage"], {platform: "partial" for platform in ga.PLATFORMS})
-            self.assertFalse(row["verified"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            inputs(root)
+            path = root / "verification/ga/coverage.json"
+            registry = ga.parse(path.read_bytes())
+            for key, value in cases.items():
+                row = rows[key]
+                self.assertEqual(row["binding"]["test"], "scripts/aster_appkit_contracts.py")
+                self.assertEqual(row["binding"]["assertions"][0]["expected"]["value"], value)
+                self.assertEqual(row["stage"], dict.fromkeys(ga.PLATFORMS, "mapped"))
+                self.assertFalse(row["verified"])
+                del registry["bindings"][key]
+            write(path, registry)
+            injected = ga.inventory(root)
+            for key in cases:
+                self.assertIn("tests/sheet_format_dialog_test.k", injected[key]["partial_tests"])
+                self.assertEqual(injected[key]["stage"], dict.fromkeys(ga.PLATFORMS, "partial"))
+                self.assertFalse(injected[key]["verified"])
 
     def test_deployment_sources_and_local_ledger_never_authorize(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -394,11 +408,18 @@ class NativeSessions(unittest.TestCase):
 
 
 class CliCases(unittest.TestCase):
-    def test_partial_catalog_only_and_independent_docx_fixture(self):
+    def test_mapped_contracts_keep_independent_docx_fixture(self):
         rows = ga.inventory(ga.ROOT)
         references = {k for k, row in rows.items() if "scripts/enterprise_cli.py" in row["partial_tests"]}
         self.assertEqual(references, set(cli_cases.GAPS))
-        self.assertTrue(all(rows[k]["stage"]["macos"] == "partial" for k in references))
+        for key in references:
+            self.assertEqual(rows[key]["stage"]["macos"], "mapped")
+            self.assertFalse(rows[key]["verified"])
+            binding = rows[key]["binding"]
+            self.assertEqual(binding["test"], "scripts/aster_local_contracts.py")
+            fixture = binding["assertions"][0]["expected"]["fixture"]
+            self.assertGreater(fixture["invocations"], 0)
+            self.assertEqual(fixture["checks"][key[4:] + ".writes"], fixture["invocations"])
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "sample.docx"
             cli_cases.make_contract(path)

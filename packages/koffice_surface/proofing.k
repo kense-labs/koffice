@@ -187,14 +187,14 @@ fn render(c: raster::Canvas&, box: Layout, d: Draft, p: kgpui_theme::Palette, en
     raster::stroke_rect(c,box.x,y,box.width,h,1,p.line_strong);
     raster::draw_text(c,x,y+14,if en { "Set proofing language" } else { "设置校对语言" },15,p.ink);
     let close = if en { "Close" } else { "关闭" };
-    raster::draw_text(c,right-40-raster::measure_canvas_text(c,close,13)/2,y+11,close,13,p.blue);
+    raster::button_text(c,right-68,y+4,56,29,close,13,p.blue);
     let caption = if en { if width < 240 { "Latin" } else { "Latin text in selection" } }
         else if width < 240 { "拉丁文字" } else { "选区的拉丁文字校对语言" };
     raster::draw_text(c,x,y+42,caption,12,p.muted);
     let style_label = if en { "From style" } else { "跟随样式" };
     raster::fill_rounded_rect(c,right-102,y+35,86,26,5,p.panel_strong);
     if d.focus == STYLE_FOCUS { raster::stroke_rect(c,right-104,y+33,90,30,1,p.blue); }
-    raster::draw_text(c,right-59-raster::measure_canvas_text(c,style_label,12)/2,y+40,style_label,12,
+    raster::button_text(c,right-102,y+35,86,26,style_label,12,
         if d.unsupported { p.muted } else { p.ink });
     raster::fill_rect(c,x,y+66,width,30,p.panel_strong);
     raster::stroke_rect(c,x,y+66,width,30,1,if d.focus == 0 { p.blue } else { p.line });
@@ -231,7 +231,7 @@ fn render(c: raster::Canvas&, box: Layout, d: Draft, p: kgpui_theme::Palette, en
         let color = if i == 0 && !d.unsupported { p.blue } else { p.panel_strong };
         raster::fill_rounded_rect(c,left,box.buttons,86,30,5,color);
         if d.focus == i+APPLY_FOCUS { raster::stroke_rect(c,left-2,box.buttons-2,90,34,1,p.blue); }
-        raster::draw_text(c,left+43-raster::measure_canvas_text(c,label,12)/2,box.buttons+7,label,12,
+        raster::button_text(c,left,box.buttons,86,30,label,12,
             if i == 0 && !d.unsupported { raster::hex(0xffffff) } else { p.ink });
     }
 }

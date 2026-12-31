@@ -1,5 +1,6 @@
 namespace koffice_surface;
 import std;
+import math;
 import koffice_raster;
 import koffice_raster.shadow;
 import kgpui;
@@ -47,10 +48,10 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
     raster::fill_rect(c, x, y, w, h, bg);
     for el in deck.elements {
         if el.slide_index != idx { continue; }
-        let ex = x + ((el.x * w) / deck.stage_w) as i64;
-        let ey = y + ((el.y * h) / deck.stage_h) as i64;
-        let ew = max(8, ((el.w * w) / deck.stage_w) as i64);
-        let eh = max(6, ((el.h * h) / deck.stage_h) as i64);
+        let ex = x + trunc((el.x * w) / deck.stage_w) as i64;
+        let ey = y + trunc((el.y * h) / deck.stage_h) as i64;
+        let ew = max(8, trunc((el.w * w) / deck.stage_w) as i64);
+        let eh = max(6, trunc((el.h * h) / deck.stage_h) as i64);
         let bw = min(ew, x + w - ex);
         let bh = min(eh, y + h - ey);
         if el.kind == pptx::ELEM_IMAGE && el.media_len > 0 && bw > 0 && bh > 0 && ex >= x && ey >= y {
@@ -60,6 +61,43 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 let _ = raster::blit_image_scaled(c, decoded, ex, ey, bw, bh);
                 continue;
             }
+        }
+        if el.kind == pptx::ELEM_CHART && bw > 0 && bh > 0 && ex >= x && ey >= y {
+            raster::fill_rect(c,ex,ey,bw,bh,raster::hex(0xFFFFFF));
+            let n = el.chart_end-el.chart_start;
+            if n < 1 || el.chart_end > deck.points.len {
+                if bw > 75 && bh > 24 { raster::button_text(c,ex,ey,bw,bh,"Chart",12,raster::hex(0x475569)); }
+                continue;
+            }
+            let points = deck.points[el.chart_start..el.chart_end];
+            var low = 0.0;
+            var high = 0.0;
+            for pt in points { low = min(low,pt.value); high = max(high,pt.value); }
+            if high == low { high = 1.0; }
+            let labels = bh >= 90 && bw >= n*38;
+            let inset = if labels { 20 } else { 0 };
+            let top = ey+inset*2;
+            let plot = bh-inset*3;
+            let zero = top + trunc(high/(high-low)*plot) as i64;
+            let ink = raster::hex(0x1E293B);
+            if labels { raster::button_text(c,ex,ey,bw,24,el.text[..],13,ink); }
+            for pt,j in points {
+                let left = ex+bw*j/n;
+                let slot = ex+bw*(j+1)/n-left;
+                if slot < 1 { continue; }
+                let v = top+trunc((high-pt.value)/(high-low)*plot) as i64;
+                let edge = slot/5;
+                if v != zero {
+                    raster::fill_rect(c,left+edge,min(v,zero),slot-edge*2,abs(v-zero),raster::hex(0x2563EB));
+                }
+                if labels {
+                    raster::button_text(c,left,ey+bh-inset,slot,inset,pt.category[..],11,ink);
+                    raster::button_text(c,left,if v > zero { v-17 } else { v-18 },slot,17,pt.label[..],10,
+                        if v > zero && v-zero >= 17 { raster::hex(0xFFFFFF) } else { ink });
+                }
+            }
+            raster::fill_rect(c,ex,min(ey+bh-1,zero),bw,1,raster::hex(0x94A3B8));
+            continue;
         }
         if el.kind == pptx::ELEM_TABLE && el.text.len > 0 && bw > 8 && bh > 8 && ex >= x && ey >= y {
             let txt = el.text[..];
@@ -153,7 +191,7 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
 fn slide_font_px(size: f64, page_width: i64) -> i64 {
     // Scale proportionally against a 1000px stage; allow smaller floor on thumbnails to prevent premature line wrap.
     let floor_px = if page_width < 220 { 4 } else { 6 };
-    return clamp((size * min(page_width,1000) / 1000.0 + 0.5) as i64, floor_px, 144);
+    return clamp(trunc(size * min(page_width,1000) / 1000.0 + 0.5) as i64, floor_px, 144);
 }
 
 struct SlideCluster {
@@ -275,7 +313,7 @@ fn slide_geometry(spec: PresentationSurfaceSpec, deck: const pptx::PresentationD
     let available = max(1,lo.workspace.h - (if visible { if compact_notes { 112 } else { 177 } } else { 74 }));
     let width = max(1,spec.width - gutter - left - outline);
     let aspect = if deck.stage_h > 0 && deck.stage_w > 0 { clamp(deck.stage_w / deck.stage_h,0.1,10.0) } else { 16.0/9.0 };
-    let cw = max(1,min(width,min((available * aspect + 0.5) as i64,(960 * spec.zoom_pct) / 100)));
+    let cw = max(1,min(width,min(trunc(available * aspect + 0.5) as i64,(960 * spec.zoom_pct) / 100)));
     let page_h = cw / aspect;
     // The editor stacks a footer (22px) between two 13px gaps. In the
     // notes panel the 9px title inherits line-height 1.6. Round absolute
@@ -284,7 +322,7 @@ fn slide_geometry(spec: PresentationSurfaceSpec, deck: const pptx::PresentationD
     let notes_h = if compact_notes { 28.0 } else { 2+8+9*1.6+5+44+10 };
     let notes_w = max(1,min(1050,spec.width-gutter-left));
     let nx = left+max(0,(spec.width-gutter-left-notes_w)/2);
-    var ch = max(1,(page_h+0.5) as i64);
+    var ch = max(1,trunc(page_h+0.5) as i64);
     var y = lo.workspace.y+26+(available-ch)/2;
     var ny = 0;
     var nh = 0;
@@ -296,16 +334,16 @@ fn slide_geometry(spec: PresentationSurfaceSpec, deck: const pptx::PresentationD
             nh = 28;
             let stage_room = max(1.0, (ny - lo.workspace.y - top_pad - footer_h) - page_h);
             let top = lo.workspace.y + top_pad + stage_room / 2.0;
-            y = max(lo.workspace.y + 18, (top + 0.5) as i64);
-            ch = max(1, ((top + page_h + 0.5) as i64) - y);
+            y = max(lo.workspace.y + 18, trunc(top + 0.5) as i64);
+            ch = max(1, (trunc(top + page_h + 0.5) as i64) - y);
         } else {
             let room = lo.workspace.h-top_pad-bottom_pad-page_h-footer_h-notes_h;
             let top = lo.workspace.y+top_pad + (if rail == 0 { room } else { room/2.0 });
             let notes_y = top+page_h+footer_h;
-            y = max(lo.workspace.y+18,(top+0.5) as i64);
-            ch = max(1,((top+page_h+0.5) as i64)-y);
-            ny = (notes_y+0.5) as i64;
-            nh = ((notes_y+notes_h+0.5) as i64)-ny;
+            y = max(lo.workspace.y+18,trunc(top+0.5) as i64);
+            ch = max(1,(trunc(top+page_h+0.5) as i64)-y);
+            ny = trunc(notes_y+0.5) as i64;
+            nh = (trunc(notes_y+notes_h+0.5) as i64)-ny;
         }
     }
     return SlideGeometry { gutter: gutter, left: left, outline: outline, width: width, top: y,
@@ -357,11 +395,12 @@ fn draw_notes(c: raster::Canvas&, txt: const u8[:], g: SlideGeometry, spec: Pres
         prev = end;
     }
     let first = if spec.notes_focused { max(0,lines.len-3) } else { 0 };
-    for i in min(3,lines.len-first) {
+    let visible = if g.notes_height > 120 { max(3,(g.notes_height-38)/15) } else { 3 };
+    for i in min(visible,lines.len-first) {
         let start = lines[first+i];
         var end = if first+i+1 == lines.len { txt.len } else { lines[first+i+1] };
         if end > start && txt[end-1] == '\n' { end--; }
-        raster::draw_text_clipped(c,left,top+i*15,txt[start..end],12,pal.ink,left,top,right,top+46);
+        raster::draw_text_clipped(c,left,top+i*15,txt[start..end],12,pal.ink,left,top,right,top+visible*15+1);
     }
     if spec.notes_focused { raster::fill_rect(c,min(right,left+size),top+15*(lines.len-first-1),1,14,pal.accent); }
 }
@@ -374,10 +413,10 @@ fn slide_stage_rect(spec: PresentationSurfaceSpec, deck: const pptx::Presentatio
 
 fn slide_element_screen_rect(sx: i64, sy: i64, sw: i64, sh: i64, deck: const pptx::PresentationDeck&, idx: i64) -> i64, i64, i64, i64 {
     let el = deck.elements[idx];
-    let ex = sx + ((el.x * sw) / deck.stage_w) as i64;
-    let ey = sy + ((el.y * sh) / deck.stage_h) as i64;
-    let ew = max(12, ((el.w * sw) / deck.stage_w) as i64);
-    let eh = max(12, ((el.h * sh) / deck.stage_h) as i64);
+    let ex = sx + trunc((el.x * sw) / deck.stage_w) as i64;
+    let ey = sy + trunc((el.y * sh) / deck.stage_h) as i64;
+    let ew = max(12, trunc((el.w * sw) / deck.stage_w) as i64);
+    let eh = max(12, trunc((el.h * sh) / deck.stage_h) as i64);
     return ex, ey, ew, eh;
 }
 
@@ -445,28 +484,51 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
     if deck.stage_w <= 0 || deck.stage_h <= 0 { return false; }
     let active = deck.active_slide;
     // Full-screen WPS Slideshow playback mode (VIEW_SLIDESHOW).
-    if deck.view_mode == pptx::VIEW_SLIDESHOW {
+    if deck.view_mode == pptx::VIEW_SLIDESHOW || deck.view_mode == pptx::VIEW_PRESENTER {
         if !raster::init(c, spec.width, spec.height, raster::rgb(12, 14, 18)) { return false; }
         let aspect = clamp(deck.stage_w / deck.stage_h, 0.1, 10.0);
-        var sw = spec.width;
-        var sh = max(1, (sw / aspect + 0.5) as i64);
+        let presenter = deck.view_mode == pptx::VIEW_PRESENTER;
+        let stage = if presenter { spec.width * 2 / 3 } else { spec.width };
+        var sw = stage;
+        var sh = max(1, trunc(sw / aspect + 0.5) as i64);
         if sh > spec.height {
             sh = spec.height;
-            sw = max(1, (sh * aspect + 0.5) as i64);
+            sw = max(1, trunc(sh * aspect + 0.5) as i64);
         }
-        let sx = (spec.width - sw) / 2;
+        let sx = (stage - sw) / 2;
         let sy = (spec.height - sh) / 2;
-        slide_card(c, deck, active, sx, sy, sw, sh, pal);
+        let progress = clamp(deck.play_progress,0,100);
+        let effect = if active >= 0 && active < deck.slides.len { deck.slides[active].transition } else { pptx::TRANS_NONE };
+        let dx = if effect == pptx::TRANS_PUSH { sw * (100-progress) / 100 } else { 0 };
+        slide_card(c, deck, active, sx+dx, sy, sw, sh, pal);
+        if effect == pptx::TRANS_FADE && progress < 100 {
+            raster::fill_rect(c,sx,sy,sw,sh,raster::rgba(0,0,0,((100-progress)*255/100) as u8));
+        }
+        if presenter && active >= 0 && active < deck.slides.len {
+            let w = spec.width-stage;
+            raster::fill_rect(c,stage,0,w,spec.height,pal.panel);
+            let pw = min(w-24,max(1,trunc((spec.height/3)*aspect) as i64));
+            let ph = min(spec.height/3,max(1,trunc(pw/aspect) as i64));
+            if active+1 < deck.slides.len {
+                raster::draw_text(c,stage+12,14,if spec.english { "Next" } else { "下一页" },13,pal.ink);
+                slide_card(c,deck,active+1,stage+12,40,pw,ph,pal);
+            } else {
+                raster::draw_text(c,stage+12,14,if spec.english { "Last slide" } else { "最后一页" },13,pal.ink);
+            }
+            raster::draw_text(c,stage+12,ph+58,if spec.english { "Notes" } else { "演讲者备注" },13,pal.accent);
+            let g = SlideGeometry { notes_left: stage, notes_top: ph+52, notes_width: w, notes_height: spec.height-ph-52, .. };
+            draw_notes(c,deck.slides[active].notes[..],g,spec,pal);
+        }
         // Translucent bottom-left floating slideshow control bar
         let pill_w = 216;
         let pill_h = 30;
         let px = 18;
         let py = max(8, spec.height - 44);
         raster::fill_rounded_rect(c, px, py, pill_w, pill_h, 15, raster::rgba(20, 24, 32, 190));
-        raster::stroke_rect(c, px, py, pill_w, pill_h, 1, raster::rgba(255, 255, 255, 50));
+
         let info = str("◀   ", min(active + 1, deck.slides.len), " / ", deck.slides.len,
                        if spec.english { "   ▶   Esc Exit" } else { "   ▶   Esc 退出" });
-        raster::draw_text(c, px + 16, py + 8, info[..], 12, raster::rgb(241, 245, 249));
+        raster::button_text(c,px,py,pill_w,pill_h,info[..],12,raster::rgb(241,245,249));
         return true;
     }
     let lo = office_layout(spec.width, spec.height, spec.ribbon_collapsed, kgpui_theme::SURFACE_PRESENTATION);
@@ -551,7 +613,7 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
                 }
                 if rows.add_top >= 0 && rows.add_top + 34 <= rail_bottom {
                     raster::stroke_rect(c,inset+26,rows.add_top,outer-31,34,1,pal.line_strong);
-                    ribbon_caption(c,rail/2+10,rows.add_top+10,if spec.english { "+ New Slide" } else { "+  添加幻灯片" },10,pal.muted);
+                    raster::button_text(c,inset+26,rows.add_top,outer-31,34,if spec.english { "+ New Slide" } else { "+  添加幻灯片" },10,pal.muted);
                 }
             }
             if deck.slides.len > max(1, rows.end - rows.start) {
@@ -571,8 +633,8 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
                 let t2 = if spec.english { "Outline" } else { "大纲" };
                 let c1 = if spec.rail_mode == PRES_RAIL_THUMBS { pal.accent } else { pal.muted };
                 let c2 = if spec.rail_mode == PRES_RAIL_OUTLINE { pal.accent } else { pal.muted };
-                raster::draw_text(c, 8 + (hw - raster::measure_canvas_text(c, t1, 11)) / 2, py + 5, t1, 11, c1);
-                raster::draw_text(c, 8 + hw + (hw - raster::measure_canvas_text(c, t2, 11)) / 2, py + 5, t2, 11, c2);
+                raster::button_text(c, 8, py+1, hw, 22, t1, 11, c1);
+                raster::button_text(c, 8+hw, py+1, hw, 22, t2, 11, c2);
             }
         }
         let g = slide_geometry(spec,deck);
@@ -591,7 +653,7 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
             raster::fill_rect(c,19,wy+19,12,1,pal.ink);
             raster::fill_rect(c,21,wy+16,8,1,pal.ink);
             let selected = str(if spec.english { "Slide " } else { "幻灯片 " },min(active+1,deck.slides.len));
-            raster::draw_text_clipped(c,38,wy+16,selected[..],10,pal.ink,38,wy+10,80,wy+39);
+            raster::button_text(c,34,wy+8,46,32,selected[..],10,pal.ink);
         }
         if outline > 0 {
             slide_panel(c,left,y,outline-12,ch,6,pal.line,pal.panel);
@@ -618,7 +680,7 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
                 raster::draw_text(c,tx,y+ch+15,dimensions[..],9,pal.muted);
                 raster::fill_rounded_rect(c,ox,y+ch+13,ow,22,5,pal.line);
                 raster::fill_rounded_rect(c,ox+1,y+ch+14,ow-2,20,4,pal.panel);
-                raster::draw_text(c,ox+21,y+ch+16,amount[..],11,pal.muted);
+                raster::button_text(c,ox+19,y+ch+13,ow-19,22,amount[..],11,pal.muted);
                 let mid = y+ch+23;
                 for shift in 3 {
                     raster::draw_line(c,ox+7,mid+shift*2-1,ox+12,mid+shift*2+1,pal.muted);
@@ -698,6 +760,6 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
 
 // The slide importer converts EMU to 96-dpi logical units.
 fn slide_inches(units: f64) -> u8[>..] {
-    let hundredths = (units*100.0/96.0+0.5) as i64;
+    let hundredths = trunc(units*100.0/96.0+0.5) as i64;
     return str(hundredths/100,".",if hundredths%100 < 10 { "0" } else { "" },hundredths%100);
 }

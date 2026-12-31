@@ -77,6 +77,9 @@ struct EvidenceRegion {
 struct AnnoOp {
     is_add: bool = true,
     anno_index: i64 = 0,
+    is_text: bool = false,
+    old_text: u8[..256] = "",
+    new_text: u8[..256] = "",
 }
 
 struct PdfOutlineItem {
@@ -287,6 +290,61 @@ fn read_page_fonts(raw: const u8[:], page_dict: const u8[:], doc: const PdfDocum
 
 // Resolve page contents through /Kids and /Contents. No scan through raw
 // stream bytes, which can contain images, fonts or even literal /Page tokens.
+// Standard PDF stream filters, applied in array order. Reject extra filters
+// and arbitrary PDF syntax before exporting a stream to a new document.
+fn content_filters(filter: const u8[:]) -> i64 {
+    if filter.len == 0 { return 0; }
+    if filter == "/FlateDecode" { return 1; }
+    if filter == "/ASCII85Decode" { return 2; }
+    if filter.len < 2 || filter[0] != '[' || filter[filter.len-1] != ']' { return -1; }
+    var flags = 0;
+    var pos = skip_ws(filter,1);
+    while pos < filter.len-1 {
+        if filter[pos] != '/' { return -1; }
+        let end = word_end(filter,pos+1);
+        let name = filter[pos..end];
+        if name == "/ASCII85Decode" && flags == 0 { flags = 2; }
+        else if name == "/FlateDecode" && (flags & 1) == 0 { flags += 1; }
+        else { return -1; }
+        pos = skip_ws(filter,end);
+    }
+    if pos != filter.len-1 || flags == 0 { return -1; }
+    return flags;
+}
+
+fn ascii85_decode(src: const u8[:], limit: i64, out: u8[>..]&) -> bool {
+    out.clear();
+    var value: i64 = 0;
+    var digits = 0;
+    for i in src.len {
+        let ch = src[i];
+        if is_pdf_ws(ch) { continue; }
+        if ch == 'z' {
+            if digits != 0 || out.len+4 > limit { return false; }
+            out.resize(out.len+4,0);
+            continue;
+        }
+        let last = ch == '~';
+        if last {
+            if i+1 >= src.len || src[i+1] != '>' || digits == 1 { return false; }
+            for tail in src[i+2..] { if !is_pdf_ws(tail) { return false; } }
+            if digits == 0 { return true; }
+            for j in 5-digits { value = value*85+84; }
+        } else {
+            if ch < '!' || ch > 'u' { return false; }
+            value = value*85 + ch - 33;
+            digits++;
+            if digits < 5 { continue; }
+        }
+        if value > 4294967295 || out.len+digits-1 > limit { return false; }
+        for j in digits-1 { out.push(((value >> (24-8*j)) & 255) as! u8); }
+        if last { return true; }
+        value = 0;
+        digits = 0;
+    }
+    return false;
+}
+
 fn read_contents(raw: const u8[:], ids: const i64[:], doc: PdfDocument&, xobjects: const PdfXObjectRef[:] = NO_XOBJECTS[..],
                  fonts: const FontCMap[:] = NO_FONTS[..], cmap_entries: const CMapEntry[:] = NO_CMAP_ENTRIES[..],
                  cmap_utf8: const u8[:] = "") -> bool {
@@ -307,13 +365,18 @@ fn read_contents(raw: const u8[:], ids: const i64[:], doc: PdfDocument&, xobject
         let bytes = raw[p..p+n];
         let filter = field(dict,"/Filter");
         let page_idx = doc.pages.len;
-        if filter == "/FlateDecode" {
-            if !inflate_zlib(bytes, FLATE_DEFAULT_MAX_OUT, inflated) { return false; }
+        let filters = content_filters(filter);
+        if filters < 0 { return false; }
+        var decoded: u8[>..] = [];
+        if (filters & 2) != 0 && !ascii85_decode(bytes,FLATE_DEFAULT_MAX_OUT,decoded) { return false; }
+        let payload = if (filters & 2) != 0 { decoded[..] } else { bytes };
+        if (filters & 1) != 0 {
+            if !inflate_zlib(payload, FLATE_DEFAULT_MAX_OUT, inflated) { return false; }
             doc.flate_streams_decoded++;
             let _, _ = parse_content_stream(inflated[..], page_idx, doc.text_pool, doc.draw_cmds, doc.cmd_text_pool, xobjects, fonts, cmap_entries, cmap_utf8);
-        } else if filter.len == 0 {
-            let _, _ = parse_content_stream(bytes,page_idx,doc.text_pool,doc.draw_cmds,doc.cmd_text_pool, xobjects, fonts, cmap_entries, cmap_utf8);
-        } else { return false; }
+        } else {
+            let _, _ = parse_content_stream(payload,page_idx,doc.text_pool,doc.draw_cmds,doc.cmd_text_pool, xobjects, fonts, cmap_entries, cmap_utf8);
+        }
         if doc.text_pool.len > 67108864 || doc.draw_cmds.len > 1000000 { return false; }
     }
     return true;
@@ -668,6 +731,14 @@ fn set_free_text(doc: PdfDocument&, page: i64, id: i64, text: const u8[:]) -> bo
             if other.id != id && other.object_id == a.object_id { return false; }
         }
     }
+    if a.text[..] == text { return true; }
+    if doc.undo_ops.len < 64 {
+        var op = AnnoOp { anno_index: index, is_text: true, .. };
+        op.old_text.append(a.text[..]);
+        op.new_text.append(text);
+        doc.undo_ops.push(op);
+    }
+    doc.redo_ops.clear();
     a.text.clear();
     a.text.append(text);
     a.text_changed = true;
@@ -697,7 +768,13 @@ fn undo_annotation(doc: PdfDocument&) -> bool {
     let op = doc.undo_ops[doc.undo_ops.len - 1];
     doc.undo_ops.pop();
     var a = doc.annotations[op.anno_index];
-    a.deleted = op.is_add; // undoing an add deletes; undoing a delete restores
+    if op.is_text {
+        a.text.clear();
+        a.text.append(op.old_text[..]);
+        a.text_changed = true;
+    } else {
+        a.deleted = op.is_add; // undoing an add deletes; undoing a delete restores
+    }
     doc.annotations[op.anno_index] = a;
     if doc.redo_ops.len < 64 { doc.redo_ops.push(op); }
     doc.dirty = true;
@@ -709,7 +786,13 @@ fn redo_annotation(doc: PdfDocument&) -> bool {
     let op = doc.redo_ops[doc.redo_ops.len - 1];
     doc.redo_ops.pop();
     var a = doc.annotations[op.anno_index];
-    a.deleted = !op.is_add;
+    if op.is_text {
+        a.text.clear();
+        a.text.append(op.new_text[..]);
+        a.text_changed = true;
+    } else {
+        a.deleted = !op.is_add;
+    }
     doc.annotations[op.anno_index] = a;
     if doc.undo_ops.len < 64 { doc.undo_ops.push(op); }
     doc.dirty = true;

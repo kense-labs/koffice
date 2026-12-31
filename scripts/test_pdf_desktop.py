@@ -96,6 +96,23 @@ def exercise(path):
     a, b, c = (420, 0, ["Page 1"]), (421, 90, ["Page 2"]), (422, 180, ["Page 3"])
     original = [a, b, c]
     cases = []
+    path.write_bytes(source)
+    viewer = [journeys.APP, "--pdf-read-only", "--open", path]
+    for width in ("375", "1280"):
+        state = json.loads(subprocess.check_output([*viewer, "--width", width], cwd=path.parent, timeout=30))
+        require(state["pdfReadOnly"] and not state["dirty"] and state["pdfPages"] == 3
+                and state["saveCount"] == 0, "incorrect PDF viewer state")
+    other = path.with_suffix(".md")
+    other.write_text("Alpha")
+    script = path.with_suffix(".json")
+    script.write_text(json.dumps([dict(action="rotate_pdf", delta=90), SAVE]))
+    for cmd in ([*viewer, "--script", script], [*viewer, "--open", other],
+                [journeys.APP, "--pdf-read-only", "--open", other]):
+        result = subprocess.run(cmd, cwd=path.parent, capture_output=True, timeout=30)
+        require(result.returncode != 0 and b"--pdf-read-only" in result.stderr
+                and path.read_bytes() == source and other.read_bytes() == b"Alpha", "viewer boundary")
+    cases.append("read-only-viewer")
+
 
     def check(name, actions, pages, saves, page=1, *, resume=False, same=False):
         if not resume:

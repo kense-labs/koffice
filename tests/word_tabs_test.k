@@ -52,7 +52,7 @@ fn test_word_heading_navigation_and_ruler_hit_testing() {
     writer::add_heading(doc,1,"First");
     for _ in 70 { writer::add_paragraph(doc,"body",24); }
     writer::add_heading(doc,2,"Last");
-    var spec = koffice_surface::DocumentSurfaceSpec { width: 375, height: 720, ribbon_tab: 3, show_ruler: true, .. };
+    var spec = koffice_surface::DocumentSurfaceSpec { width: 375, height: 720, show_ruler: true, ribbon_tab: 3, .. };
     let c = raster::Canvas { .. };
     assert(koffice_surface::word_heading_target(doc,0,true) == 1);
     assert(koffice_surface::word_heading_target(doc,1,true) == 72);

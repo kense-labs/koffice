@@ -123,7 +123,7 @@ fn pdf_search_bar(c: raster::Canvas&, spec: PdfSurfaceSpec) {
     raster::draw_text_clipped(c,x+24,y+6,label,13,p.body,x+20,y,end,y+30);
     if s.query.len > 0 {
         raster::draw_text_clipped(c,end,y+7,str(s.current," / ",s.count),12,p.body,end,y,x+w-72,y+30);
-        raster::draw_text(c,x+w-65,y+5,"×",14,p.body);
+        raster::button_text(c,x+w-72,y,24,30,"×",14,p.body);
     }
     let ink = if s.count > 0 { p.ink } else { p.muted };
     // The bundled fonts lack U+2303 and U+2304. Center each chevron in its 24-point target.
@@ -144,9 +144,19 @@ const PDF_ORG_NAV: i64 = 6;
 const PDF_ORG_CLOSE: i64 = 7;
 const PDF_ORG_ROTATE: i64 = 8;
 const PDF_ORG_INSERT: i64 = 9;
+const PDF_ORG_EXTRACT: i64 = 10;
+const PDF_ORG_SPLIT: i64 = 11;
+const PDF_ORG_MERGE: i64 = 12;
+
+// Tighten row spacing in short windows. Hit testing uses the same layout.
+fn organizer_row(y: i64, height: i64) -> i64 {
+    if height >= 289 { return y; }
+    return 74 + (y-87)/41*33;
+}
 
 fn pdf_organizer_button(width: i64, action: i64) -> i64,i64,i64 {
     let x = (width-308)/2;
+    if action >= PDF_ORG_EXTRACT { return x+12+96*(action-PDF_ORG_EXTRACT),251,92; }
     if action == PDF_ORG_INSERT { return x+12,210,284; }
     if action == PDF_ORG_PREV { return x+12,87,62; }
     if action == PDF_ORG_NEXT { return x+234,87,62; }
@@ -156,11 +166,12 @@ fn pdf_organizer_button(width: i64, action: i64) -> i64,i64,i64 {
     return x+12+96*(action-PDF_ORG_EARLIER),128,92;
 }
 
-fn pdf_organizer_hit(width: i64, x: i64, y: i64) -> i64 {
+fn pdf_organizer_hit(width: i64, x: i64, y: i64, height: i64 = 800) -> i64 {
     let left = (width-308)/2;
-    if x < left || x >= left+308 || y < 44 || y >= 248 { return PDF_ORG_CLOSE; }
-    for i in PDF_ORG_INSERT {
-        let bx,by,bw = pdf_organizer_button(width,i+1);
+    if x < left || x >= left+308 || y < 44 || y >= organizer_row(251,height)+38 { return PDF_ORG_CLOSE; }
+    for i in PDF_ORG_MERGE {
+        let bx,row,bw = pdf_organizer_button(width,i+1);
+        let by = organizer_row(row,height);
         if x >= bx && x < bx+bw && y >= by && y < by+28 { return i+1; }
     }
     return 0;
@@ -178,6 +189,8 @@ fn pdf_organizer_enabled(action: i64, doc: const pdf::PdfDocument&, confirm: boo
     }
     if action == PDF_ORG_PREV { return page > 0; }
     if action == PDF_ORG_NEXT { return page+1 < count; }
+    if action == PDF_ORG_EXTRACT || action == PDF_ORG_MERGE { return doc.valid && doc.insert_allowed && count > 0; }
+    if action == PDF_ORG_SPLIT { return doc.valid && doc.insert_allowed && page+1 < count; }
     if action == PDF_ORG_INSERT { return pdf::can_insert_blank_page(doc); }
     if action == PDF_ORG_ROTATE { return doc.insert_allowed; }
     return action == PDF_ORG_NAV;
@@ -188,27 +201,32 @@ fn pdf_organizer(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfDo
     let en = spec.english;
     let confirm = spec.confirm_delete;
     let x = (spec.width-308)/2;
-    raster::fill_rounded_rect(c,x,44,308,204,8,p.line_strong);
-    raster::fill_rounded_rect(c,x+1,45,306,202,7,p.panel);
+    let h = min(spec.height,organizer_row(251,spec.height)+38)-44;
+    raster::fill_rounded_rect(c,x,44,308,h,8,p.line_strong);
+    raster::fill_rounded_rect(c,x+1,45,306,h-2,7,p.panel);
     let title = if confirm { if en { "Delete the selected page?" } else { "确定删除选中的页面？" } }
         else if en { "Organize PDF pages" } else { "整理 PDF 页面" };
-    raster::draw_text(c,x+12,55,title,15,p.ink);
+    raster::draw_text(c,x+12,if spec.height < 289 { 49 } else { 55 },title,15,p.ink);
     let counter = str(doc.active_page+1," / ",doc.pages.len);
-    raster::draw_text(c,x+154-raster::measure_canvas_text(c,counter[..],14)/2,92,counter[..],14,p.ink);
-    let labels: const u8[:][9] = [
+    raster::button_text(c,x+74,organizer_row(87,spec.height),160,28,counter[..],14,p.ink);
+    let labels: const u8[:][12] = [
         if en { "Prev" } else { "上一页" }, if en { "Next" } else { "下一页" },
         if en { "Earlier" } else { "前移" }, if en { "Later" } else { "后移" },
         if confirm { if en { "Confirm" } else { "确认删除" } } else if en { "Delete" } else { "删除" },
         if en { "Thumbnails" } else { "切换缩略图" }, if en { "Cancel" } else { "取消" },
         if en { "Rotate right" } else { "向右旋转" },
-        if en { "Insert blank page after selection" } else { "在所选页后插入空白页" }
+        if en { "Insert blank page after selection" } else { "在所选页后插入空白页" },
+        if en { "Extract page" } else { "提取当前页" },
+        if en { "Split after" } else { "从此页后拆分" },
+        if en { "Merge PDF…" } else { "合并 PDF…" }
     ];
-    for i in PDF_ORG_INSERT {
-        let bx,by,bw = pdf_organizer_button(spec.width,i+1);
+    for i in PDF_ORG_MERGE {
+        let bx,row,bw = pdf_organizer_button(spec.width,i+1);
+        let by = organizer_row(row,spec.height);
         let enabled = pdf_organizer_enabled(i+1,doc,confirm);
         let ink = if !enabled { p.muted } else if i+1 == PDF_ORG_DELETE { p.red } else { p.ink };
         raster::fill_rounded_rect(c,bx,by,bw,28,6,if enabled { p.panel_strong } else { p.panel_soft });
-        raster::draw_text(c,bx+(bw-raster::measure_canvas_text(c,labels[i],12))/2,by+6,labels[i],12,ink);
+        raster::button_text(c,bx,by,bw,28,labels[i],12,ink);
     }
 }
 
@@ -241,8 +259,7 @@ fn pdf_edit_tools(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
         let fl = if spec.english { "File" } else { "文件" };
         let crimson = if p.dark { raster::hex(0xEF5350) } else { raster::hex(0xD93829) };
         raster::fill_rounded_rect(c, 8, 7, 52, 26, 6, crimson);
-        let flw = raster::measure_canvas_text(c, fl, 12);
-        raster::draw_text(c, 8 + (52 - flw) / 2, 13, fl, 12, raster::rgb(255, 255, 255));
+        raster::button_text(c, 8, 7, 52, 26, fl, 12, raster::rgb(255, 255, 255));
     }
     let save_x = if w > 960 || w <= 480 { 67 } else { 8 };
     raster::fill_rounded_rect(c,save_x,5,67,30,8,p.line_strong);
@@ -250,17 +267,18 @@ fn pdf_edit_tools(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
     if spec.save_failed || spec.saved {
         let message = if spec.save_failed { if spec.english { "Save failed" } else { "保存失败" } }
             else if spec.english { "Saved" } else { "已保存" };
-        let status_x = save_x + (67-raster::measure_canvas_text(c,message,11))/2;
-        raster::draw_text_clipped(c,status_x,12,message,11,if spec.save_failed { p.red } else { p.body },save_x,5,save_x+67,35);
+        raster::button_text(c,save_x,5,67,30,message,11,if spec.save_failed { p.red } else { p.body });
     } else {
-        raster::draw_icon(c,raster::ICON_SAVE,save_x+10,12,14,p.body);
-        raster::draw_text(c,save_x+30,10,if spec.english { "Save" } else { "保存" },13,p.body);
+        // Ten visible icon pixels plus six pixels of spacing. The icon's
+        // outline begins two pixels inside its 14 px square.
+        let margin = raster::button_text(c,save_x,5,67,30,if spec.english { "Save" } else { "保存" },13,p.body,false,false,16);
+        raster::draw_icon(c,raster::ICON_SAVE,save_x+margin-2,13,14,p.body);
     }
     if w <= 480 {
         raster::draw_icon(c, raster::ICON_HIGHLIGHT, 157, 13, 14, p.body);
         raster::fill_rounded_rect(c, 192, 6, 30, 30, 8, p.panel_strong);
         raster::fill_rect(c, 198, 16, 18, 9, raster::hex(0xFFF0BE));
-        raster::draw_text(c, 242, 11, "...", 14, p.body);
+        raster::button_text(c, 230, 5, 36, 30, "...", 14, p.body);
         return;
     }
     let delta = save_x - 67;
@@ -284,13 +302,13 @@ fn pdf_edit_tools(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
             raster::draw_line(c,x+21,17,x+15,18,p.ink);
             raster::draw_line(c,x+15,18,x+14,24,p.ink);
         } else if i == 3 {
-            raster::draw_text(c,x+11,8,"S",14,p.body);
+            raster::button_text(c,x,3,30,30,"S",14,p.body);
             raster::fill_rect(c,x+9,17,12,1,p.body);
         } else if i == 4 {
             raster::draw_line(c,x+8,24,x+20,11,p.body);
             raster::draw_line(c,x+11,24,x+22,13,p.body);
         } else if i == 5 {
-            raster::draw_text(c,x+11,8,"T",14,p.body);
+            raster::button_text(c,x,3,30,30,"T",14,p.body);
         } else { raster::draw_icon(c,icons[i],x+8,11,14,p.body); }
     }
     if long_bar {
@@ -376,6 +394,10 @@ fn pdf_toolbar(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfDocu
     raster::fill_rect(c,0,0,w,39,p.panel);
     raster::fill_rect(c,0,39,w,1,p.line_strong);
     if !spec.readonly { pdf_edit_tools(c,spec,doc); }
+    else if w < 640 {
+        raster::button_text(c,8,5,36,30,"‹",15,p.body);
+        raster::button_text(c,44,5,36,30,"›",15,p.body);
+    }
     if w <= 480 {
         raster::fill_rect(c, 0, 39, w, 37, p.panel);
         pdf_search_bar(c,spec);
@@ -385,13 +407,13 @@ fn pdf_toolbar(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfDocu
     }
     if w >= 640 {
         let back,next,size = pdf_page_buttons(w);
-        raster::draw_text(c,back+size/2-2,9,"‹",15,p.muted);
-        raster::draw_text(c,next+size/2-3,9,"›",15,p.muted);
+        raster::button_text(c,back,5,size,30,"‹",15,p.muted);
+        raster::button_text(c,next,5,size,30,"›",15,p.muted);
     }
     if w >= 900 {
         let right = w-351;
         raster::fill_rounded_rect(c,right+32,5,38,30,8,p.panel_soft);
-        raster::draw_text(c,right+47,10,str(doc.active_page+1),13,p.ink);
+        raster::button_text(c,right+32,5,38,30,str(doc.active_page+1),13,p.ink);
         raster::draw_text(c,right+73,10,str("/ ",doc.pages.len),13,p.muted);
         raster::fill_rect(c,right+138,5,1,30,p.line);
         raster::draw_text(c,right+155,10,str("−    ",zoom,"%    +"),13,p.body);
@@ -932,7 +954,7 @@ fn render_pdf_surface(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::
             // WPS-style Thumbnail Panel Header + Close "×"
             let thdr = if spec.english { "Thumbnails" } else { "缩略图" };
             raster::draw_text(c, 44, 46, thdr, 12, pal.ink);
-            raster::draw_text(c, rail.width - 20, 45, "×", 14, pal.muted);
+            raster::button_text(c, rail.width - 28, 40, 24, 24, "×", 14, pal.muted);
             raster::fill_rect(c, 36, 66, rail.width - 37, 1, pal.line);
 
             let pane_w = max(48, rail.width - 48);
@@ -998,7 +1020,7 @@ fn render_pdf_surface(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::
         if spec.english { "Fit Page" } else { "适合整页" }
     };
     if spec.width >= 520 {
-        raster::draw_text(c, 140, sy + 7, fit_lbl, 11, pal.muted);
+        raster::button_text(c, 130, sy + 4, 78, 20, fit_lbl, 11, pal.muted);
     }
     if spec.width >= 640 {
         let modes: const u8[:][3] = if spec.english { ["Single", "Scroll", "2-Page"] } else { ["单页", "连续", "双页"] };
@@ -1007,8 +1029,7 @@ fn render_pdf_surface(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::
             let mx = 214 + mi * 46;
             let act = mi == spec.view_mode;
             if act { raster::fill_rounded_rect(c, mx, sy + 4, 42, 20, 4, pal.panel_strong); }
-            let mlw = raster::measure_canvas_text(c, modes[mi], 11);
-            raster::draw_text(c, mx + (42 - mlw) / 2, sy + 7, modes[mi], 11, if act { ring } else { pal.muted });
+                raster::button_text(c, mx, sy + 4, 42, 20, modes[mi], 11, if act { ring } else { pal.muted });
         }
     }
     if spec.width >= 720 {
@@ -1017,7 +1038,7 @@ fn render_pdf_surface(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::
             raster::fill_rounded_rect(c, 362, sy + 4, 72, 20, 4, raster::hex(0xD1FAE5));
         }
         raster::fill_rounded_rect(c, 368, sy + 11, 6, 6, 3, if spec.eye_care { raster::hex(0x16A34A) } else { pal.muted });
-        raster::draw_text(c, 378, sy + 7, ec_lbl, 11, if spec.eye_care { raster::hex(0x15803D) } else { pal.muted });
+        raster::button_text(c, 374, sy + 4, 60, 20, ec_lbl, 11, if spec.eye_care { raster::hex(0x15803D) } else { pal.muted });
     }
     draw_status_zoom(c, spec.width, sy, trunc(scale * 100.0 + 0.5) as i64, pal,
                      if pal.dark { raster::hex(0xEF5350) } else { raster::hex(0xD93829) }, spec.width <= 420);

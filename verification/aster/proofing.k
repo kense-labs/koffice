@@ -56,13 +56,12 @@ fn main() {
         assert(raster::init(reference,box.width,65,palette.panel));
         raster::draw_text(reference,16,14,title,15,palette.ink);
         let close = "Close";
-        raster::draw_text(reference,box.width-40-raster::measure_canvas_text(reference,close,13)/2,11,close,13,palette.blue);
+        raster::button_text(reference,box.width-68,4,56,29,close,13,palette.blue);
         // The new button overlaps the bottom of the previous title-only crop.
         // Keep comparing the entire crop and include the button and its label.
         raster::fill_rounded_rect(reference,box.width-102,35,86,26,5,palette.panel_strong);
         let button = "From style";
-        raster::draw_text(reference,box.width-59-raster::measure_canvas_text(reference,button,12)/2,
-                          40,button,12,palette.ink);
+        raster::button_text(reference,box.width-102,35,86,26,button,12,palette.ink);
         var ink = 0;
         var button_ink = 0;
         var close_ink = 0;

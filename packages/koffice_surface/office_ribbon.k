@@ -19,8 +19,8 @@ fn office_layout(w: i64, h: i64, collapsed: bool, surface: i64) -> kgpui_layout:
 }
 
 fn ribbon_caption(c: raster::Canvas&, x: i64, y: i64, txt: const u8[:], size: i64, color: raster::Rgba) {
-    let width = raster::measure_canvas_text(c, txt, size);
-    raster::draw_text(c, x - width / 2, y, txt, size, color);
+    let half = (raster::measure_canvas_text(c,txt,size)+1)/2+2;
+    raster::button_text(c,x-half,y-2,2*half,size+6,txt,size,color);
 }
 
 const BUTTON_DELETE: i64 = -2;
@@ -62,7 +62,7 @@ fn ribbon_button(c: raster::Canvas&, x: i64, icon: i64, txt: const u8[:], p: kgp
 
 fn ribbon_input(c: raster::Canvas&, x: i64, y: i64, w: i64, h: i64, txt: const u8[:], p: kgpui_theme::Palette) {
     raster::fill_rounded_rect(c, x, y, w, h, 8, p.panel_soft);
-    raster::draw_text(c, x + 8, y + (h - 15) / 2, txt, 13, p.ink);
+    raster::button_text(c,x+2,y,w-20,h,txt,13,p.ink);
     raster::draw_line(c, x + w - 15, y + h / 2 - 2, x + w - 12, y + h / 2 + 1, p.muted);
     raster::draw_line(c, x + w - 12, y + h / 2 + 1, x + w - 9, y + h / 2 - 2, p.muted);
 }
@@ -226,7 +226,7 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
             let lw = raster::measure_canvas_text(c, label, 13);
             if tx + lw >= w - 124 { break; }
             let is_act = pos == active_tab;
-            raster::draw_text(c, tx, 10, label, 13, if is_act { accent } else { p.body });
+            raster::button_text(c, tx-8, 0, lw+16, 36, label, 13, if is_act { accent } else { p.body });
             if is_act { raster::fill_rect(c, tx, 32, lw, 2, accent); }
             tx += lw + 21;
         }
@@ -234,8 +234,7 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
     if w >= 680 {
         let fl = if english { "File" } else { "文件" };
         raster::fill_rounded_rect(c, w - 116, 6, 52, 24, 5, accent);
-        let flw = raster::measure_canvas_text(c, fl, 12);
-        raster::draw_text(c, w - 116 + (52 - flw) / 2, 11, fl, 12, raster::rgb(255, 255, 255));
+        raster::button_text(c, w - 116, 6, 52, 24, fl, 12, raster::rgb(255, 255, 255));
         raster::draw_icon(c, raster::ICON_SAVE, w - 54, 11, 14, p.muted);
     }
     let dy = if collapsed { -2 } else { 2 };
@@ -262,7 +261,7 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
             raster::draw_line(c, 575, 53, 588, 60, p.accent);
             raster::draw_line(c, 588, 60, 575, 67, p.accent);
             raster::draw_line(c, 575, 53, 575, 67, p.accent);
-            ribbon_caption(c, 580, 72, if english { "Play" } else { "放映" }, 10, p.accent);
+            raster::button_text(c,554,68,52,17, if english { "Play" } else { "放映" }, 10, p.accent);
             ribbon_caption(c, 580, 95, if english { "Show" } else { "演示" }, 9, p.muted);
         }
         if w >= 920 {
@@ -270,7 +269,7 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
             // Insert TextBox & Shape
             raster::fill_rounded_rect(c, 626, 46, 56, 38, 6, p.panel_soft);
             raster::stroke_rect(c, 646, 51, 16, 12, 1, p.body);
-            raster::draw_text(c, 651, 52, "A", 10, p.body);
+            raster::button_text(c, 645, 49, 18, 16, "A", 10, p.body);
             ribbon_caption(c, 654, 70, if english { "Text Box" } else { "文本框" }, 9, p.body);
             raster::fill_rounded_rect(c, 688, 46, 56, 38, 6, p.panel_soft);
             raster::fill_rounded_rect(c, 708, 51, 16, 12, 3, p.accent);
@@ -310,7 +309,7 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
             raster::fill_rounded_rect(c, 1086, 48, 36, 30, 5, p.panel_soft);
             raster::draw_icon(c, raster::ICON_FILL_COLOR, 1098, 57, 12, p.accent);
             raster::fill_rounded_rect(c, 1128, 48, 52, 30, 5, p.panel_soft);
-            ribbon_caption(c, 1154, 57, if english { "Delete" } else { "删除" }, 11, p.red);
+            raster::button_text(c, 1128, 48, 52, 30, if english { "Delete" } else { "删除" }, 11, p.red);
             ribbon_caption(c, 1094, 95, if english { "Format" } else { "样式" }, 9, p.muted);
         }
         return;
@@ -351,10 +350,7 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
         raster::fill_rounded_rect(c, tx + 1, 45, 62, 46, 6, if is_act { p.panel_strong } else { p.panel_soft });
         let sz = if i == 1 { 14 } else if i == 2 { 12 } else { 11 };
         let clr = if i == 0 { p.ink } else if i == 3 { h3_blue } else { h_blue };
-        let lw = raster::measure_canvas_text(c, styles[i], sz);
-        let lx = tx + max(4, (64 - lw) / 2);
-        let ly = 44 + (48 - sz) / 2 - 1;
-        raster::draw_text_clipped(c, lx, ly, styles[i], sz, clr, tx + 2, 45, tx + 62, 90, i == 1 || i == 2, false);
+        raster::button_text(c,tx+2,44,60,48,styles[i],sz,clr,i == 1 || i == 2);
     }
     raster::draw_icon(c, raster::ICON_SEARCH, dx + 1140, 61, 14, p.muted);
     ribbon_caption(c, dx + 982, 95, if english { "Styles" } else { "样式" }, 9, p.muted);
@@ -370,8 +366,8 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
     for i in 3 { raster::draw_icon(c, raster::ICON_BOLD + i, fx + i * 28, fy, 12, p.muted); }
     raster::draw_icon(c, raster::ICON_STRIKETHROUGH, fx + 84, fy, 12, p.muted);
     raster::draw_icon(c, raster::ICON_FONT_COLOR, fx + 112, fy, 12, p.muted);
-    raster::draw_text(c, fx + 140, fy - 1, "x₂", 12, p.muted);
-    raster::draw_text(c, fx + 166, fy - 1, "x²", 12, p.muted);
+    raster::button_text(c,fx+134,fy-6,24,24, "x₂", 12, p.muted);
+    raster::button_text(c,fx+160,fy-6,24,24, "x²", 12, p.muted);
     raster::draw_icon(c, raster::ICON_TEXT_HIGHLIGHT, fx + 194, fy, 12, p.muted);
     // Paragraph bullets & numbering icons above alignment row
     raster::draw_icon(c, raster::ICON_BULLETS, dx + cuts[1] + 16, 48, 12, p.muted);
@@ -535,9 +531,9 @@ fn draw_status_zoom(c: raster::Canvas&, w: i64, y: i64, pct: i64, p: kgpui_theme
     if w < 320 && !compact { return; }
     let minus,left,plus,span = zoom_geometry(w,compact);
     let s = str(pct,"%");
-    raster::draw_text(c,minus,y+6,"−",13,p.muted);
+    raster::button_text(c,minus-12,y,24,28,"−",13,p.muted);
     raster::draw_text(c,left-37,y+6,s[..],12,p.muted);
-    raster::draw_text(c,plus,y+6,"+",13,p.muted);
+    raster::button_text(c,plus-12,y,24,28,"+",13,p.muted);
     raster::fill_rounded_rect(c,left,y+14,span,3,1,p.line_strong);
     let bar = clamp((pct-10)*span/300,1,span);
     raster::fill_rect(c,left,y+14,bar,3,color);

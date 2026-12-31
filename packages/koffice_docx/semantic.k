@@ -1198,7 +1198,7 @@ fn view_issues_json(book: const opc::Book&, out: u8[>..]&) -> bool {
     return true;
 }
 
-fn inspect_xml_part(book: const opc::Book&, part: const u8[:], inline_xml: bool, decoded: u8[>..]&, out: u8[>..]&) -> const u8[:] {
+fn inspect_xml_part(book: const opc::Book&, part: const u8[:], inline_xml: bool, decoded: u8[>..]&, out: u8[>..]&, mcp: bool = false) -> const u8[:] {
     out.clear();
     let clean = opc::normalize_part_key(part);
     if opc::index(book,part) < 0 { return "use.office.package_part_missing"; }
@@ -1210,16 +1210,19 @@ fn inspect_xml_part(book: const opc::Book&, part: const u8[:], inline_xml: bool,
     if !xml_dom::validate(decoded[..]) || !xml_dom::root_info(decoded[..],root_loc,root_ns) {
         return "use.office.xml_invalid";
     }
-    if inline_xml && !policy::raw_xml_size_ok(decoded.len) { return "use.office.raw_output_too_large"; }
+    if mcp && !policy::raw_xml_size_ok(data.len) { return "use.office.mcp_raw_result_too_large"; }
+    if !mcp && inline_xml && !policy::raw_xml_size_ok(decoded.len) { return "use.office.raw_output_too_large"; }
     let dig = sha256_hex(data);
-    out.append("{\"part\":{\"name\":");
+    if mcp { out.append("{\"part\":"); }
+    else { out.append("{\"part\":{\"name\":"); }
     json::format_string(out, str("/",clean));
     format(out,",\"byteLength\":",data.len,",\"sha256\":\"",dig[..],"\",\"encoding\":\"",encoding,"\",\"root\":{\"namespace\":");
     if root_ns.len == 0 { out.append("null"); }
     else { json::format_string(out,root_ns[..]); }
     out.append(",\"localName\":");
     json::format_string(out,root_loc[..]);
-    out.append("}}");
+    out.push('}');
+    if !mcp { out.push('}'); }
     if inline_xml {
         out.append(",\"xml\":");
         json::format_string(out,decoded[..]);

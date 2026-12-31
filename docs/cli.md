@@ -53,6 +53,10 @@ koffice validate result.xlsx --json
 
 一个 `--open` 打开一个标签，可重复传入。指定 `--json` 时读取 `data` 或 `error`。省略它时，`--open` 和 `--output-state` 保留桌面状态的原始 JSON 结构。桌面选项由 `koffice` 主程序处理，独立的 `koffice-cli` 兼容程序用于文件命令。
 
+用 `koffice --open review.pdf --pdf-read-only --gui` 打开单个本地 PDF。只读窗口可以翻页、查找和缩放，隐藏编辑工具，忽略保存快捷键。此选项不能与多文件、脚本或房间连接一起使用。状态中的 `pdfReadOnly` 表示当前窗口的查看模式。原文件的系统权限保持不变。
+
+在 `--gui` 下加 `--reduce-motion` 可关闭弹窗动画。系统已启用减少动态效果时，应用也会遵循该设置。桌面状态中的 `reducedMotion` 记录当前偏好，`lastTransitionMs` 记录上一次启动的动画时长，`transitionActive` 表示是否仍在播放。
+
 活动文件为文档、工作表或演示文稿时，`data.ribbon` 返回功能区状态。`collapsed` 表示已折叠，`scrollLeft` 和 `maxScrollLeft` 分别为当前和最大的水平偏移，单位为逻辑像素。折叠保留偏移。脚本可直接调用 `set_heading`、`format_text`、`copy_slide` 和 `paste_slide` 等动作，不需要先滚到按钮。
 
 多次传入 `--open` 时，最后打开的文件是活动标签。`data.tabs` 按打开顺序列出仍打开的文件，含 `index`、`name`、`path`、`surface`、`dirty`、`undoDepth` 和 `redoDepth`。用 `data.activeTab` 匹配 `index`，同名文件按完整的 `path` 核对。`path` 保留传入的路径，可以是相对路径。`save` 只写当前文件。

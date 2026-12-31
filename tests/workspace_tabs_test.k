@@ -40,9 +40,10 @@ fn test_file_strip_keeps_editor_pixels_and_marks_background_dirty_file_at_both_s
         assert(c.height == 400*scale && c.width == 640*scale && c.pixels.len == c.stride*c.height);
         assert(raster::get_pixel(c,0,y*scale-1).b == 203);
         let p = kgpui_theme::palette(ws.theme_mode,kgpui_theme::SURFACE_SPREADSHEET);
-        let dot = raster::get_pixel(c,167*scale,(y+17)*scale);
+        let bar = koffice_workspace::file_tabs(ws);
+        let dot = raster::get_pixel(c,(bar.inset+bar.stride-28)*scale,(y+17)*scale);
         assert(dot.r == p.accent.r && dot.g == p.accent.g && dot.b == p.accent.b);
-        let top = raster::get_pixel(c,185*scale,y*scale);
+        let top = raster::get_pixel(c,(bar.inset+bar.stride+1)*scale,y*scale);
         let selected = kgpui_theme::palette(ws.theme_mode,kgpui_theme::SURFACE_MARKDOWN);
         assert(top.r == selected.accent.r && top.g == selected.accent.g && top.b == selected.accent.b);
         for row in c.height { assert(c.pixels[row*c.stride] == 0); }

@@ -83,10 +83,10 @@ fn draw_word_tabs(c: raster::Canvas&, w: i64, en: bool, first: i64, active: i64,
         let label = if i == WORD_LAYOUT && w >= 960 {
             if en { "Page Layout" } else { "页面布局" }
         } else if en { labels[i] } else { zh[i] };
-        raster::draw_text(c,t.left[i]+9,10,label,13,if i == active { p.blue } else { p.body });
+        raster::button_text(c,t.left[i],0,t.right[i]-t.left[i],36,label,13,if i == active { p.blue } else { p.body });
         if i == active {
             let lw = raster::measure_canvas_text(c, label, 13);
-            raster::fill_rect(c, t.left[i] + 9, 32, lw, 2, p.blue);
+            raster::fill_rect(c, (t.left[i]+t.right[i]-lw)/2, 32, lw, 2, p.blue);
         }
     }
     if t.limit > 0 {
@@ -120,12 +120,14 @@ const WORD_PAGE_BREAK: i64 = 15;
 const WORD_ORIENTATION: i64 = 16;
 const WORD_EYE_CARE: i64 = 17;
 const WORD_OUTLINE_NAV: i64 = 18;
+const WORD_ACCEPT: i64 = 19;
+const WORD_REJECT: i64 = 20;
 
 fn word_tools(tab: i64) -> i64[6] {
     if tab == WORD_INSERT { return [WORD_PARAGRAPH,WORD_COMMENT,WORD_INSERT_TABLE,WORD_PAGE_BREAK,0,0]; }
     if tab == WORD_LAYOUT { return [WORD_FIT_WIDTH,WORD_FIT_PAGE,WORD_RULER,WORD_ORIENTATION,0,0]; }
     if tab == WORD_REFERENCES { return [WORD_PREVIOUS,WORD_NEXT,WORD_FIND,0,0,0]; }
-    if tab == WORD_REVIEW { return [WORD_COMMENTS,WORD_COMMENT,WORD_LANGUAGE,0,0,0]; }
+    if tab == WORD_REVIEW { return [WORD_COMMENTS,WORD_COMMENT,WORD_LANGUAGE,WORD_ACCEPT,WORD_REJECT,0]; }
     if tab == WORD_VIEW { return [WORD_ZOOM_OUT,WORD_ACTUAL,WORD_ZOOM_IN,WORD_EYE_CARE,WORD_OUTLINE_NAV,WORD_RULER]; }
     return [0;6];
 }
@@ -151,10 +153,10 @@ fn word_tool_hit(tab: i64, width: i64, x: i64, y: i64) -> i64 {
 }
 
 fn draw_word_tools(c: raster::Canvas&, w: i64, en: bool, tab: i64, p: kgpui_theme::Palette,
-                   enabled: bool[14], ruler: bool, comments: bool) {
-    let zh: const u8[:][19] = ["","分段","新建批注","适合页宽","整页","标尺","上一标题","下一标题","查找","批注窗格","校对语言","缩小","实际大小","放大","插入表格","分页符","纸张方向","护眼模式","导航窗格"];
-    let labels: const u8[:][19] = ["","Paragraph","Comment","Page width","One page","Ruler","Prev heading","Next heading","Find","Comments","Language","Zoom out","Actual size","Zoom in","Table","Page break","Orientation","Eye care","Outline"];
-    let symbols: const u8[:][19] = ["","¶","+","↔","□","","↑","↓","","","Aa","−","100%","+","⊞","—","▭","◉","☰"];
+                   enabled: bool[21], ruler: bool, comments: bool) {
+    let zh: const u8[:][21] = ["","分段","新建批注","适合页宽","整页","标尺","上一标题","下一标题","查找","批注窗格","校对语言","缩小","实际大小","放大","插入表格","分页符","纸张方向","护眼模式","导航窗格","接受修订","拒绝修订"];
+    let labels: const u8[:][21] = ["","Paragraph","Comment","Page width","One page","Ruler","Prev heading","Next heading","Find","Comments","Language","Zoom out","Actual size","Zoom in","Table","Page break","Orientation","Eye care","Outline","Accept change","Reject change"];
+    let symbols: const u8[:][21] = ["","¶","+","↔","□","","↑","↓","","","Aa","−","100%","+","⊞","—","▭","◉","☰","✓","×"];
     let span = word_tool_width(clamp(w,320,4096));
     let cap = if w >= 860 { 6 } else if w >= 720 { 5 } else { 3 };
     let tools = word_tools(tab);
@@ -162,7 +164,7 @@ fn draw_word_tools(c: raster::Canvas&, w: i64, en: bool, tab: i64, p: kgpui_them
         if tool == 0 || i >= cap { continue; }
         let left = 8+i*span;
         let mid = left+(span-4)/2;
-        let is_en = if tool < 14 { enabled[tool] } else { true };
+        let is_en = enabled[tool];
         let on = (tool == WORD_RULER && ruler) || (tool == WORD_COMMENTS && comments);
         let ink = if !is_en { p.muted } else if on { p.blue } else { p.ink };
         let icon = if is_en { p.blue } else { p.muted };
@@ -190,9 +192,9 @@ fn draw_word_tools(c: raster::Canvas&, w: i64, en: bool, tab: i64, p: kgpui_them
             raster::fill_rounded_rect(c, mid - 4, 55, 8, 8, 4, icon);
         } else {
             let text = symbols[tool];
-            raster::draw_text(c,mid-raster::measure_canvas_text(c,text,16)/2,48,text,16,icon);
+            raster::button_text(c,left,42,span-4,32,text,16,icon);
         }
         let label = if en { labels[tool] } else { zh[tool] };
-        raster::draw_text(c,mid-raster::measure_canvas_text(c,label,12)/2,78,label,12,ink);
+        raster::button_text(c,left,74,span-4,30,label,12,ink);
     }
 }

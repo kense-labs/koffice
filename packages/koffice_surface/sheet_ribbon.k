@@ -69,12 +69,13 @@ const SHEET_TOOL_FX_AVG: i64 = 54;
 const SHEET_TOOL_FX_IF: i64 = 55;
 const SHEET_TOOL_FX_COUNTIF: i64 = 56;
 const SHEET_TOOL_FIND: i64 = 57;
+const SHEET_TOOL_PIVOT: i64 = 58;
 
 fn sheet_tab_tools(tab: i64) -> i64[6] {
     if tab == SHEET_TAB_INSERT { return [SHEET_TOOL_INSERT_ROW, SHEET_TOOL_INSERT_COL, SHEET_TOOL_ADD_SHEET, SHEET_TOOL_DEL_ROW, SHEET_TOOL_DEL_COL, 0]; }
     if tab == SHEET_TAB_LAYOUT { return [SHEET_TOOL_FREEZE_ROW, SHEET_TOOL_FREEZE_COL, SHEET_TOOL_UNFREEZE, 0, 0, 0]; }
     if tab == SHEET_TAB_FORMULAS { return [SHEET_TOOL_FX_SUM, SHEET_TOOL_FX_AVG, SHEET_TOOL_FX_IF, SHEET_TOOL_FX_COUNTIF, SHEET_TOOL_RECALC, 0]; }
-    if tab == SHEET_TAB_DATA { return [SHEET_TOOL_SORT_ASC, SHEET_TOOL_SORT_DESC, SHEET_TOOL_AUTOFILTER, SHEET_TOOL_DEL_ROW, SHEET_TOOL_DEL_COL, 0]; }
+    if tab == SHEET_TAB_DATA { return [SHEET_TOOL_SORT_ASC, SHEET_TOOL_SORT_DESC, SHEET_TOOL_AUTOFILTER, SHEET_TOOL_DEL_ROW, SHEET_TOOL_DEL_COL, SHEET_TOOL_PIVOT]; }
     if tab == SHEET_TAB_REVIEW { return [SHEET_TOOL_FIND, SHEET_TOOL_RECALC, 0, 0, 0, 0]; }
     if tab == SHEET_TAB_VIEW { return [SHEET_TOOL_FREEZE_ROW, SHEET_TOOL_FREEZE_COL, SHEET_TOOL_UNFREEZE, SHEET_TOOL_CROSSHAIR, 0, 0]; }
     return [0; 6];
@@ -96,7 +97,6 @@ fn draw_sheet_tab_tools(c: raster::Canvas&, w: i64, p: kgpui_theme::Palette, eng
         if tool == 0 { continue; }
         let left = 10 + i * span;
         if left + span - 6 > w - 8 { break; }
-        let mid = left + (span - 6) / 2;
         let on = tool == SHEET_TOOL_CROSSHAIR && crosshair;
         if on { raster::fill_rounded_rect(c, left, 42, span - 6, 62, 6, p.panel_strong); }
         else { raster::fill_rounded_rect(c, left, 42, span - 6, 62, 6, p.panel_soft); }
@@ -108,6 +108,7 @@ fn draw_sheet_tab_tools(c: raster::Canvas&, w: i64, p: kgpui_theme::Palette, eng
             else if tool == SHEET_TOOL_DEL_COL { "-列" }
             else if tool == SHEET_TOOL_SORT_ASC { "A↓Z" }
             else if tool == SHEET_TOOL_SORT_DESC { "Z↓A" }
+            else if tool == SHEET_TOOL_PIVOT { "Σ" }
             else if tool == SHEET_TOOL_AUTOFILTER { "▼" }
             else if tool == SHEET_TOOL_FREEZE_ROW { "⊞" }
             else if tool == SHEET_TOOL_FREEZE_COL { "⊟" }
@@ -126,6 +127,7 @@ fn draw_sheet_tab_tools(c: raster::Canvas&, w: i64, p: kgpui_theme::Palette, eng
             else if tool == SHEET_TOOL_DEL_COL { if english { "Delete Col" } else { "删除列" } }
             else if tool == SHEET_TOOL_SORT_ASC { if english { "Sort A-Z" } else { "升序排序" } }
             else if tool == SHEET_TOOL_SORT_DESC { if english { "Sort Z-A" } else { "降序排序" } }
+            else if tool == SHEET_TOOL_PIVOT { if english { "Group sum" } else { "分组求和" } }
             else if tool == SHEET_TOOL_AUTOFILTER { if english { "AutoFilter" } else { "自动筛选" } }
             else if tool == SHEET_TOOL_FREEZE_ROW { if english { "Freeze Row" } else { "冻结首行" } }
             else if tool == SHEET_TOOL_FREEZE_COL { if english { "Freeze Col" } else { "冻结首列" } }
@@ -137,10 +139,8 @@ fn draw_sheet_tab_tools(c: raster::Canvas&, w: i64, p: kgpui_theme::Palette, eng
             else if tool == SHEET_TOOL_FX_IF { if english { "IF()" } else { "条件 IF" } }
             else if tool == SHEET_TOOL_FX_COUNTIF { if english { "COUNTIF()" } else { "计数 COUNTIF" } }
             else { if english { "Find" } else { "查找" } };
-        let sw = raster::measure_canvas_text(c, sym, 14);
-        raster::draw_text(c, mid - sw / 2, 52, sym, 14, p.accent);
-        let lw = raster::measure_canvas_text(c, lbl, 11);
-        raster::draw_text(c, mid - lw / 2, 79, lbl, 11, if on { p.accent } else { p.ink });
+        raster::button_text(c, left, 42, span-6, 34, sym, 14, p.accent);
+        raster::button_text(c, left, 76, span-6, 28, lbl, 11, if on { p.accent } else { p.ink });
     }
 }
 
@@ -309,7 +309,7 @@ fn draw_sheet_ribbon(c: raster::Canvas&, w: i64, p: kgpui_theme::Palette, englis
     for i in 4 {
         let fx = number + 60 + i * 25;
         if i == 3 { raster::fill_rounded_rect(c, fx, 50, 23, 24, 4, p.panel_soft); }
-        ribbon_caption(c, fx + 12, 56, formats[i], 12, if i == 3 { p.accent } else { p.muted });
+        raster::button_text(c, fx, 50, 23, 24, formats[i], 12, if i == 3 { p.accent } else { p.muted });
     }
     let labels: const u8[:][4] = if english { ["Clipboard","Font","Alignment","Number"] } else { ["剪贴板","字体","对齐","数字"] };
     for i in 4 {

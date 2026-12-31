@@ -705,8 +705,7 @@ fn draw_sheet_footer(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kg
             raster::fill_rect(c, tab_x + 8, tab_y + tab_h - 2, tab_w - 16, 2, pal.accent);
         }
         raster::fill_rect(c, tab_x, tab_y + 1, 1, tab_h - 1, edge);
-        raster::draw_text_clipped(c, tab_x + 14, tab_mid - 7, name, 11, if active { pal.accent } else { pal.ink },
-            tab_x + 4, tab_y + 1, tab_x + tab_w - 6, tab_y + tab_h, active, false);
+        raster::button_text(c,tab_x+4,tab_y+1,tab_w-8,tab_h-1,name,11,if active { pal.accent } else { pal.ink },active);
         tab_x += tab_w;
         start = pos + 1;
         si++;

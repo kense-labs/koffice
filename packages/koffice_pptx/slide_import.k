@@ -385,6 +385,12 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
                 deck.media_pool.append(raw);
             }
         }
+    } else if kind == pptx::ELEM_CHART {
+        let rid = attr_local_node(t,child(t,i,"chart",true),"id");
+        let target = related_by_id(book,part,rid[..]);
+        if starts_with(target[..],"ppt/charts/") {
+            read_columns(opc::read(book,target[..]),deck,at);
+        }
     } else if kind != pptx::ELEM_TABLE {
         let tx_body = child(t, i, "txBody");
         let ppr = child(t, tx_body, "pPr", true);
@@ -490,6 +496,14 @@ fn load(book: const opc::Book&, deck: pptx::PresentationDeck&) -> bool {
         var places: Placeholder[>..] = [];
         if !collect_places(book,master[..],places) || !collect_places(book,layout[..],places) { return false; }
         let slide = pptx::add_slide(deck,pptx::LAYOUT_BLANK);
+        let transition = child(t,0,"transition");
+        if transition >= 0 {
+            let ms = number(t,transition,"advTm",0.0);
+            if ms >= 100 && ms <= 86400000 { deck.slides[slide].advance_ms = ms as i64; }
+            if child(t,transition,"fade") >= 0 { deck.slides[slide].transition = pptx::TRANS_FADE; }
+            let push = child(t,transition,"push");
+            if push >= 0 && attr(t,push,"dir")[..] == "l" { deck.slides[slide].transition = pptx::TRANS_PUSH; }
+        }
         var bg_rgb, has_bg = read_bg_rgb(t, csld);
         if !has_bg { bg_rgb, has_bg = read_part_bg(book, layout[..]); }
         if !has_bg { bg_rgb, has_bg = read_part_bg(book, master[..]); }
@@ -501,4 +515,111 @@ fn load(book: const opc::Book&, deck: pptx::PresentationDeck&) -> bool {
     }
     deck.dirty = false;
     return true;
+}
+
+// Only replace an unmodified RGB accent. Preserve font schemes and effects.
+fn write_accent(book: opc::Book&, part: const u8[:], rgb: const u8[:]) -> bool {
+    let src = opc::read(book,part);
+    var nodes: Node[>..] = [];
+    if !index_xml(src,nodes) || rgb.len != 6 { return false; }
+    let tree = Tree { src: src, nodes: nodes[..] };
+    if name(tree,0) != "theme" { return false; }
+    let scheme = child(tree,child(tree,0,"themeElements"),"clrScheme");
+    let accent = child(tree,scheme,"accent1");
+    let color = child(tree,accent,"srgbClr");
+    if color < 0 || nodes[accent].next != accent+2 { return false; }
+    let n = nodes[color];
+    let out = str(src[..n.start],"<a:srgbClr xmlns:a=\"",markup::DRAW_NS,"\" val=\"",rgb,"\"/>",src[n.end..]);
+    return xml_dom::validate(out[..]) && opc::set_part(book,part,out[..]);
+}
+
+// Keep timing/extension trees intact. Refuse to discard embedded transition audio.
+fn write_transition(book: opc::Book&, part: const u8[:], effect: const u8[:], ms: i64) -> bool {
+    if (effect != "none" && effect != "fade" && effect != "push") ||
+        ms < 0 || ms > 86400000 || (ms > 0 && (ms < 100 || effect == "none")) { return false; }
+    let src = opc::read(book,part);
+    var nodes: Node[>..] = [];
+    if !index_xml(src,nodes) { return false; }
+    let tree = Tree { src: src, nodes: nodes[..] };
+    let common = child(tree,0,"cSld");
+    if name(tree,0) != "sld" || common < 0 { return false; }
+    let mapping = child(tree,0,"clrMapOvr");
+    var start = nodes[if mapping < 0 { common } else { mapping }].end;
+    var end = start;
+    let old = child(tree,0,"transition");
+    if child(tree,0,"AlternateContent") >= 0 { return false; }
+    if old >= 0 {
+        if nodes[old].next > old+2 || child(tree,old,"sndAc") >= 0 || child(tree,old,"extLst") >= 0 { return false; }
+        start = nodes[old].start;
+        end = nodes[old].end;
+    }
+    var out = str(src[..start]);
+    if effect != "none" {
+        format(out,"<p:transition xmlns:p=\"",markup::PPT_NS,"\" spd=\"med\" advClick=\"1\"");
+        if ms > 0 { format(out," advTm=\"",ms,"\""); }
+        out.append(if effect == "fade" { "><p:fade/></p:transition>" } else { "><p:push dir=\"l\"/></p:transition>" });
+    }
+    out.append(src[end..]);
+    return xml_dom::validate(out[..]) && opc::set_part(book,part,out[..]);
+}
+
+// Chart caches are local snapshots. Never open linked workbooks while rendering.
+fn point_value(t: Tree, cache: i64, idx: i64) -> u8[>..] {
+    if cache < 0 { return []; }
+    var i = cache+1;
+    while i < t.nodes[cache].next {
+        if name(t,i) == "pt" && number(t,i,"idx",-1) == idx {
+            let v = child(t,i,"v");
+            if v < 0 { return []; }
+            let n = t.nodes[v];
+            let raw = t.src[n.start..n.end];
+            let a = find(raw,">");
+            let b = rfind(raw,"<");
+            var text: u8[>..] = [];
+            if a < 0 || b <= a || b-a > 512 || !xml::unescape(raw[a+1..b],text) { return []; }
+            return text;
+        }
+        i = t.nodes[i].next;
+    }
+    return [];
+}
+
+fn read_columns(src: const u8[:], deck: pptx::PresentationDeck&, at: i64) {
+    var nodes: Node[>..] = [];
+    if src.len > 1048576 || !index_xml(src,nodes) { return; }
+    let t = Tree { src:src, nodes:nodes[..] };
+    let chart = child(t,0,"chart");
+    let bars = child(t,child(t,chart,"plotArea"),"barChart");
+    let series = child(t,bars,"ser");
+    if series < 0 || attr(t,child(t,bars,"barDir"),"val")[..] != "col" { return; }
+    var i = nodes[series].next;
+    while i < nodes[bars].next {
+        if name(t,i) == "ser" { return; }
+        i = nodes[i].next;
+    }
+    let labels = child(t,child(t,series,"cat"),"strCache",true);
+    let values = child(t,child(t,series,"val"),"numCache",true);
+    let count = number(t,child(t,values,"ptCount"),"val") as i64;
+    if count < 1 || count > 64 || labels < 0 { return; }
+    var points: pptx::ColumnPoint[>..] = [];
+    for j in count {
+        let label = point_value(t,labels,j);
+        let raw = point_value(t,values,j);
+        let v,ok = parse_flt(trim(raw[..]));
+        if !ok || !(abs(v) <= 1.0e100) || raw.len > 32 || label.len == 0 { return; }
+        var pt = pptx::ColumnPoint { value:v, .. };
+        pt.category.append(unicode::truncate_utf8(label[..],48));
+        pt.label.append(raw[..]);
+        points.push(pt);
+    }
+    let title = child(t,chart,"title");
+    if title >= 0 {
+        var caption: u8[>..] = [];
+        if xml_dom::extract_t_text(src[nodes[title].start..nodes[title].end],caption) {
+            deck.elements[at].text.append(unicode::truncate_utf8(caption[..],256));
+        }
+    }
+    deck.elements[at].chart_start = deck.points.len;
+    for pt in points { deck.points.push(pt); }
+    deck.elements[at].chart_end = deck.points.len;
 }

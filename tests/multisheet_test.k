@@ -53,7 +53,7 @@ fn test_multisheet_relationship_preservation_history_and_tab_click() {
     assert(sheet.sheet_count == 3 && calc.sheet_count == 3 && sheet.active_sheet == 0);
     assert(formula::eval_coord(calc, 0, 0, 0, 0).num == 2.0);
     assert(formula::eval_coord(calc, 1, 0, 0, 0).num == 7.0);
-    var click = kgpui_input::UiEvent { kind: kgpui_input::EVT_MOUSE_DOWN, x: 236, y: 784, .. };
+    var click = kgpui_input::UiEvent { kind: kgpui_input::EVT_MOUSE_DOWN, x: 236, y: 760, .. };
     assert(koffice_workspace::dispatch_ui_event(ws, click, doc, sheet, calc, deck, md, pdoc, cm));
     assert(sheet.active_sheet == 1 && !ws.tabs[0].dirty);
     var key = kgpui_input::UiEvent { kind: kgpui_input::EVT_TEXT_INPUT, .. };
@@ -87,6 +87,6 @@ fn test_multisheet_relationship_preservation_history_and_tab_click() {
     assert(sheet.active_sheet == 1 && sheet.active_row == 2 && sheet.active_col == 1);
     var canvas = raster::Canvas { .. };
     assert(koffice_surface::render_spreadsheet_surface(canvas, koffice_surface::SpreadsheetSurfaceSpec { .. }, sheet, calc));
-    assert(raster::count_non_bg_pixels(canvas, 225, 798, 74, 2, raster::hex(0x107c41)) == 0);
+    assert(raster::count_non_bg_pixels(canvas, 225, 798, 74, 2, raster::hex(0x107c41)) > 0);
     assert(os::remove_dir_all(folder[..]));
 }

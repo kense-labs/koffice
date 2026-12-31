@@ -442,8 +442,10 @@ fn word_heading_scroll(c: const raster::Canvas&, spec: DocumentSurfaceSpec, doc:
     return -1;
 }
 
-fn word_tool_flags(spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&) -> bool[14] {
-    var flags: bool[14] = [true;14];
+fn word_tool_flags(spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&) -> bool[21] {
+    var flags: bool[21] = [true;21];
+    flags[WORD_ACCEPT] = spec.proofing_enabled && doc.pending_revision >= 0;
+    flags[WORD_REJECT] = flags[WORD_ACCEPT];
     flags[0] = false;
     flags[WORD_PARAGRAPH] = spec.proofing_enabled && spec.caret_paragraph > 0 && spec.caret_paragraph <= doc.blocks.len;
     flags[WORD_LANGUAGE] = flags[WORD_PARAGRAPH] && spec.anchor_byte != spec.caret_byte;
@@ -780,7 +782,7 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
         raster::fill_rect(c, 0, lo.workspace.y, ow, lo.workspace.h, pal.panel);
         raster::fill_rect(c, ow - 1, lo.workspace.y, 1, lo.workspace.h, pal.line);
         raster::draw_text(c, 12, lo.workspace.y + 10, if spec.english { "Navigation" } else { "目录导航" }, 12, pal.muted);
-        raster::draw_text(c, ow - 22, lo.workspace.y + 9, "×", 13, pal.muted);
+        raster::button_text(c, ow - 32, lo.workspace.y, 30, 32, "×", 13, pal.muted);
         raster::fill_rect(c, 10, lo.workspace.y + 28, ow - 20, 1, pal.line);
         var oy = lo.workspace.y + 34;
         var active_hd = -1;
@@ -829,6 +831,14 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
     draw_office_ribbon(c, spec.width, kgpui_theme::SURFACE_DOCUMENT, spec.theme_mode, spec.ribbon_collapsed, spec.english,[true; 8],heading,spec.ribbon_scroll,spec.ribbon_tab,spec.ribbon_first);
     if !spec.ribbon_collapsed && spec.ribbon_tab != WORD_HOME {
         draw_word_tools(c,spec.width,spec.english,spec.ribbon_tab,pal,word_tool_flags(spec,doc),spec.show_ruler,spec.show_review_pane);
+        if spec.ribbon_tab == WORD_REVIEW && spec.width >= 720 && doc.pending_revision >= 0 {
+            let x = 680;
+            let kind = if doc.pending_deletion { if spec.english { "Delete" } else { "删除" } }
+                       else { if spec.english { "Insert" } else { "插入" } };
+            let title = str(kind," #",doc.pending_revision);
+            raster::draw_text_clipped(c,x,51,title[..],12,pal.blue,x,43,spec.width-8,73);
+            raster::draw_text_clipped(c,x,79,doc.revision_preview[..],12,pal.ink,x,74,spec.width-8,103);
+        }
     }
     let sy = lo.status_bar.y;
     raster::fill_rect(c, 0, sy, spec.width, lo.status_bar.h, pal.panel);
@@ -850,7 +860,7 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             let span = word_tool_width(clamp(spec.width,320,4096));
             raster::stroke_rect(c,8+2*span,42,span-4,62,1,pal.blue);
         }
-        raster::draw_text(c,bx+7,by+3,if spec.english { "Language…" } else { "校对语言…" }, 11,pal.blue);
+        raster::button_text(c,bx,by,98,20,if spec.english { "Language…" } else { "校对语言…" }, 11,pal.blue);
     }
     draw_status_zoom(c, spec.width, sy, z, pal, pal.blue, compact_zoom);
     return true;

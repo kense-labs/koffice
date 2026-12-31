@@ -118,6 +118,20 @@ gate-e2e:
     python3 -B scripts/test_markdown_table_navigation.py --app target/bin/koffice
     python3 scripts/gate_e2e.py
 
+# Product phase regression suite for the latest desktop shell, persistence,
+# WPS-oriented editor behavior, and format-specific Pro paths.
+gate-phase:
+    python3 -B scripts/test_context_menu_and_scrollbars.py --app target/bin/koffice
+    python3 -B scripts/test_phase_c_interactive_ux.py --app target/bin/koffice
+    python3 -B scripts/test_phase_d_persistence_roundtrip.py --app target/bin/koffice
+    python3 -B scripts/test_phase_e_and_f.py --app target/bin/koffice
+    python3 -B scripts/test_phase_g_shell_and_xlsx_pro.py --app target/bin/koffice
+    python3 -B scripts/test_phase_h_docx_pro.py --app target/bin/koffice
+    python3 -B scripts/test_phase_i_pptx_pro.py --app target/bin/koffice
+    python3 -B scripts/test_phase_j_pdf_pro.py --app target/bin/koffice
+    python3 scripts/generate_wps_deep_corpus.py
+    python3 -B scripts/test_wps_render_parity.py --app target/bin/koffice --deep-corpus tests/fixtures/wps-deep --require-deep-corpus
+
 # Download and verify the pinned test tool without changing the system PATH
 bombadil-install:
     python3 scripts/gate_bombadil.py --install
@@ -151,6 +165,18 @@ gate-collaboration:
 gate-native-e2e:
     python3 scripts/gate_native_e2e.py
 
+# Compile and exercise the portable Linux/Windows KGPUI ABI independently of
+# a logged-in desktop session.
+gate-native-backends:
+    python3 scripts/test_kgpui_portable.py
+    python3 scripts/test_kgpui_linux_runtime.py --required
+    python3 scripts/test_kgpui_windows_runtime.py --required
+
+# Cross-compile and run the Win32 ABI under Wine. This is emulated evidence,
+# so it remains separate from a native Windows host gate.
+gate-native-windows-emulated:
+    python3 scripts/test_kgpui_windows_runtime.py --required
+
 # Restore the archived frames for this exact OS and architecture, if available
 visual-restore:
     python3 scripts/visual_archive.py
@@ -171,8 +197,10 @@ gate-perf:
     python3 scripts/gate_perf.py
     python3 scripts/test_perf_evidence.py
 
-# Functional release checks. Pixel comparisons are optional diagnostics.
-gates: gate-contract build sdk-build baseline-check gate-boundaries gate-pure-k gate-formal gate-unit gate-sdk gate-ab-cli-mcp gate-e2e gate-native-e2e gate-collaboration gate-bombadil gate-bombadil-sdk gate-bombadil-formats gate-bombadil-markdown gate-aster-migration gate-aster-pilot gate-room-drafts gate-bombadil-drafts gate-compat gate-perf
+# Functional release checks. Pixel comparisons are optional diagnostics. The
+# complete Aster functional gate is included so a release cannot be packaged
+# while the 278-scenario native evidence set is incomplete.
+gates: gate-contract build sdk-build baseline-check gate-boundaries gate-pure-k gate-formal gate-unit gate-sdk gate-ab-cli-mcp gate-e2e gate-phase gate-native-backends gate-native-e2e gate-collaboration gate-bombadil gate-bombadil-sdk gate-bombadil-formats gate-bombadil-markdown gate-aster-migration gate-aster-pilot gate-room-drafts gate-bombadil-drafts gate-aster-functional gate-compat gate-perf
 
 # Produce a signed release only after verification
 package-release: gates
@@ -340,8 +368,26 @@ gate-aster-contract:
     python3 -B scripts/test_aster_supplement.py
     python3 -B scripts/test_aster_journeys.py
     python3 -B scripts/test_aster_functional.py
+    python3 -B scripts/test_aster_native_trace_runner.py
     python3 -B tests/test_aster_cli_contract.py
     python3 -B scripts/test_aster.py
+
+# Replay scoped contracts with a frozen Aster checkout and an up-to-date SDK.
+aster-local-contracts:
+    python3 -B scripts/aster_local_contracts.py mcp
+    python3 -B scripts/aster_local_contracts.py cli
+    python3 -B scripts/aster_local_contracts.py extensions
+    python3 -B scripts/aster_local_contracts.py boundary
+    python3 -B scripts/aster_local_contracts.py sdk
+    python3 -B scripts/aster_local_contracts.py runtime
+    python3 -B scripts/aster_local_contracts.py performance
+
+aster-local-appkit: gate-native-e2e
+    python3 -B scripts/aster_appkit_contracts.py
+    python3 -B scripts/test_aster_native_docx_journey.py --emit-evidence
+    python3 -B scripts/test_aster_ga_wps_desktop.py
+    python3 -B scripts/test_aster_ga_markdown_matrix.py
+    python3 -B scripts/test_aster_ga_markdown_dialog_matrix.py
 
 # Require original observations on the current host, independent of enterprise signing.
 gate-aster-functional: gate-aster-contract
@@ -349,6 +395,7 @@ gate-aster-functional: gate-aster-contract
 
 # Inventory local checks and evidence gaps. Does not approve a release.
 aster-readiness: gate-aster-contract
+    python3 -B scripts/aster_native_trace_runner.py --output target/verification/aster/native-trace-plan.json
     python3 -B scripts/gate_aster.py --report-only
 
 gate-aster-editors:

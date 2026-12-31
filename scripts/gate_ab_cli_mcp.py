@@ -24,7 +24,7 @@ def run_cli(exe: Path, args: list) -> tuple:
     return proc.returncode, data, proc.stderr
 
 
-def run_mcp_session_suite(exe: Path, work: Path) -> dict:
+def run_mcp_session_suite(exe: Path, work: Path, *, responses=None) -> dict:
     # The native compatibility tool installs a real executable on first use.
     # Keep both arms' environment and managed state out of the developer home.
     home = work / "mcp-home"
@@ -70,6 +70,8 @@ def run_mcp_session_suite(exe: Path, work: Path) -> dict:
         res = response["result"]
         is_err = bool(res.get("isError", False))
         parsed = json.loads(res["content"][0]["text"])
+        if responses is not None:
+            responses.setdefault(name, []).append(parsed)
         return is_err, parsed
 
     doc_path = work / "mcp_doc.docx"

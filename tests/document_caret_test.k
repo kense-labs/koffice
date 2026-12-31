@@ -53,7 +53,7 @@ fn test_document_caret_and_selection_grapheme_boundaries_with_fonts() {
     assert(kgpui_window::load_fonts(fb, "assets/fonts"));
     var c = raster::Canvas { dpr: 2, .. };
     assert(kgpui_window::attach_fonts(c, fb));
-    var spec = koffice_surface::DocumentSurfaceSpec { zoom_pct: 100, theme_mode: kgpui_theme::THEME_DARK, .. };
+    var spec = koffice_surface::DocumentSurfaceSpec { theme_mode: kgpui_theme::THEME_DARK, zoom_pct: 100, .. };
     let x = 339;
     let y = 235;
     let a = x + raster::measure_canvas_text(c, text[..4], 14);
@@ -100,8 +100,8 @@ fn test_document_hit_scroll_zoom_review_and_clip() {
     writer::add_page_break(doc);
     writer::add_heading(doc, 1, "Second");
     var spec = koffice_surface::DocumentSurfaceSpec {
-        zoom_pct: 100, scroll_y: 1151, show_review_pane: true, show_ruler: true,
-        caret_paragraph: 3, ribbon_collapsed: true, ..
+        ribbon_collapsed: true, show_ruler: true, show_review_pane: true,
+        zoom_pct: 100, scroll_y: 1151, caret_paragraph: 3, ..
     };
     // A collapsed ribbon is 36px tall, the ruler is 24px, and the page gap is 28px.
     let x = 183;

@@ -78,18 +78,16 @@ fn render_overlays(
         let word_search = surface == kgpui_theme::SURFACE_DOCUMENT && ov.active_dialog == ui_dialogs::DIALOG_FIND_REPLACE;
         if word_search {
             raster::fill_rounded_rect(c,dx+16,dy+dh-44,min(76,dw-198),28,4,pal.panel_soft);
-            raster::draw_text(c,dx+28,dy+dh-36,if locale == i18n::LOCALE_EN_US { "Next" } else { "下一处" },11,pal.ink);
+            raster::button_text(c,dx+16,dy+dh-44,min(76,dw-198),28,if locale == i18n::LOCALE_EN_US { "Next" } else { "下一处" },11,pal.ink);
         }
         // Confirm / Cancel footer buttons (precisely centered labels)
         let cancel_lbl = i18n::msg(locale, "action.cancel");
-        let cancel_w = raster::measure_canvas_text(c, cancel_lbl, 11);
         raster::fill_rounded_rect(c, dx + dw - 178, dy + dh - 44, 76, 28, 4, pal.panel_soft);
-        raster::draw_text(c, dx + dw - 178 + (76 - cancel_w) / 2, dy + dh - 36, cancel_lbl, 11, pal.ink);
+        raster::button_text(c, dx + dw - 178, dy + dh - 44, 76, 28, cancel_lbl, 11, pal.ink);
         raster::fill_rounded_rect(c, dx + dw - 92, dy + dh - 44, 76, 28, 4, pal.blue);
         let label = if word_search { if locale == i18n::LOCALE_EN_US { "Replace all" } else { "全部替换" } }
             else { i18n::msg(locale,"action.confirm") };
-        let ok_w = raster::measure_canvas_text(c, label, 11);
-        raster::draw_text(c, dx + dw - 92 + (76 - ok_w) / 2, dy + dh - 36, label, 11, raster::rgb(255,255,255));
+        raster::button_text(c, dx + dw - 92, dy + dh - 44, 76, 28, label, 11, raster::rgb(255,255,255));
     }
 
     // 3. Context Menu Popover

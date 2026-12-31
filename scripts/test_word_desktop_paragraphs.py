@@ -57,7 +57,9 @@ def audit(ref, folder):
         require(len(first.findall(f"{WORD}r/{WORD}rPr/{WORD}b")) == 1, "changed previous paragraph")
         require(bool(second.findall(f"{WORD}r/{WORD}rPr/{WORD}b")) == enabled, "wrong bold target")
         require((state["paragraph"], state["anchorByte"], state["caretByte"]) == (2, 2, 0), "selection lost")
-        require(reopen(path)["docBlocks"] == 2, "extension projected as text")
+        # The preserved table remains a writer block while the foreign
+        # extension paragraph is excluded from editable Word ordinals.
+        require(reopen(path)["docBlocks"] == 3, "extension changed block projection")
         # The pinned Aster reader also enumerates the local-name v:p as a
         # placeholder. Cross-check the actual paragraph by text and its runs.
         matches = invoke(ref, "query", path, "p")["results"]

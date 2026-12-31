@@ -102,7 +102,7 @@ fn test_grid_text_follows_both_alignment_axes_at_both_pixel_densities() {
             for v in 3 {
                 assert(raster::init(frame,120,54,bg));
                 let align = xlsx::GridAlignment { horizontal: h+1, vertical: v+1 };
-                koffice_surface::draw_grid_value(frame,row,col,formula::val_text("AB"),align,14,54,ink,text);
+                koffice_surface::draw_grid_value(frame,row,col,formula::val_text("AB"),align,xlsx::GridCellStyle { .. },0,100,14,54,ink,false,text);
                 let total = raster::count_non_bg_pixels(frame,0,0,120*d,54*d,bg);
                 let in_area = raster::count_non_bg_pixels(frame,h*40*d,v*18*d,40*d,18*d,bg);
                 assert(total > 0 && total == in_area);

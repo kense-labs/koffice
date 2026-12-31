@@ -87,36 +87,35 @@ def rail_frame(image, pages, selected, require):
     """Inspect card borders, labels and preview outlines at 1280x900 and 1x."""
     require(image.size == (1280, 900) and pages in (3, 4) and 1 <= selected <= pages, "Unexpected PDF rail")
     rgb = image.convert("RGB")
-    panel = rgb.getpixel((5, 50))
+    # Default 40% thumbnails have a 107 x 143 page, an outer selection
+    # ring and a separate page number below. Avoid antialiased corners.
+    panel = rgb.getpixel((45, 70))
     labels = set()
     for i in range(pages):
-        y = 54 + 182*i
-        # A selected card has a dark outer outline. Compare against the
-        # unselected panel using both the top and left edges.
-        edge = [rgb.getpixel((x, y)) for x in range(22, 150)]
-        edge.extend(rgb.getpixel((10, pos)) for pos in range(y+12, y+160))
+        y = 74 + 173*i
+        edge = [rgb.getpixel((x, y-2)) for x in range(53, 152)]
+        edge.extend(rgb.getpixel((47, pos)) for pos in range(y+4, y+139))
         if i+1 == selected:
-            require(all(max(pixel) < 100 for pixel in edge), "Missing PDF selection outline")
+            require(len(set(edge)) == 1 and all(r > 180 and max(g, b) < 100 for r, g, b in edge),
+                    "Missing PDF selection outline")
         else:
             require(all(pixel == panel for pixel in edge), "Unexpected PDF selection outline")
-        # Check that the sidebar really has ink in both the number and
-        # preview regions. Counting document pages alone cannot show this.
-        label = rgb.crop((13, y+4, 34, y+23))
+        label = rgb.crop((91, y+147, 114, y+163))
         ink = tuple((x, row) for x in range(label.width) for row in range(label.height)
-                    if max(label.getpixel((x, row))) < 200)
+                    if min(label.getpixel((x, row))) < 200)
         require(len(ink) >= 5 and ink not in labels, "Missing or duplicate page label")
         labels.add(ink)
-        line = rgb.getpixel((76, y+6))
-        require(line != rgb.getpixel((76, y+9)) and line == rgb.getpixel((76, y+165)),
+        line = rgb.getpixel((76, y))
+        require(line != rgb.getpixel((76, y+3)) and line == rgb.getpixel((76, y+142)),
                 "Missing thumbnail frame")
-    require(rgb.getpixel((76, 54+182*pages+6)) == panel, "Unexpected extra PDF page")
+    require(rgb.getpixel((76, 74+173*pages)) == panel, "Unexpected extra PDF page")
 
 
 def desktop_rail(path, pages, desktop, require):
     from PIL import Image
     original = path.read_bytes()
     capture = path.with_suffix(".png")
-    for page, events in ((1, []), (pages, [click(60, 74+182*(pages-1))])):
+    for page, events in ((1, []), (pages, [click(60, 90+173*(pages-1))])):
         state = desktop([path], events, capture=capture)
         require(state["pdfPages"] == pages and state["pdfPage"] == page and not state["pdfOrganizer"]
                 and state["undoDepth"] == state["saveCount"] == 0 and not state["dirty"]

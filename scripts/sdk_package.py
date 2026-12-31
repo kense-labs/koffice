@@ -16,6 +16,7 @@ from gate_bombadil_sdk import check_report as check_walk
 from gate_sdk import SMOKE, check_report as check_sdk, compile_host, environment
 from package_release import check_model_reports, check_release_reports
 from sdk_build import BASE, LIBRARY, MCP, SERVER, MIGRATE, SDK, VERSION, check, current, inventory
+from office_sbom import inventory_bom
 from toolchain import ROOT, dump_json, k_compiler, sha256_file
 
 
@@ -136,6 +137,10 @@ def main():
         check(manifest == current(), "SDK changed while packaging")
         check(build == sha256_file(BASE / "build.json") and reports == report_hashes(names),
               "SDK build or verification reports changed during packaging")
+        bom = inventory_bom(local, manifest["artifacts"], digest, "KOffice SDK", VERSION)
+        sidecar = local.with_suffix(".gz.cdx.json")
+        dump_json(sidecar, bom)
+        sidecar.replace(artifact.with_suffix(".gz.cdx.json"))
         local.replace(artifact)
     artifact.with_suffix(".gz.sha256").write_text(f"{digest}  {artifact.name}\n")
     dump_json(artifact.with_suffix(".gz.json"), dict(archive=artifact.name, sha256=digest, reports=reports,

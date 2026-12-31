@@ -357,3 +357,117 @@ fn reply(book: opc::Book&, id: i64, author: const u8[:], text: const u8[:]) -> b
 fn resolve(book: opc::Book&, id: i64, resolved: bool) -> bool {
     return id >= 0 && change(book, 0, id, true, resolved, "", "") >= 0;
 }
+
+// A tracked text edit is resolved by id, even when other edits move its byte
+// offsets. Never discard a range boundary, field, drawing or nested revision.
+fn revision_runs(body: const u8[:], deletion: bool, restored: u8[>..]&) -> bool {
+    var p = xml::parser_new(body);
+    var depth = 0;
+    var properties = false;
+    var copied = 0;
+    var has_text = false;
+    loop {
+        let t = xml::next_token(p);
+        if t.kind == xml::TOK_ERR { return false; }
+        if t.kind == xml::TOK_EOF { break; }
+        if t.kind == xml::TOK_TEXT || t.kind == xml::TOK_CDATA {
+            if depth != 2 && trim(body[t.data_start..t.data_start+t.data_len]).len > 0 { return false; }
+            continue;
+        }
+        if t.kind != xml::TOK_START_ELEM && t.kind != xml::TOK_END_ELEM && t.kind != xml::TOK_SELF_CLOSE { return false; }
+        let end = t.kind == xml::TOK_END_ELEM;
+        if end { depth--; }
+        let name = body[t.name_start..t.name_start+t.name_len];
+        if !end && find(body[t.data_start..t.data_start+t.data_len],"xmlns") >= 0 { return false; }
+        if depth == 0 {
+            if name != "w:r" { return false; }
+        } else if depth == 1 && name == "w:rPr" {
+            properties = t.kind == xml::TOK_START_ELEM;
+        } else if depth == 2 && properties {
+            if t.kind != xml::TOK_SELF_CLOSE || !starts_with(name,"w:") || name == "w:ins" || name == "w:del" ||
+               name == "w:rPrChange" || starts_with(name,"w:comment") { return false; }
+        } else if depth == 1 && name == (if deletion { "w:delText" } else { "w:t" }) {
+            has_text = true;
+            if deletion {
+                restored.append(body[copied..t.name_start]);
+                restored.append("w:t");
+                copied = t.name_start+t.name_len;
+            }
+        } else if depth != 1 || (name != "w:br" && name != "w:tab" && name != "w:cr") { return false; }
+        if t.kind == xml::TOK_START_ELEM { depth++; }
+    }
+    restored.append(body[copied..]);
+    return has_text && depth == 0;
+}
+
+// With requested == -1, preview the first change in document order. Desktop
+// history stores the selected id, never a moving "first change" command.
+fn revision_target(src: const u8[:], requested: i64, span: xml_dom::Span&, deletion: bool&, runs: u8[>..]&) -> i64 {
+    if find(src,"<w:ins") < 0 && find(src,"<w:del") < 0 { return -1; }
+    var p = xml::parser_new(src);
+    var nest = xml_dom::Nest { .. };
+    var selected = -1;
+    var active = false;
+    loop {
+        let before = p.pos;
+        let t = xml::next_token(p);
+        if !xml_dom::step_nest(nest,src,t) { return -1; }
+        if t.kind == xml::TOK_EOF { break; }
+        let name = src[t.name_start..t.name_start+t.name_len];
+        if active && t.kind == xml::TOK_END_ELEM && nest.names.len == 3 {
+            span.inner_end = xml_dom::find_tag_open(src,before,t.name_start);
+            span.end = p.pos;
+            active = false;
+            continue;
+        }
+        if (name != "w:ins" && name != "w:del") || (t.kind != xml::TOK_START_ELEM && t.kind != xml::TOK_SELF_CLOSE) { continue; }
+        let a = src[t.data_start..t.data_start+t.data_len];
+        let id,ok = parse_int(xml_dom::get_attr(a,"w:id")[..]);
+        if !ok || id < 0 || id > 2147483647 { return -1; }
+        if selected >= 0 {
+            if id == selected { return -1; }
+            continue;
+        }
+        if requested >= 0 && requested != id { continue; }
+        if t.kind != xml::TOK_START_ELEM || nest.names.len != 4 || find(a,"xmlns") >= 0 { return -1; }
+        let path: const u8[:][3] = ["w:document","w:body","w:p"];
+        for tag,i in path {
+            let parent = nest.names[i];
+            if src[parent.name_start..parent.name_start+parent.name_len] != tag ||
+               !ooxml::word_element(src,parent,nest.names[..i],"") { return -1; }
+        }
+        selected = id;
+        active = true;
+        deletion = name == "w:del";
+        span.start = xml_dom::find_tag_open(src,before,t.name_start);
+        span.inner_start = p.pos;
+    }
+    if selected < 0 || active || !revision_runs(src[span.inner_start..span.inner_end],deletion,runs) { return -1; }
+    return selected;
+}
+
+fn preview_revision(src: const u8[:], doc: writer::WriterDocument&) {
+    var span = xml_dom::Span { .. };
+    var runs: u8[>..] = [];
+    var deletion = false;
+    let id = revision_target(src,-1,span,deletion,runs);
+    if id < 0 { return; }
+    var label: u8[>..] = [];
+    if !xml_dom::extract_t_text(runs[..],label) || label.len == 0 { return; }
+    doc.pending_revision = id;
+    doc.pending_deletion = deletion;
+    doc.revision_preview.append(bounded(label[..],96));
+}
+
+fn decide_text_revision(book: opc::Book&, id: i64, accept: bool) -> bool {
+    let src = opc::read(book,MAIN);
+    var span = xml_dom::Span { .. };
+    var runs: u8[>..] = [];
+    var deletion = false;
+    if id < 0 || revision_target(src,id,span,deletion,runs) != id { return false; }
+    var out: u8[>..] = [];
+    out.append(src[..span.start]);
+    if accept != deletion { out.append(runs[..]); }
+    out.append(src[span.end..]);
+    return xml_dom::validate(out[..]) && opc::set_part(book,MAIN,out[..]);
+}

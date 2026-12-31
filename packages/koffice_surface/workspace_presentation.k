@@ -48,6 +48,7 @@ fn reveal_slide(t: TabEntry&, deck: pptx::PresentationDeck&, width: i64, height:
 }
 
 fn select_slide(t: TabEntry&, deck: pptx::PresentationDeck&, index: i64, width: i64, height: i64) {
+    deck.play_started = -1;
     deck.active_slide = index;
     t.active_page = index;
     t.notes_focused = false;
@@ -155,6 +156,12 @@ fn patch_slide_bg_color(book: opc::Book&, page: i64, hex: const u8[:]) -> bool {
     var sl = ooxml::SheetList { .. };
     if !ooxml::list_slides(book, sl) || page < 0 || page >= sl.items.len || hex.len != 6 { return false; }
     let key = ooxml::sheet_part(sl, page);
+    return patch_background_part(book,key,hex);
+}
+
+fn patch_background_part(book: opc::Book&, key: const u8[:], hex: const u8[:]) -> bool {
+    if hex.len != 6 { return false; }
+    for ch in hex { if hex_nibble(ch) < 0 { return false; } }
     let src = opc::read(book, key);
     var cslds: xml_dom::Span[>..] = [];
     if !xml_dom::find_spans_at_depth(src, "cSld", 2, cslds) || cslds.len == 0 { return false; }
@@ -162,6 +169,7 @@ fn patch_slide_bg_color(book: opc::Book&, page: i64, hex: const u8[:]) -> bool {
     var bgs: xml_dom::Span[>..] = [];
     let _ = xml_dom::find_spans_at_depth(src[cs.start..cs.end], "bg", 2, bgs);
     var out: u8[>..] = [];
+    if bgs.len > 1 || cslds.len != 1 || cs.inner_end == cs.end { return false; }
     if bgs.len > 0 {
         let bg = bgs[0];
         out.append(src[..cs.start + bg.start]);
@@ -285,35 +293,32 @@ fn add_slide_box_cascaded(book: opc::Book&, page: i64, geom_kind: i64, text: con
     let nx = 72 + (added % 3) * col_w;
     let bw = max(180, col_w - 24);
     let geom_s = str(nx, ",", ny, ",", bw, ",68");
-    let _ = patch_slide_shape_geom(book, page, ord, geom_s[..]);
-    if geom_kind >= 1 && geom_kind <= 3 {
-        let src2 = opc::read(book, key);
-        var shapes2: xml_dom::Span[>..] = [];
-        if xml_dom::find_spans_at_depth(src2, "sp", 4, shapes2) && ord < shapes2.len {
-            let sp2 = shapes2[ord];
-            let sub2 = src2[sp2.start..sp2.end];
-            let prst: const u8[:] = if geom_kind == 1 { "roundRect" } else if geom_kind == 2 { "ellipse" } else { "rightArrow" };
-            let at = find(sub2, "prst=\"rect\"");
-            if at >= 0 {
-                var out: u8[>..] = [];
-                out.append(src2[..sp2.start + at]);
-                format(out, "prst=\"", prst, "\"");
-                out.append(src2[sp2.start + at + 11..]);
-                if xml_dom::validate(out[..]) { let _ = opc::set_part(book, key, out[..]); }
-            }
-        }
-    }
-    return true;
+    if !patch_slide_shape_geom(book, page, ord, geom_s[..]) { return false; }
+    if geom_kind == 0 { return true; }
+    let src2 = opc::read(book,key);
+    var spans: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(src2,"sp",4,spans) || ord >= spans.len { return false; }
+    let sp = spans[ord];
+    let sub = src2[sp.start..sp.end];
+    let preset: const u8[:] = if geom_kind == 1 { "roundRect" } else if geom_kind == 2 { "ellipse" }
+        else if geom_kind == 3 { "rightArrow" } else { "rect" };
+    let flag = " txBox=\"1\"";
+    let old = "prst=\"rect\"";
+    let box = find(sub,flag);
+    let at = find(sub,old);
+    if box < 0 || at < box+flag.len { return false; }
+    let out = str(src2[..sp.start+box],sub[box+flag.len..at],"prst=\"",preset,"\"",src2[sp.start+at+old.len..]);
+    return xml_dom::validate(out[..]) && opc::set_part(book,key,out[..]);
 }
 
 fn slide_selected_ordinal(deck: const pptx::PresentationDeck&, sel: i64) -> i64 {
     if sel < 0 || sel >= deck.elements.len { return -1; }
     if deck.elements[sel].slide_index != deck.active_slide ||
-       deck.elements[sel].kind == pptx::ELEM_IMAGE || deck.elements[sel].kind == pptx::ELEM_TABLE { return -1; }
+       deck.elements[sel].kind == pptx::ELEM_IMAGE || deck.elements[sel].kind == pptx::ELEM_TABLE || deck.elements[sel].kind == pptx::ELEM_CHART { return -1; }
     var ord = 0;
     for k in sel {
         if deck.elements[k].slide_index == deck.active_slide &&
-           deck.elements[k].kind != pptx::ELEM_IMAGE && deck.elements[k].kind != pptx::ELEM_TABLE { ord++; }
+           deck.elements[k].kind != pptx::ELEM_IMAGE && deck.elements[k].kind != pptx::ELEM_TABLE && deck.elements[k].kind != pptx::ELEM_CHART { ord++; }
     }
     return ord;
 }
@@ -334,6 +339,8 @@ fn write_slides(ws: const DesktopWorkspace&, t: TabEntry, book: opc::Book&) -> b
             if !patch_slide_shape_geom(book, ed.row, ed.col, text) { return false; }
         } else if ed.kind == EDIT_SLIDE_ELEM_TEXT {
             if !patch_slide_shape_text(book, ed.row, ed.col, text) { return false; }
+        } else if ed.kind == EDIT_SLIDE_DESIGN {
+            if !apply_design(book,ed,text) { return false; }
         } else if ed.kind == EDIT_SLIDE_BG {
             if !patch_slide_bg_color(book, ed.row, text) { return false; }
         } else if ed.kind == EDIT_SLIDE_STYLE {
@@ -402,6 +409,8 @@ fn slide_clipboard(ws: DesktopWorkspace&,
 }
 
 fn show_slide_view(t: TabEntry&, deck: pptx::PresentationDeck&, width: i64, height: i64, mode: i64) {
+    deck.play_started = -1;
+    deck.play_progress = 100;
     t.slide_view = mode;
     t.notes_focused = false;
     reveal_slide(t,deck,width,height);
@@ -416,7 +425,7 @@ fn presentation_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     let t = ws.tabs[ws.active_tab];
     let count = deck.slides.len;
     // Full-screen Slideshow playback mode (VIEW_SLIDESHOW).
-    if t.slide_view == pptx::VIEW_SLIDESHOW {
+    if t.slide_view == pptx::VIEW_SLIDESHOW || t.slide_view == pptx::VIEW_PRESENTER {
         if ev.kind == kgpui_input::EVT_KEY_DOWN {
             let k = ev.key[..];
             if k == "Escape" {
@@ -482,7 +491,7 @@ fn presentation_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
                 // Commit moved/resized geometry to ws.edits so Cmd+S persists to ppt/slides/slideN.xml.
                 var ord = 0;
                 for k in sel_idx {
-                    if deck.elements[k].slide_index == deck.active_slide && deck.elements[k].kind != pptx::ELEM_IMAGE && deck.elements[k].kind != pptx::ELEM_TABLE {
+                    if deck.elements[k].slide_index == deck.active_slide && deck.elements[k].kind != pptx::ELEM_IMAGE && deck.elements[k].kind != pptx::ELEM_TABLE && deck.elements[k].kind != pptx::ELEM_CHART {
                         ord++;
                     }
                 }
@@ -645,11 +654,11 @@ fn presentation_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     // Inline text editing on a selected PPTX stage element (Enter/Text/IME -> EDIT_SLIDE_ELEM_TEXT).
     if !t.notes_focused && t.selected_element >= 0 && t.selected_element < deck.elements.len &&
        deck.elements[t.selected_element].slide_index == deck.active_slide &&
-       deck.elements[t.selected_element].kind != pptx::ELEM_IMAGE && deck.elements[t.selected_element].kind != pptx::ELEM_TABLE {
+       deck.elements[t.selected_element].kind != pptx::ELEM_IMAGE && deck.elements[t.selected_element].kind != pptx::ELEM_TABLE && deck.elements[t.selected_element].kind != pptx::ELEM_CHART {
         if ev.kind == kgpui_input::EVT_TEXT_INPUT || ev.kind == kgpui_input::EVT_IME_COMMIT {
             var ord = 0;
             for k in t.selected_element {
-                if deck.elements[k].slide_index == deck.active_slide && deck.elements[k].kind != pptx::ELEM_IMAGE && deck.elements[k].kind != pptx::ELEM_TABLE {
+                if deck.elements[k].slide_index == deck.active_slide && deck.elements[k].kind != pptx::ELEM_IMAGE && deck.elements[k].kind != pptx::ELEM_TABLE && deck.elements[k].kind != pptx::ELEM_CHART {
                     ord++;
                 }
             }
@@ -667,7 +676,7 @@ fn presentation_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         if ev.kind == kgpui_input::EVT_KEY_DOWN && ev.key[..] == "Delete" {
             var ord = 0;
             for k in t.selected_element {
-                if deck.elements[k].slide_index == deck.active_slide && deck.elements[k].kind != pptx::ELEM_IMAGE && deck.elements[k].kind != pptx::ELEM_TABLE { ord++; }
+                if deck.elements[k].slide_index == deck.active_slide && deck.elements[k].kind != pptx::ELEM_IMAGE && deck.elements[k].kind != pptx::ELEM_TABLE && deck.elements[k].kind != pptx::ELEM_CHART { ord++; }
             }
             ws.tabs[ws.active_tab].selected_element = -1;
             let ok = commit_local(ws, doc, sheet, calc, deck, md, pdoc,
@@ -685,7 +694,7 @@ fn presentation_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
             else { ny = min(max(0.0, deck.stage_h - el.h), ny + step); }
             var ord = 0;
             for k in t.selected_element {
-                if deck.elements[k].slide_index == deck.active_slide && deck.elements[k].kind != pptx::ELEM_IMAGE && deck.elements[k].kind != pptx::ELEM_TABLE { ord++; }
+                if deck.elements[k].slide_index == deck.active_slide && deck.elements[k].kind != pptx::ELEM_IMAGE && deck.elements[k].kind != pptx::ELEM_TABLE && deck.elements[k].kind != pptx::ELEM_CHART { ord++; }
             }
             let geom = str(nx as i64, ",", ny as i64, ",", max(12, el.w as i64), ",", max(12, el.h as i64));
             let ok = commit_local(ws, doc, sheet, calc, deck, md, pdoc,
@@ -694,4 +703,49 @@ fn presentation_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
         }
     }
     return false,false;
+}
+
+// Resolve shared parts from the selected slide, never from filename suffixes.
+fn apply_design(book: opc::Book&, ed: Edit, value: const u8[:]) -> bool {
+    var sl = ooxml::SheetList { .. };
+    if !ooxml::list_slides(book,sl) || ed.row < 0 || ed.row >= sl.items.len { return false; }
+    let part = ooxml::sheet_part(sl,ed.row);
+    if ed.col == 2 { return slide_import::write_transition(book,part,value,ed.delta); }
+    let layout = slide_import::related(book,part,"/slideLayout");
+    let master = slide_import::related(book,layout[..],"/slideMaster");
+    if !starts_with(master[..],"ppt/slideMasters/") || value.len != 6 { return false; }
+    for ch in value { if hex_nibble(ch) < 0 { return false; } }
+    if ed.col == 0 {
+        if find(opc::read(book,master[..]),"<p:sldMaster") < 0 { return false; }
+        return patch_background_part(book,master[..],value);
+    }
+    let theme = slide_import::related(book,master[..],"/theme");
+    return starts_with(theme[..],"ppt/theme/") && slide_import::write_accent(book,theme[..],value);
+}
+
+// Advance from the native event loop, independently of keyboard autorepeat.
+fn playback_tick(ws: DesktopWorkspace&, deck: pptx::PresentationDeck&, now: i64) -> bool {
+    if ws.active_tab < 0 || ws.active_tab >= ws.tabs.len ||
+        ws.tabs[ws.active_tab].surface != kgpui_theme::SURFACE_PRESENTATION ||
+        (deck.view_mode != pptx::VIEW_SLIDESHOW && deck.view_mode != pptx::VIEW_PRESENTER) ||
+        deck.active_slide < 0 || deck.active_slide >= deck.slides.len { return false; }
+    let slide = deck.slides[deck.active_slide];
+    if deck.play_started < 0 || now < deck.play_started { deck.play_started = now; }
+    let elapsed = now - deck.play_started;
+    if slide.advance_ms > 0 && elapsed >= slide.advance_ms {
+        if deck.active_slide+1 < deck.slides.len {
+            select_slide(ws.tabs[ws.active_tab],deck,deck.active_slide+1,ws.width,editor_height(ws));
+            deck.play_started = now;
+            deck.play_progress = if !ws.reduce_motion && deck.slides[deck.active_slide].transition != pptx::TRANS_NONE { 0 } else { 100 };
+        } else {
+            show_slide_view(ws.tabs[ws.active_tab],deck,ws.width,editor_height(ws),pptx::VIEW_NORMAL);
+        }
+        return true;
+    }
+    let duration = max(1,slide.transition_ms);
+    let progress = if ws.reduce_motion || slide.transition == pptx::TRANS_NONE || elapsed >= duration { 100 }
+        else { (elapsed * 100) / duration };
+    if progress == deck.play_progress { return false; }
+    deck.play_progress = progress;
+    return true;
 }

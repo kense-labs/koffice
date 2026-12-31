@@ -40,6 +40,7 @@ fn describe(steps: Step[>..]&) {
     add(steps,"set_proofing_language","language:desktopProofingLanguage");
     add(steps,"format_text","style:desktopStyle","enabled:boolean operationId:desktopToken");
     add(steps,"replace_all","find replace","operationId:desktopToken");
+    add(steps,"decide_revision","id:uint32 accept:boolean");
     add(steps,"add_comment","text","author:desktopToken paragraph:paragraphNumber operationId:desktopToken");
     add(steps,"reply_comment","id:uint32 text","author:desktopToken operationId:desktopToken");
     add(steps,"resolve_comment","id:uint32","author:desktopToken resolved:boolean operationId:desktopToken");
@@ -60,8 +61,12 @@ fn describe(steps: Step[>..]&) {
     add(steps,"select_cell","",cell);
     add(steps,"select_range","rows:rangeExtent cols:rangeExtent",cell);
     add(steps,"fill_range","rows:rangeExtent cols:rangeExtent text",write);
+    add(steps,"pivot_range","row:rowIndex col:columnIndex aggregate");
     add(steps,"paste_range","text",write);
     add(steps,"select_slide","","index:uint32");
+    add(steps,"set_master_background","color","index:uint32");
+    add(steps,"set_theme_accent","color","index:uint32");
+    add(steps,"set_transition","effect","index:uint32 advanceMs:uint32");
     add(steps,"set_notes","text","index:uint32 operationId:desktopToken");
     add(steps,"duplicate_slide");
     add(steps,"copy_slide");
@@ -132,7 +137,7 @@ fn field_value(value: json::Node&, kind: const u8[:]) -> bool {
         if kind == "desktopKey" { return text.len > 0 && text.len <= 32; }
         if kind == "desktopText" { return text.len <= 256; }
         if kind == "desktopLocale" { return text == "en" || text == "zh" || text == "en-US" || text == "zh-CN"; }
-        if kind == "desktopSlideView" { return text == "normal" || text == "sorter"; }
+        if kind == "desktopSlideView" { return text == "normal" || text == "sorter" || text == "presenter" || text == "slideshow"; }
         if kind == "desktopStyle" { return text == "bold" || text == "italic" || text == "underline" || text == "strike"; }
         return kind == "string";
     }

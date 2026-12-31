@@ -125,6 +125,5 @@ fn render_color_picker(c: raster::Canvas&, px: i64, py: i64, pal: kgpui_theme::P
     raster::fill_rounded_rect(c, px + 12, py + 170, 200, 24, 4, pal.panel_soft);
     raster::stroke_rect(c, px + 12, py + 170, 200, 24, 1, pal.line);
     let no_lbl = if english { "Automatic / No Fill" } else { "自动 / 无填充色" };
-    let nlw = raster::measure_canvas_text(c, no_lbl, 11);
-    raster::draw_text(c, px + 12 + (200 - nlw) / 2, py + 176, no_lbl, 11, pal.ink);
+    raster::button_text(c, px + 12, py + 170, 200, 24, no_lbl, 11, pal.ink);
 }

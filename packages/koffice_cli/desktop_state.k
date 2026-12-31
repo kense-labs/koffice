@@ -28,6 +28,7 @@ fn state_field(out: u8[>..]&, key: const u8[:], kind: const u8[:]) {
     else if kind == "dialog" { out.append("""{"type":"integer","minimum":0,"maximum":7,"description":"None 0, find and replace 1, page setup 2, table 3, link 4, format cells 5, PDF organizer 6, proofing language 7."}"""); }
     else if kind == "pane" { out.append("""{"type":"integer","minimum":0,"maximum":3,"description":"None 0, outline 1, review 2, format inspector 3."}"""); }
     else if kind == "mode" { out.append("""{"type":"integer","enum":[0,1,2],"description":"Markdown view. Visual 0, source 1, split 2."}"""); }
+    else if kind == "promptFocus" { values(out,"label url none"); }
     else if kind == "offset" { out.append("""{"type":"integer","minimum":-1,"description":"Offset in UTF-16 code units, or -1 when unset."}"""); }
     else if kind == "tabs" {
         out.append("""{"type":"array","description":"Open files in --open order. Use index with switch_tab or close_tab. Indexes stay stable across closes. A dirty tab needs save or explicit confirmDiscard. The final tab cannot be closed by script.","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["index","path","name","surface","dirty","undoDepth","redoDepth"],"properties":{""");
@@ -82,20 +83,22 @@ fn desktop_state(out: u8[>..]&) {
     var required = str("[");
     var rules = str("""[{"if":{"properties":{"lastPdfExportBytes":{"const":0}}},"then":{"properties":{"lastPdfExports":{"maxItems":0}}},"else":{"properties":{"lastPdfExports":{"minItems":1}}}}""");
     state_fields(out,"ok:ok activeTab:index tabCount:positive tabs:tabs eventsProcessed theme:theme locale:locale lastPdfExportBytes:total lastPdfExports:exports",required,rules);
-    state_fields(out,"surface:surface path:path dirty:boolean contentGen savedGen undoDepth redoDepth saveCount zoomPct:positive dialog:dialog pane:pane",required,rules);
+    state_fields(out,"surface:surface path:path dirty:boolean contentGen savedGen undoDepth redoDepth saveCount zoomPct:positive dialog:dialog pane:pane reducedMotion:boolean lastTransitionMs transitionActive:boolean",required,rules);
     state_fields(out,"comments replies resolvedComments docBlocks deckSlides mdBytes pdfPages pdfAnnotations pdfRotation0:angle",required,rules);
-    state_fields(out,"paragraph:paragraph caretByte:byte anchorByte:byte formatSpans selectionFormats:styles",required,rules,"document");
-    state_fields(out,"sheetCount:positive activeSheet:index activeRow:rowIndex activeCol:columnIndex rangeRow:rowIndex rangeCol:columnIndex",required,rules,"spreadsheet");
+    state_fields(out,"paragraph:paragraph caretByte:byte anchorByte:byte formatSpans selectionFormats:styles proofingOwner",required,rules,"document");
+    state_fields(out,"sheetCount:positive activeSheet:index activeRow:rowIndex activeCol:columnIndex rangeRow:rowIndex rangeCol:columnIndex formatFocus:boolean",required,rules,"spreadsheet");
     state_fields(out,"activeSlide:index noteBytes firstVisibleSlide:index notesFocused:boolean slideView:desktopSlideView slideClipboard:boolean",required,rules,"presentation");
-    state_fields(out,"mdMode:mode mdAnchor:offset mdHead:offset mdPromptOpen:boolean mdInvalid:boolean",required,rules,"markdown");
-    state_fields(out,"pdfPage:pageNumber pdfEditing:annotation pdfSearchFocused:boolean pdfResult:result pdfMatches pdfQueryBytes pdfOrganizer:boolean pdfConfirmDelete:boolean",required,rules,"pdf");
+    state_fields(out,"mdMode:mode mdAnchor:offset mdHead:offset mdPromptOpen:boolean mdInvalid:boolean mdPromptAddEnabled:boolean mdPromptFocus:promptFocus mdEditorFocused:boolean mdInvoker mdPromptCancelled:boolean",required,rules,"markdown");
+    state_fields(out,"pdfPage:pageNumber pdfReadOnly:boolean pdfEditing:annotation pdfSearchFocused:boolean pdfResult:result pdfMatches pdfQueryBytes pdfOrganizer:boolean pdfConfirmDelete:boolean",required,rules,"pdf");
     state_field(out,"pdfTextBytes","pdfByte");
     state_field(out,"pdfAnchorByte","pdfByte");
     state_field(out,"pdfCaretByte","pdfByte");
     rules.append(""",{"if":{"required":["pdfEditing"],"properties":{"pdfEditing":{"minimum":1}}},"then":{"required":["pdfTextBytes","pdfAnchorByte","pdfCaretByte"]},"else":{"properties":{"pdfTextBytes":false,"pdfAnchorByte":false,"pdfCaretByte":false}}}""");
     state_field(out,"room","room");
     state_field(out,"headingLevel","headingLevel");
-    rules.append(""",{"if":{"properties":{"dialog":{"const":7}}},"then":{"properties":{"surface":{"const":"document"},"paragraph":{"minimum":1},"room":false}}}""");
+    state_field(out,"proofingFocus","uint");
+    state_field(out,"proofingExpanded","boolean");
+    rules.append(""",{"if":{"properties":{"dialog":{"const":7}}},"then":{"required":["proofingFocus","proofingExpanded"],"properties":{"surface":{"const":"document"},"paragraph":{"minimum":1},"room":false}},"else":{"properties":{"proofingFocus":false,"proofingExpanded":false}}}""");
     rules.append(""",{"if":{"required":["headingLevel"]},"then":{"properties":{"surface":{"const":"document"},"paragraph":{"minimum":1},"room":false}}}""");
     format(out,"},\"required\":",required[..],"],\"allOf\":",rules[..],"]}");
 }

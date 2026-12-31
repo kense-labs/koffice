@@ -139,7 +139,7 @@ fn scalar(out: u8[>..]&, name: const u8[:]) {
         return;
     }
     if name == "desktopLocale" { values(out,"zh-CN en-US zh en"); return; }
-    if name == "desktopSlideView" { values(out,"normal sorter"); return; }
+    if name == "desktopSlideView" { values(out,"normal sorter slideshow presenter"); return; }
     if name == "desktopProofingLanguage" {
         out.append("""{"type":"string","minLength":2,"maxLength":35,"pattern":"^([A-Za-z]{2,8}|[xX])(-[A-Za-z0-9]{1,8})*$","description":"Latin proofing language for the nonempty selection in one local DOCX paragraph. Preserves East Asian and complex-script language settings."}""");
         return;

@@ -112,16 +112,16 @@ fn md_prompt_render(c: raster::Canvas&, width: i64, height: i64, p: MarkdownProm
     let title = if p.kind[..] == "image" { if en { "Insert image" } else { "插入图片" } }
         else { if en { "Link" } else { "链接" } };
     raster::draw_text(c,x+18,y+15,title,16,pal.ink);
-    raster::draw_text(c,x+w-60,y+14,if en { "Close" } else { "关闭" },13,pal.body);
+    raster::button_text(c,x+w-70,y+6,70,30,if en { "Close" } else { "关闭" },13,pal.body);
     for i in 2 {
         let row = y+50+i*46;
         raster::draw_text(c,x+16,row+7,if i == 1 { "URL" } else if en { "Text" } else { "文字" },13,pal.body);
         prompt_field_render(c,p,x+66,row,w-84,i == 1,pal);
     }
     if p.invalid { raster::draw_text(c,x+16,y+139,if en { "Invalid link or text" } else { "请检查地址和文字" },13,pal.red); }
-    raster::draw_text(c,x+w-158,y+179,if en { "Cancel" } else { "取消" },14,pal.body);
+    raster::button_text(c,x+w-172,y+170,76,34,if en { "Cancel" } else { "取消" },14,pal.body);
     raster::fill_rounded_rect(c,x+w-90,y+170,72,34,6,pal.panel_strong);
-    raster::draw_text(c,x+w-64,y+179,if en { "OK" } else { "确定" },14,pal.ink);
+    raster::button_text(c,x+w-90,y+170,72,34,if en { "OK" } else { "确定" },14,pal.ink);
 }
 
 fn prompt_point(p: MarkdownPrompt&, c: const raster::Canvas&, pos: i64, w: i64, url: bool, extend: bool) {

@@ -49,9 +49,9 @@ fn main() {
         var reference = raster::Canvas { .. };
         assert(kgpui_window::attach_fonts(reference,fonts));
         assert(raster::init(reference,416,218,pal.panel));
-        raster::draw_text(reference,258,179,"Cancel",14,pal.body);
+        raster::button_text(reference,244,170,76,34,"Cancel",14,pal.body);
         raster::fill_rounded_rect(reference,326,170,72,34,6,pal.panel_strong);
-        raster::draw_text(reference,352,179,"OK",14,pal.ink);
+        raster::button_text(reference,326,170,72,34,"OK",14,pal.ink);
         var ok = 0;
         var cancel_ink = 0;
         for y in 34 {

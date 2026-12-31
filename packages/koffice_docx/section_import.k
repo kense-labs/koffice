@@ -160,7 +160,12 @@ struct AbstractLevel {
     abstract_id: i64 = 0,
     ilvl: i64 = 0,
     is_bullet: bool = false,
+    // OOXML numFmt values used for the visible list label. Zero is decimal,
+    // one/two are lower/upper letters and three/four are lower/upper Roman.
+    number_kind: i64 = 0,
     bullet_kind: u8 = '*', // '*', 'o', 's'
+    label_prefix: u8[..8] = "",
+    label_suffix: u8[..8] = ".",
     start_val: i64 = 1,
     left_px: i64 = 36,
     hanging_px: i64 = 18,
@@ -170,7 +175,10 @@ struct NumberingRule {
     num_id: i64 = 0,
     ilvl: i64 = 0,
     is_bullet: bool = false,
+    number_kind: i64 = 0,
     bullet_kind: u8 = '*',
+    label_prefix: u8[..8] = "",
+    label_suffix: u8[..8] = ".",
     start_val: i64 = 1,
     left_px: i64 = 36,
     hanging_px: i64 = 18,
@@ -270,11 +278,26 @@ fn parse_numbering_rules(num_xml: const u8[:], out: NumberingRule[>..]&) {
                 if xml_dom::find_spans_at_depth(litem, "numFmt", 2, kids) && kids.len > 0 {
                     let nf = word_attr_any(litem[kids[0].start..kids[0].end], "val");
                     al.is_bullet = (nf[..] == "bullet");
+                    if nf[..] == "lowerLetter" || nf[..] == "lowerAlpha" { al.number_kind = 1; }
+                    else if nf[..] == "upperLetter" || nf[..] == "upperAlpha" { al.number_kind = 2; }
+                    else if nf[..] == "lowerRoman" { al.number_kind = 3; }
+                    else if nf[..] == "upperRoman" { al.number_kind = 4; }
                 }
                 if xml_dom::find_spans_at_depth(litem, "lvlText", 2, kids) && kids.len > 0 {
                     let lt = word_attr_any(litem[kids[0].start..kids[0].end], "val");
                     if lt[..] == "○" || lt[..] == "o" { al.bullet_kind = 'o'; }
                     else if lt[..] == "■" || lt[..] == "▪" { al.bullet_kind = 's'; }
+                    else {
+                        let marker = find(lt[..], "%1");
+                        if marker >= 0 {
+                            al.label_prefix.append(lt[..min(marker, 8)]);
+                            let suffix_at = marker + 2;
+                            if suffix_at < lt.len {
+                                al.label_suffix.clear();
+                                al.label_suffix.append(lt[suffix_at..min(lt.len, suffix_at + 8)]);
+                            }
+                        }
+                    }
                 }
                 if xml_dom::find_spans_at_depth(litem, "start", 2, kids) && kids.len > 0 {
                     let st_s = word_attr_any(litem[kids[0].start..kids[0].end], "val");
@@ -309,17 +332,71 @@ fn parse_numbering_rules(num_xml: const u8[:], out: NumberingRule[>..]&) {
             let aid_s = word_attr_any(nitem[kids[0].start..kids[0].end], "val");
             let aid, aok = parse_int(trim(aid_s[..]));
             if !aok { continue; }
+            // A concrete numbering instance can override the abstract list's
+            // starting value for an individual level. Word writes this as
+            // <w:lvlOverride w:ilvl="..."><w:startOverride w:val="..."/>.
+            // Ignoring it makes a list reopen at the abstract start instead
+            // of the value the author selected in the document.
+            var overrides: xml_dom::Span[>..] = [];
+            if !xml_dom::find_spans_at_depth(nitem, "lvlOverride", 2, overrides) {
+                overrides.clear();
+            }
             for al in abs_levels {
                 if al.abstract_id == aid {
+                    var start_val = al.start_val;
+                    for osp in overrides {
+                        let oitem = nitem[osp.start..osp.end];
+                        let oilvl_s = word_attr_any(oitem, "ilvl");
+                        let oilvl, oilvl_ok = parse_int(trim(oilvl_s[..]));
+                        if !oilvl_ok || oilvl != al.ilvl { continue; }
+                        if !xml_dom::find_spans_at_depth(oitem, "startOverride", 2, kids) || kids.len == 0 { continue; }
+                        let override_s = word_attr_any(oitem[kids[0].start..kids[0].end], "val");
+                        let override, override_ok = parse_int(trim(override_s[..]));
+                        if override_ok && override >= 0 { start_val = override; }
+                    }
                     out.push(NumberingRule {
                         num_id: nid, ilvl: al.ilvl, is_bullet: al.is_bullet,
-                        bullet_kind: al.bullet_kind, start_val: al.start_val,
+                        number_kind: al.number_kind,
+                        bullet_kind: al.bullet_kind,
+                        label_prefix: al.label_prefix[..], label_suffix: al.label_suffix[..],
+                        start_val: start_val,
                         left_px: al.left_px, hanging_px: al.hanging_px,
                     });
                 }
             }
         }
     }
+}
+
+// Render the common Word numbering formats without collapsing them to decimal
+// labels. The editor still keeps a bounded fallback for unusual formats.
+fn list_label(value: i64, kind: i64, out: u8[>..]&) {
+    out.clear();
+    if kind == 1 || kind == 2 {
+        var n = max(1, value);
+        var tmp: u8[>..] = [];
+        while n > 0 {
+            let rem = (n - 1) % 26;
+            let base = if kind == 2 { 'A' } else { 'a' };
+            tmp.push((base + rem) as! u8);
+            n = (n - 1) / 26;
+        }
+        var i = tmp.len;
+        while i > 0 { i--; out.push(tmp[i]); }
+        return;
+    }
+    if (kind == 3 || kind == 4) && value >= 1 && value <= 3999 {
+        let nums: i64[13] = [1000,900,500,400,100,90,50,40,10,9,5,4,1];
+        let syms: const u8[:][13] = if kind == 4
+            { ["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"] }
+            else { ["m","cm","d","cd","c","xc","l","xl","x","ix","v","iv","i"] };
+        var n = value;
+        for j in 13 {
+            while n >= nums[j] { out.append(syms[j]); n -= nums[j]; }
+        }
+        return;
+    }
+    format(out, max(1,value));
 }
 
 fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
@@ -412,8 +489,12 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
                         if found < 0 {
                             counters.push(ListCounter { num_id: num_id, ilvl: ilvl, next_val: seq + 1 });
                         }
+                        var number: u8[>..] = [];
+                        list_label(seq, r.number_kind, number);
                         var label: u8[>..] = [];
-                        format(label, seq, ".");
+                        label.append(r.label_prefix[..]);
+                        label.append(number[..]);
+                        label.append(r.label_suffix[..]);
                         doc.blocks[index].list_prefix.append(label[..min(label.len, 24)]);
                     }
                     break;

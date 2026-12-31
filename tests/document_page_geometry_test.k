@@ -10,7 +10,7 @@ fn check_page_edges(mode: i64, dpr: i64, zoom: i64, left: i64, right: i64, margi
     let text = "甲乙";
     writer::add_paragraph(doc,text,24);
     let spec = koffice_surface::DocumentSurfaceSpec {
-        width:1194, height:520, zoom_pct:zoom, theme_mode:mode, caret_paragraph:1, ..
+        width:1194, height:520, theme_mode:mode, zoom_pct:zoom, caret_paragraph:1, ..
     };
     let pal = kgpui_theme::palette(mode,kgpui_theme::SURFACE_DOCUMENT);
     var fonts = kgpui_window::FontBundle { .. };

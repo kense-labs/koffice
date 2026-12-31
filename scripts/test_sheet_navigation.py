@@ -60,8 +60,10 @@ def main():
         check([wheel(-100), wheel(100), click(180, 300)], (5, 2))
         check([wheel(-97, SHIFT), click(180, 300)], (5, 3))
         far = dict(action="select_cell", row=49, col=19)
-        check([far, click(1200, 421)], (49, 19), dpr=2)
-        check([far, click(62, 421)], (49, 0))
+        # The current 468px shell reserves the sheet-tab strip through y=404.
+        # Keep these hits inside the last visible grid band.
+        check([far, click(1200, 400)], (49, 19), dpr=2)
+        check([far, click(62, 400)], (49, 0))
         check([far, click(1200, 175)], (0, 19))
         check([far, click(62, 175)], (0, 0))
         change = [dict(action="switch_sheet", index=i) for i in (1, 0)]
@@ -70,7 +72,7 @@ def main():
         assert path.read_bytes() == before
 
         # Hit S50 next to the offscreen formula, then exercise real history and save.
-        events = [far, click(1100, 421), dict(action="input", type="ime_commit", text="检查"), UNDO, REDO, SAVE]
+        events = [far, click(1100, 400), dict(action="input", type="ime_commit", text="检查"), UNDO, REDO, SAVE]
         state, _ = run(args.app, path, events)
         assert state["saveCount"] == 1 and not state["dirty"]
         after = parts(path)
@@ -79,7 +81,7 @@ def main():
         assert PANE + COLUMNS in after[SHEET] and b'<row r="2" hidden="1"/>' in after[SHEET]
         root = ET.fromstring(after[SHEET])
         assert root.find(f".//{{{MAIN}}}c[@r='T50']/{{{MAIN}}}f").text == "A1"
-        check([far, click(1100, 421)], (49, 18))
+        check([far, click(1100, 400)], (49, 18))
         for reader in (args.app, args.aster or aster_office_baseline()):
             response = subprocess.run([reader, "get", path, "/Sheet1/S50", "--json"],
                                       capture_output=True, check=True, timeout=30)

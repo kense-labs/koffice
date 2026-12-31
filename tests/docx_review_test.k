@@ -83,3 +83,41 @@ fn test_docx_review_rejects_invalid_edits_atomically() {
     assert(docx_review::add(book, 1, "Alice", "blocked") < 0);
     assert(book.buffer[..] == bad[..]);
 }
+
+fn test_decide_tracked_runs_and_preserve_comment_anchors() {
+    var raw: u8[>..] = [];
+    var book = opc::Book { .. };
+    assert(markup::create_blank_docx(raw,"test") && opc::open(raw[..],book));
+    let begin = """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>""";
+    let end = "</w:p></w:body></w:document>";
+    let add = """<w:ins w:id="4"><w:r><w:rPr><w:b/></w:rPr><w:t>新</w:t></w:r></w:ins>""";
+    let del = """<w:del w:id="5"><w:r><w:delText xml:space="preserve"> 旧 &amp; 文 </w:delText></w:r></w:del>""";
+    let main = "word/document.xml";
+    for i in 4 {
+        let source = str(begin,add,del,end);
+        assert(opc::set_part(book,main,source[..]));
+        let keep_new = i%2 == 1;
+        let keep_old = i < 2;
+        var doc = writer::WriterDocument { .. };
+        docx_review::preview_revision(source[..],doc);
+        assert(doc.pending_revision == 4 && !doc.pending_deletion && doc.revision_preview[..] == "新");
+        assert(docx_review::decide_text_revision(book,4,keep_new));
+        assert(!docx_review::decide_text_revision(book,4,true));
+        assert(docx_review::decide_text_revision(book,5,!keep_old));
+        let expected = str(begin,if keep_new { "<w:r><w:rPr><w:b/></w:rPr><w:t>新</w:t></w:r>" } else { "" },
+            if keep_old { """<w:r><w:t xml:space="preserve"> 旧 &amp; 文 </w:t></w:r>""" } else { "" },end);
+        assert(opc::read(book,main) == expected[..]);
+    }
+    let bad: const u8[:][4] = [
+        """<w:ins w:id="4"><w:r><w:t>2</w:t></w:r></w:ins>""",
+        """<w:ins w:id="6"><w:commentRangeStart w:id="2"/><w:r><w:t>X</w:t></w:r></w:ins>""",
+        """<w:ins w:id="6"><w:ins w:id="7"><w:r><w:t>X</w:t></w:r></w:ins></w:ins>""",
+        """<w:ins w:id="6"><w:r><w:drawing/></w:r></w:ins>"""
+    ];
+    for fragment,i in bad {
+        let src = str(begin,add,fragment,end);
+        assert(opc::set_part(book,main,src[..]));
+        assert(!docx_review::decide_text_revision(book,if i == 0 { 4 } else { 6 },false));
+        assert(opc::read(book,main) == src[..]);
+    }
+}

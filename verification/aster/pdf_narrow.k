@@ -17,12 +17,16 @@ import koffice_raster;
 // Match the complete uncut label, including antialiased edge pixels, against
 // a separately drawn reference. Only inspect the toolbar, never page content.
 fn check_label(frame: const raster::Canvas&, fonts: const kgpui_window::FontBundle&, text: const u8[:],
-               x: i64, y: i64, size: i64, ink: raster::Rgba, bg: raster::Rgba) {
+               x: i64, y: i64, size: i64, ink: raster::Rgba, bg: raster::Rgba, button: bool = false) {
     assert(frame.width == 375 && frame.height == 812);
     var reference = raster::Canvas { .. };
     assert(kgpui_window::attach_fonts(reference,fonts));
     assert(raster::init(reference,375,76,bg));
-    raster::draw_text(reference,x,y,text,size,ink);
+    if button {
+        raster::button_text(reference,x,y,67,30,text,size,ink);
+    } else {
+        raster::draw_text(reference,x,y,text,size,ink);
+    }
     var pixels = 0;
     for row in 76 {
         for col in 375 {
@@ -74,7 +78,7 @@ fn main() {
     let msg = "Save failed";
     let width = raster::measure_canvas_text(frame,msg,11);
     assert(width > 0 && width <= 67);
-    check_label(frame,fonts,msg,67+(67-width)/2,12,11,p.red,p.panel);
+    check_label(frame,fonts,msg,67,5,11,p.red,p.panel,true);
     assert(write_file_atomic(path[..],raw[..]));
     assert(koffice_workspace::exec_script_json(ws,save,doc,sheet,calc,deck,md,pdf_doc,cm));
     assert(!ws.tabs[0].pdf_save_failed && ws.tabs[0].save_count == 1);

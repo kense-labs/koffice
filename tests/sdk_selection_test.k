@@ -70,10 +70,11 @@ fn test_sdk_pdf_navigation_isolated_readonly_and_revision_bound() {
     assert(office::editor_pointer(rt,view,session,0,1040,18,0) == 0);
     assert(office::editor_pointer(rt,view,session,0,1040,18,0) == 0 && rt.events.len == initial+2);
     assert(office::editor_selection(rt,view,out) == 0 && find(out[..],"\"pageIndex\":2") > 0);
-    assert(office::editor_pointer(rt,view,session,0,30,60,0) == 0);
+    assert(office::editor_pointer(rt,view,session,0,940,18,0) == 0);
+    assert(office::editor_pointer(rt,view,session,0,940,18,0) == 0);
     assert(office::editor_selection(rt,view,out) == 0 && find(out[..],"\"pageIndex\":0") > 0);
-    assert(office::editor_pointer(rt,view,session,0,30,235,0) == office::INVALID_ARGUMENT);
-    assert(office::editor_pointer(rt,view,session,0,30,250,0) == 0);
+    assert(office::editor_pointer(rt,view,session,0,30,60,0) == office::INVALID_ARGUMENT);
+    assert(office::editor_pointer(rt,view,session,0,1040,18,0) == 0);
     assert(office::editor_selection(rt,view,out) == 0 && find(out[..],"\"pageIndex\":1") > 0);
     assert(office::snapshot(rt,session)[..] == before[..]);
     assert(office::set_session(rt,view,session) == 0);

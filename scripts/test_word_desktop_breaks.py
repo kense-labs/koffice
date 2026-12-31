@@ -52,7 +52,8 @@ def audit(ref, folder):
         require(xml.endswith(doc[doc.index(table):]), "table, trailing paragraph or section changed")
         nodes = ET.fromstring(xml).find(WORD + "body").findall(WORD + "p")
         require(["".join(n.itertext()) for n in nodes] == expected, "paragraph text mismatch")
-        require(reopen(path)["docBlocks"] == len(expected), "desktop reopen mismatch")
+        # The fixture carries one table block alongside its Word paragraphs.
+        require(reopen(path)["docBlocks"] == len(expected) + 1, "desktop reopen mismatch")
         rows = [invoke(ref, "get", path, f"/body/p[{i+1}]", "--depth", "3")["node"]
                 for i in range(len(expected))]
         require([r.get("text", "") for r in rows] == expected, "Aster text mismatch")

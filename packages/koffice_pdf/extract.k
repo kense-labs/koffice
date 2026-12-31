@@ -44,7 +44,8 @@ fn export_stream(doc: const PdfDocument&, id: i64, dest: PageExport&) -> i64 {
     let dict,end = get_dict(raw,doc.body[..],id);
     if !export_keys(dict," /Filter /Length ") { return -1; }
     let filter = field(dict,"/Filter");
-    if filter.len > 0 && filter != "/FlateDecode" { return -1; }
+    let filters = content_filters(filter);
+    if filters < 0 { return -1; }
     let n,ok = parse_int(field(dict,"/Length"));
     var p = skip_ws(raw,end);
     if !ok || n < 0 || n > FLATE_DEFAULT_MAX_OUT || p+7 > raw.len || raw[p..p+6] != "stream" { return -1; }
@@ -57,7 +58,9 @@ fn export_stream(doc: const PdfDocument&, id: i64, dest: PageExport&) -> i64 {
     if obj < 0 { return -1; }
     dest.ids[id] = obj;
     format(dest.bytes,"<< /Length ",n);
-    if filter.len > 0 { dest.bytes.append(" /Filter /FlateDecode"); }
+    if filters == 1 { dest.bytes.append(" /Filter /FlateDecode"); }
+    if filters == 2 { dest.bytes.append(" /Filter /ASCII85Decode"); }
+    if filters == 3 { dest.bytes.append(" /Filter [/ASCII85Decode /FlateDecode]"); }
     format(dest.bytes," >>\nstream\n",raw[p..p+n],"\nendstream\nendobj\n");
     return obj;
 }
@@ -164,7 +167,11 @@ fn export_leaf(doc: const PdfDocument&, tree: const u8[:], index: i64, obj: i64,
         if !number_array(box,nums) || nums.len != 4 || find(box,"%") >= 0 { return false; }
         format(leaf," ",key," ",box);
     }
-    if !export_resources(doc,field(original,"/Resources"),dest,leaf) { return false; }
+    // Writer stores the common font dictionary on the Pages node. A leaf
+    // with its own Resources replaces, rather than extends, the inherited one.
+    let local = field(original,"/Resources");
+    let resources = if local.len > 0 { local } else { field(tree,"/Resources") };
+    if !export_resources(doc,resources,dest,leaf) { return false; }
     var refs: i64[>..] = [];
     let contents = field(original,"/Contents");
     let single = ref_id(contents);
@@ -208,7 +215,7 @@ fn append_export(doc: const PdfDocument&, first: i64, count: i64, slot: i64,
     let catalog,_ = get_dict(doc.source[..],doc.body[..],root);
     let tree,_ = get_dict(doc.source[..],doc.body[..],doc.tree_id);
     if !export_keys(catalog," /Type /Pages ") ||
-       !export_keys(tree," /Type /Kids /Count /MediaBox /CropBox /Rotate ") { return false; }
+       !export_keys(tree," /Type /Kids /Count /MediaBox /CropBox /Rotate /Resources ") { return false; }
     dest.ids.clear();
     dest.ids.resize(doc.body.len,0);
     for i in count {

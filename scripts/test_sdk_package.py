@@ -20,6 +20,21 @@ class DeliveryTest(unittest.TestCase):
         self.files = inventory(self.source)
         self.bundle = self.base / "package.tar.gz"
 
+    def test_file_inventory_bound_to_archive(self):
+        from office_sbom import inventory_bom
+        from toolchain import sha256_file
+        archive(self.source, self.bundle, self.files)
+        digest = sha256_file(self.bundle)
+        bom = inventory_bom(self.bundle, self.files, digest, "KOffice SDK", "test")
+        self.assertEqual(bom["metadata"]["component"]["hashes"][0]["content"], digest)
+        self.assertEqual({c["name"]: c["hashes"][0]["content"] for c in bom["components"]},
+                         {"koffice/" + k: v for k, v in self.files.items()})
+        for files in [{}, dict(self.files, extra=digest), dict(self.files, **{"README.md": digest})]:
+            with self.assertRaises(ValueError):
+                inventory_bom(self.bundle, files, digest, "KOffice SDK", "test")
+        with self.assertRaises(ValueError):
+            inventory_bom(self.bundle, self.files, "0"*64, "KOffice SDK", "test")
+
     def test_deterministic_roundtrip(self):
         second = self.base / "repacked.tar.gz"
         archive(self.source, self.bundle, self.files)

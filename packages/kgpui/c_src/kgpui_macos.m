@@ -246,6 +246,38 @@ static int64_t kgpui_mods_from_flags(NSEventModifierFlags flags) {
         }
     }
 
+    // A composed native text event can contain more than one UTF-16 unit,
+    // including a non-BMP grapheme such as an emoji. AppKit may otherwise
+    // leave that event in marked-text mode and split one user insertion into
+    // surrogate fragments. Forward the complete UTF-8 payload as one text
+    // event so undo, save and the document model retain the user operation.
+    if (!_imeComposing && (mods & (KGPUI_MOD_CMD | KGPUI_MOD_CTRL)) == 0) {
+        NSString *chars = [event characters];
+        BOOL composed = chars.length > 1;
+        for (NSUInteger i = 0; i < chars.length && !composed; ++i) {
+            unichar unit = [chars characterAtIndex:i];
+            // AppKit represents arrows, Home, End and other function keys in
+            // the private-use range. They are keyboard commands, never text
+            // input, even though their code points are non-ASCII.
+            BOOL special = unit >= 0xF700 && unit <= 0xF8FF;
+            composed = !special && unit > 0x7f;
+        }
+        if (composed) {
+            const char *utf8 = [chars UTF8String];
+            if (utf8) {
+                size_t n = strlen(utf8);
+                if (n > 256) n = 256;
+                kgpui_queued_event ev;
+                memset(&ev, 0, sizeof(ev));
+                ev.kind = KGPUI_EVT_TEXT_INPUT;
+                memcpy(ev.text, utf8, n);
+                ev.text_len = (int64_t)n;
+                [self enqueueEvent:ev];
+                return;
+            }
+        }
+    }
+
     if (!_imeComposing) {
         if (kc == 36 || kc == 76) { [self enqueueKeyName:"Enter" mods:mods]; return; }
         if (kc == 51) { [self enqueueKeyName:"Backspace" mods:mods]; return; }

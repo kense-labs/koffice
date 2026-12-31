@@ -42,6 +42,7 @@ def source_errors(path, text):
                 'c_sources_macos = ["c_src/kgpui_macos.m"];',
                 'c_flags_cc_macos = ["-fobjc-arc", "-fmodules"];',
                 'c_sources_linux = ["c_src/kgpui_stub.c"];',
+                'c_libs_linux = ["X11"];',
                 'c_sources_windows = ["c_src/kgpui_stub.c"];',
                 'main_thread_only = true;',
             }:
@@ -53,7 +54,8 @@ def source_errors(path, text):
             if module not in FRAMEWORKS:
                 errors.append(f"unreviewed framework {module}")
         for header in re.findall(r'#\s*(?:include|import)\s*[<"]([^>"]+)', text):
-            if header not in {"stdint.h", "stdlib.h", "string.h"}:
+            if header not in {"stdint.h", "stdlib.h", "string.h", "windows.h",
+                              "X11/Xlib.h", "X11/Xutil.h", "X11/keysym.h"}:
                 errors.append(f"unreviewed header {header}")
         if match := BANNED.search(text):
             errors.append(f"prohibited native API {match.group()}")

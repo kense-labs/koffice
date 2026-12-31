@@ -85,7 +85,7 @@ fn render(c: raster::Canvas&, w: i64, h: i64, p: kgpui_theme::Palette, en: bool,
     raster::fill_rounded_rect(c,left,8,w-left-4,end-8,9,p.line_strong);
     raster::fill_rounded_rect(c,left+1,9,w-left-6,end-10,8,p.panel);
     raster::draw_text(c,left+16,20,if en { "Version history" } else { "版本历史" },14,p.ink);
-    raster::draw_text(c,w-31,19,"×",15,p.muted);
+    raster::button_text(c,w-42,12,30,30,"×",15,p.muted);
     for i in slots(h) {
         let rev = s.revision-panel.skip-i;
         if rev < 0 || rev > timeline.len { break; }
@@ -110,6 +110,6 @@ fn render(c: raster::Canvas&, w: i64, h: i64, p: kgpui_theme::Palette, en: bool,
         raster::fill_rounded_rect(c,w-150,end-39,138,31,5,p.accent);
         let confirm = panel.confirm_at == s.revision;
         let title = if confirm { if en { "Confirm restore" } else { "确认恢复" } } else { if en { "Restore" } else { "恢复到此版本" } };
-        raster::draw_text(c,w-136,end-31,title,12,raster::hex(0xffffff));
+        raster::button_text(c,w-150,end-39,138,31,title,12,raster::hex(0xffffff));
     }
 }

@@ -11,6 +11,7 @@ import aster_files
 from package_release import check_release_reports
 from sdk_build import VERSION, check, inventory
 from sdk_package import archive, unpack_verified
+from office_sbom import inventory_bom
 from toolchain import ROOT, SKILL_FILES, SKILL_ROOT, binary_hashes, dump_json, sha256_file
 
 OUT = ROOT / "target/desktop"
@@ -99,7 +100,8 @@ def main():
               "Desktop preview changed during verification")
         dump_json(work / (name + ".json"), dict(archive=name, sha256=digest, files=files, samples=samples))
         (work / (name + ".sha256")).write_text(f"{digest}  {name}\n", encoding="ascii")
-        for suffix in (".sha256", ".json", ""):
+        dump_json(work / (name + ".cdx.json"), inventory_bom(artifact, files, digest, "KOffice Desktop", VERSION))
+        for suffix in (".sha256", ".json", ".cdx.json", ""):
             (work / (name + suffix)).replace(OUT / (name + suffix))
     print(f"Verified unpacked desktop preview: {OUT / name}")
 

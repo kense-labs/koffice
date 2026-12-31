@@ -44,7 +44,9 @@ def audit(ref, folder):
         check_parts(before, after, {DOC})
         table = next(tag for tag in (b"<d:tbl ", b"<w:tbl ", b"<tbl ") if tag in doc)
         require(after[DOC].endswith(doc[doc.index(table):]), "table or tail")
-        require(reopen(path)["docBlocks"] == 2, "reopen")
+        # The fixture contains one table block in addition to its two Word
+        # paragraphs. Styling must preserve all three projected blocks.
+        require(reopen(path)["docBlocks"] == 3, "reopen")
         paragraph = invoke(ref, "get", path, P, "--depth", "3")["node"]
         require(paragraph["text"] == "ABCDEFGHI" and paragraph["style"] == "Title"
                 and paragraph["format"]["alignment"] == "right", "paragraph changed")

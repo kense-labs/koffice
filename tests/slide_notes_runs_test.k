@@ -55,3 +55,26 @@ fn test_notes_reject_ambiguous_text_without_publishing_changes() {
         assert(opc::read(book,key) == before[..]);
     }
 }
+
+fn test_slide_transition_preserves_timing_and_refuses_embedded_sound() {
+    var raw: u8[>..] = [];
+    assert(markup::create_blank_pptx(raw));
+    var book = opc::Book { .. };
+    assert(opc::open(raw[..],book));
+    assert(slide_save::apply(book,true,0,"Deck"));
+    let key = "ppt/slides/slide1.xml";
+    let src = str("<p:sld xmlns:p=\"",markup::PPT_NS,"\"><p:cSld/><p:clrMapOvr/><p:timing/><p:extLst/></p:sld>");
+    assert(opc::set_part(book,key,src[..]));
+    assert(slide_import::write_transition(book,key,"fade",5000));
+    assert(find(opc::read(book,key),"advTm=\"5000\"><p:fade/></p:transition><p:timing/>") > 0);
+    assert(!slide_import::write_transition(book,key,"invalid",0));
+    assert(!slide_import::write_transition(book,key,"push",2));
+    assert(slide_import::write_transition(book,key,"push",0));
+    assert(find(opc::read(book,key),"advTm") < 0);
+    assert(slide_import::write_transition(book,key,"none",0));
+    assert(opc::read(book,key) == src[..]);
+    let audio = str("<p:sld xmlns:p=\"",markup::PPT_NS,"\"><p:cSld/><p:transition><p:sndAc/></p:transition></p:sld>");
+    assert(opc::set_part(book,key,audio[..]));
+    assert(!slide_import::write_transition(book,key,"fade",0));
+    assert(opc::read(book,key) == audio[..]);
+}

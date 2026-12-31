@@ -36,7 +36,10 @@ fn create_viewer(rt: OfficeRuntime&, session: i64) -> i64 { return create_editor
 fn resize(rt: OfficeRuntime&, id: i64, width: i64, height: i64) -> i64 {
     let i = editor_index(rt,id);
     if i < 0 { return i; }
-    if width < 640 || height < 400 || width > 4096 || height > 4096 { return INVALID_ARGUMENT; }
+    let j = locate(rt,rt.editors[i].session);
+    if j < 0 { return INVALID_HANDLE; }
+    let minimum = if rt.sessions[j].kind[..] == "pdf" { 320 } else { 640 };
+    if width < minimum || height < 400 || width > 4096 || height > 4096 { return INVALID_ARGUMENT; }
     rt.editors[i].grid_revision = -1;
     rt.editors[i].width = width;
     rt.editors[i].height = height;
@@ -64,7 +67,11 @@ fn configure(rt: OfficeRuntime&, id: i64, dark: bool, english: bool, compact_vie
 
 fn set_session(rt: OfficeRuntime&, id: i64, session: i64) -> i64 {
     let i = editor_index(rt,id);
-    if i < 0 || locate(rt,session) < 0 { return INVALID_HANDLE; }
+    let j = locate(rt,session);
+    if i < 0 || j < 0 { return INVALID_HANDLE; }
+    // A narrow PDF viewport cannot host a full ribbon. Reject before
+    // mutating the session or its selection so the host can resize first.
+    if rt.editors[i].width < 640 && rt.sessions[j].kind[..] != "pdf" { return INVALID_ARGUMENT; }
     rt.editors[i].session = session;
     rt.editors[i].row = 0;
     rt.editors[i].col = 0;
@@ -135,6 +142,9 @@ fn editor_pointer(rt: OfficeRuntime&, id: i64, session: i64, expected: i64,
         var doc = pdf::PdfDocument { .. };
         if !editor_pdf(rt,s,e,doc) { return INVALID_FILE; }
         var page = koffice_surface::pdf_page_button_hit(e.width,x,y,doc.active_page,doc.pages.len);
+        if e.width < 640 && (e.viewer || s.readonly) && y >= 5 && y < 35 && x >= 8 && x < 80 {
+            page = koffice_surface::pdf_step_page(doc.active_page,doc.pages.len,x >= 44);
+        }
         if page < 0 {
             let spec = koffice_surface::PdfSurfaceSpec { width:e.width,height:e.height,.. };
             page = koffice_surface::pdf_thumbnail_hit(koffice_surface::pdf_rail(spec,doc),x,y);

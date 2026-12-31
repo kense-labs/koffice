@@ -51,6 +51,7 @@ fn run_interactive_gui_loop(
         return false;
     }
 
+    let force_reduced = ws.reduce_motion;
     var motion = dialog_motion::Transition { tab: ws.active_tab, dialog: koffice_workspace::modal_id(ws),
         width: frame.width, height: frame.height, .. };
     var ticks: i64 = 0;
@@ -60,6 +61,7 @@ fn run_interactive_gui_loop(
         var polled: i64 = 0;
         while polled < 32 {
             let rc = kgpui_native::poll_event(win, ev);
+            ws.reduce_motion = force_reduced || win.reduced_motion;
             if rc < 0 {
                 let _ = kgpui_native::close_window(win);
                 return true;
@@ -70,6 +72,7 @@ fn run_interactive_gui_loop(
                 needs_redraw = true;
             }
         }
+        if koffice_workspace::playback_tick(ws,deck,clock_ns()/1000000) { needs_redraw = true; }
         if ws.session.port > 0 && clock_ns() - ws.session.last_poll >= 500000000 {
             let old = ws.session;
             let _ = koffice_workspace::exchange_edits(ws,doc,sheet,calc,deck,md,pdoc,koffice_workspace::Edit { kind: 0, .. },"");
@@ -81,13 +84,15 @@ fn run_interactive_gui_loop(
             return false;
         }
         if needs_redraw || motion.duration_ms > 0 {
-            if !dialog_motion::update(motion,ws.active_tab,koffice_workspace::modal_id(ws),win.reduced_motion,
+            if !dialog_motion::update(motion,ws.active_tab,koffice_workspace::modal_id(ws),ws.reduce_motion,
                     clock_ns()/1000000,frame,rgba_scratch) ||
                !kgpui_native::present_pixels(win,frame.width,frame.height,rgba_scratch[..]) {
                 let _ = kgpui_native::close_window(win);
                 return false;
             }
         }
+        ws.transition_active = motion.duration_ms > 0;
+        if ws.transition_active { ws.last_transition_ms = motion.duration_ms; }
         ticks++;
         if max_frames > 0 && ticks >= max_frames {
             break;
@@ -146,6 +151,8 @@ fn launch(app: const kcli::AppSpec&, inv: const kcli::Invocation&, as_json: bool
     var theme_mode: i64 = kgpui_theme::THEME_LIGHT;
     var locale: i64 = i18n::LOCALE_ZH_CN;
     var surface: i64 = kgpui_theme::SURFACE_DOCUMENT;
+    var pdf_readonly = false;
+    var reduce_motion = false;
     var ribbon_collapsed = false;
     var launch_gui = false;
     var gui_max_frames: i64 = 0;
@@ -186,6 +193,8 @@ fn launch(app: const kcli::AppSpec&, inv: const kcli::Invocation&, as_json: bool
         else if name == "theme" { theme_mode = if value == "dark" { kgpui_theme::THEME_DARK } else { kgpui_theme::THEME_LIGHT }; }
         else if name == "locale" { locale = i18n::resolve_locale(value); }
         else if name == "surface" { surface = parse_surface(value); }
+        else if name == "pdf-read-only" { pdf_readonly = true; }
+        else if name == "reduce-motion" { reduce_motion = true; }
         else if name == "ribbon-collapsed" { ribbon_collapsed = true; }
         else if name == "gui" { launch_gui = true; }
         else if name == "probe-gpu" { probe_gpu = true; }
@@ -207,6 +216,9 @@ fn launch(app: const kcli::AppSpec&, inv: const kcli::Invocation&, as_json: bool
             else if name == "gui-max-frames" { gui_max_frames = n; }
             else if name == "room-port" { has_port = true; room_port = n as i32; }
         }
+    }
+    if pdf_readonly && (open_paths.len != 1 || script_path.len > 0 || has_port || serving || fetch) {
+        return launch_error(as_json,"--pdf-read-only requires one local PDF without scripts or rooms");
     }
     if home || library || probe_gpu {
         if selected != 1 { return launch_error(as_json,"Select one desktop query"); }
@@ -292,7 +304,7 @@ fn launch(app: const kcli::AppSpec&, inv: const kcli::Invocation&, as_json: bool
 
     // Real Multi-Tab Desktop Workspace Flow (--open <file> [--script <actions.json>] [--headless-capture <png>] [--gui])
     if open_paths.len > 0 {
-        var ws = koffice_workspace::DesktopWorkspace {
+        var ws = koffice_workspace::DesktopWorkspace { reduce_motion: reduce_motion,
             theme_mode: theme_mode, locale: locale, width: width, height: height, ..
         };
         var doc = writer::WriterDocument { .. };
@@ -308,6 +320,12 @@ fn launch(app: const kcli::AppSpec&, inv: const kcli::Invocation&, as_json: bool
             if tidx < 0 {
                 return launch_failure(as_json,"use.office.open_failed",str("failed to open ", path[..], " (", ws.last_error[..], ")"));
             }
+        }
+        if pdf_readonly {
+            if ws.tabs[ws.active_tab].surface != kgpui_theme::SURFACE_PDF {
+                return launch_error(as_json,"--pdf-read-only requires a PDF");
+            }
+            ws.tabs[ws.active_tab].pdf_readonly = true;
         }
         if has_port {
             if !koffice_workspace::init_room(ws,room_port) { return launch_failure(as_json,"office.collaboration.join_failed","Cannot initialize room"); }
@@ -375,7 +393,7 @@ fn launch(app: const kcli::AppSpec&, inv: const kcli::Invocation&, as_json: bool
 
     // Standalone Offscreen Surface Capture or Interactive Native GUI Window (--surface <name> --headless-capture <png> | --gui)
     if capture_path.len > 0 || launch_gui {
-        var ws = koffice_workspace::DesktopWorkspace {
+        var ws = koffice_workspace::DesktopWorkspace { reduce_motion: reduce_motion,
             theme_mode: theme_mode, locale: locale, width: width, height: height, ..
         };
         var doc = writer::WriterDocument { .. };

@@ -60,14 +60,19 @@ def run(root):
             check(call("editor_pointer", edit, doc, 0, x, y, 0) == -2, "outside grid accepted")
         check(read("editor_render", edit) == multi and read("session_snapshot", doc) == snapshot,
               "rejected input changed view or document")
-        check(call("editor_pointer", edit, doc, 0, 639, 369, 0) == 0, "partial cell")
+        # The sheet-tab strip occupies the final 24px below the grid. Derive
+        # the usable bottom from the current geometry rather than clicking
+        # inside that strip on compact SDK hosts.
+        grid_bottom = selection(edit)["gridBottom"] - 24
+        check(call("editor_pointer", edit, doc, 0, 639, grid_bottom - 1, 0) == 0, "partial cell")
         clipped = selection(edit)
-        check((clipped["address"], clipped["width"], clipped["height"]) == ("G9", 16, 5), "viewport clipping")
+        check((clipped["address"], clipped["width"], clipped["height"]) == ("G8", 16, 25), "viewport clipping")
         guard = c.create_string_buffer(b"protected")
         n = call("editor_selection", edit, Slice(c.addressof(guard), 8))
         check(n == len(read("editor_selection", edit)) and guard.value == b"protected", "short buffer modified")
         check(call("editor_resize", edit, 1700, 600) == 0 and
-              call("editor_pointer", edit, doc, 0, 1230, 180, 0) == -2, "blank area accepted")
+              call("editor_pointer", edit, doc, 0, 1230, selection(edit)["gridY"] - 1, 0) == -2,
+              "outside grid accepted")
         payload = b'{"action":"set_number","row":0,"col":12,"number":"47"}'
         check(call("editor_dispatch", view, doc, 0, payload) == -4 and
               call("editor_dispatch", edit, doc, 0, payload) == 1, "viewer write or editor failure")

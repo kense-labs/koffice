@@ -69,7 +69,15 @@ struct SlideTextRun {
     italic: bool = false,
 }
 
+struct ColumnPoint {
+    value: f64 = 0.0,
+    category: u8[..48] = "",
+    label: u8[..32] = "",
+}
+
 struct SlideElement {
+    chart_start: i64 = 0,
+    chart_end: i64 = 0,
     id: i64 = 0,
     slide_index: i64 = 0,
     kind: i64 = ELEM_TEXT,
@@ -113,6 +121,7 @@ struct SlideItem {
     layout: i64 = LAYOUT_TITLE_CONTENT,
     transition: i64 = TRANS_NONE,
     transition_ms: i64 = 400,
+    advance_ms: i64 = 0,
     bg_override: bool = false,
     bg_rgb: u32 = 0xFFFFFF,
     notes: u8[..512] = "",
@@ -122,6 +131,8 @@ root struct PresentationDeck {
     stage_w: f64 = STAGE_W_16_9,
     stage_h: f64 = STAGE_H_16_9,
     view_mode: i64 = VIEW_NORMAL,
+    play_started: i64 = -1,
+    play_progress: i64 = 100,
     print_layout: i64 = PRINT_FULL_SLIDE,
     active_slide: i64 = 0,
     anim_step: i64 = 0,
@@ -133,6 +144,7 @@ root struct PresentationDeck {
     slides: SlideItem[>..] = [],
     elements: SlideElement[>..] = [],
     media_pool: u8[>..] = [],
+    points: ColumnPoint[>..] = [],
     text_runs: SlideTextRun[>..] = [],
     animations: SlideAnimation[>..] = [],
     comments: SlideComment[>..] = [],
@@ -153,6 +165,7 @@ fn deck_init(d: PresentationDeck&) {
     d.slides.clear();
     d.elements.clear();
     d.media_pool.clear();
+    d.points.clear();
     d.text_runs.clear();
     d.animations.clear();
     d.comments.clear();

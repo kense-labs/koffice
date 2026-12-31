@@ -209,7 +209,7 @@ def tab_snapshot(a, b, actions):
             left = index * 180
             bg = frame.getpixel((left + 140, 883))
             require(bg != color and type(tab["dirty"]) is bool, "Indistinguishable badge color")
-            pixels = [frame.getpixel((left+x, y)) for y in range(880, 887) for x in range(164, 171)]
+            pixels = [frame.getpixel((left+x, y)) for y in range(880, 887) for x in range(152, 159)]
             count = int(pixels.count(color) >= 25)
             require(count == int(tab["dirty"]) and (count or all(pixel == bg for pixel in pixels)),
                     "Dirty indicator disagrees with the document")
@@ -792,6 +792,21 @@ PROBES = {
 
 
 def expected(row, key):
+    if row["suite"] == "studio-host":
+        acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+        if key in {"format-color", "editor-color"}:
+            return json.loads(value(row, key))
+        if key == "single-editor-chrome":
+            require("data-workspace-toolbar" in acl and "visible_count = 0" in acl, "Changed workspace toolbar")
+            return 0
+        predicates = {"host-theme": "[data-theme='light'][data-color-scheme='light']",
+                      "write-rejection-enabled": " checked = ", "write-rejection-disabled": " unchecked = ",
+                      "failure-cleared": "visible_count = 0"}
+        if key in predicates:
+            require(predicates[key] in acl, f"Changed Studio assertion {key}")
+            return True
+    if key in {"cancel-result", "normal-motion", "platform-preference"}:
+        return value(row, key)
     if row["name"] in ("dialog-motion-lifetime", "dialog-reduced-motion-lifetime"):
         if key == "no-dialog-animation":
             return value(row, key)
@@ -813,6 +828,29 @@ def expected(row, key):
         require(match and "[role=img]" in acl, f"Missing tab badge expectation {key}")
         return int(match[1])
     if row["suite"] == "controls-journeys":
+        if row["name"] in {"base-control-layout", "picker-search-and-nested-escape"}:
+            acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
+            if key == "chosen":
+                require("output[aria-label='Selected font']" in acl, "Changed font output")
+                return value(row, key)
+            checks = {
+                "pending-disabled": ('disabled = role("button", "Pending action")',),
+                "pending-preserves-target": ('target = role("button", "Pending action")',
+                                             'relative_to = role("button", "Idle action")', 'layout = "same_size"'),
+                "text-field-and-picker-height": ('target = role("textbox", "Name")',
+                                                 ".ds-dialog button[role='combobox']", 'layout = "same_height"'),
+                "field-reachable": ('pointer_reachable = role("textbox", "Name")',),
+                "field-focus": ('focused = role("textbox", "Name")',),
+                "menu-visible": ('visible = role("listbox", "Font")',),
+                "menu-closed": ('hidden = role("listbox", "Font")',),
+                "nested-trigger-focus": ("""focused = css(".ds-dialog [role='combobox']")""",),
+                "return-to-owner": ('focused = role("button", "Format")',),
+            }
+            if key in checks:
+                require(all(token in acl for token in checks[key]), f"Changed inspector target {key}")
+                if key in {"pending-preserves-target", "text-field-and-picker-height"}:
+                    require(re.search(r"tolerance_px = 0\s*}", acl), "Changed layout tolerance")
+                return True
         if row["name"] == "picker-search-and-nested-escape" and key in ("one-suggestion", "picker-closed", "trigger-focus"):
             acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
             if key == "one-suggestion":
@@ -868,6 +906,8 @@ def expected(row, key):
             require('target = role("textbox", "Annotation input")' in acl, "Changed PDF input target")
             return value(row, key)
         predicates = {
+            "retry-available": 'visible = role("button", "Retry")',
+            "last-saved-file-retained": 'disabled = role("button", "Reopen saved PDF")',
             "all-pages": 'visible = role("button", "Page 3")',
             "all-original-pages": 'visible = role("button", "Page 3")',
             "four-pages": 'visible = role("button", "Page 4")',
@@ -885,9 +925,9 @@ def expected(row, key):
                      "no-annotation-tool": "Free Text"}[key]
             require(f'hidden = role("button", "{label}")' in acl, f"Changed read-only assertion {key}")
             return True
-        if row["name"] == "narrow-search-and-save-failure-feedback" and key != "failure-visible":
+        if row["name"] == "narrow-search-and-save-failure-feedback" and key not in {"failure-visible", "automatic-failure-visible"}:
             acl = next(step["acl"] for step in row["steps"] if step["id"] == key)
-            predicate = 'layout = "inside"' if key.endswith("toolbar") else "viewport_coverage_at_least = 100"
+            predicate = 'layout = "inside"' if key.endswith(("toolbar", "dialog")) else "viewport_coverage_at_least = 100"
             require(predicate in acl, f"Changed PDF layout assertion {key}")
             return True
         if (row["name"].startswith("rotation-save-") and key in {"failure-visible", "saved-status"}

@@ -67,3 +67,12 @@ fn test_desktop_script_bounds_rectangles_before_any_save() {
     assert(admitted_step("""{"action":"fill_range","rows":1024,"cols":2,"text":"a"}"""));
     assert(admitted_step("""{"action":"fill_range","rows":64,"cols":16,"text":"a"}"""));
 }
+
+fn test_review_and_pivot_request_shapes() {
+    assert(admitted_step("""{"action":"decide_revision","id":0,"accept":false}"""));
+    assert(!admitted_step("""{"action":"decide_revision","id":-1,"accept":true}"""));
+    assert(!admitted_step("""{"action":"decide_revision","id":1,"accept":"false"}"""));
+    assert(admitted_step("""{"action":"pivot_range","row":1,"col":2,"aggregate":"max"}"""));
+    assert(!admitted_step("""{"action":"pivot_range","row":1,"col":16384,"aggregate":"max"}"""));
+    assert(!admitted_step("""{"action":"pivot_range","row":1,"col":2}"""));
+}

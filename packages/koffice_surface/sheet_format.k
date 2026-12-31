@@ -53,7 +53,7 @@ fn render(c: raster::Canvas&, w: i64, h: i64, p: kgpui_theme::Palette, en: bool,
     raster::fill_rounded_rect(c,left-12,top,3*span+24,184,8,p.panel);
     raster::stroke_rect(c,left-12,top,3*span+24,184,1,p.line_strong);
     raster::draw_text(c,left,top+11,if en { "Format Cells" } else { "设置单元格格式" },15,p.ink);
-    raster::draw_text(c,right-56,top+13,if en { "Close" } else { "关闭" },12,p.accent);
+    raster::button_text(c,right-64,top+6,64,32,if en { "Close" } else { "关闭" },12,p.accent);
     if focus == 6 { raster::stroke_rect(c,right-64,top+6,64,32,2,p.accent); }
     raster::draw_text(c,left,top+38,if en { "Horizontal" } else { "水平对齐" },12,p.muted);
     raster::draw_text(c,left,top+110,if en { "Vertical" } else { "垂直对齐" },12,p.muted);
@@ -64,6 +64,6 @@ fn render(c: raster::Canvas&, w: i64, h: i64, p: kgpui_theme::Palette, en: bool,
         let y = top+60+(i/3)*72;
         raster::fill_rounded_rect(c,x,y,span-4,36,5,p.panel_soft);
         if focus == i { raster::stroke_rect(c,x,y,span-4,36,2,p.accent); }
-        raster::draw_text(c,x+(span-4-raster::measure_canvas_text(c,label,13))/2,y+10,label,13,p.ink);
+        raster::button_text(c,x,y,span-4,36,label,13,p.ink);
     }
 }

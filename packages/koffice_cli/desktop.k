@@ -31,6 +31,8 @@ fn build(app: kcli::AppSpec&) {
     flag(app,"dpr","Pixel scale, default 1",kcli::KIND_CHOICE,"1|2");
     flag(app,"theme","Desktop theme, default light",kcli::KIND_CHOICE,"light|dark");
     flag(app,"locale","Interface language, default zh-CN",kcli::KIND_CHOICE,"zh-CN|en-US|zh|en");
+    flag(app,"pdf-read-only","View one local PDF without editing or saving",kcli::KIND_SWITCH);
+    flag(app,"reduce-motion","Disable desktop dialog animations",kcli::KIND_SWITCH);
     flag(app,"ribbon-collapsed","Collapse the stand-alone ribbon",kcli::KIND_SWITCH);
     flag(app,"gui","Launch the native window",kcli::KIND_SWITCH);
     flag(app,"gui-max-frames","Nonnegative frame limit for --gui. Zero means unlimited",kcli::KIND_INTEGER);

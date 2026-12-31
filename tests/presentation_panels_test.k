@@ -24,7 +24,9 @@ fn test_notes_edges_match_hit_bounds_and_focus_at_each_density() {
             let x = g.notes_left+g.notes_width/2;
             let y = g.notes_top+g.notes_height-1;
             assert(g.notes_visible && g.notes_width <= 1050);
-            assert(g.notes_height == 83 || g.notes_height == 84);
+            // Empty notes use the compact 28px footer. Populated or focused
+            // notes retain the full panel height.
+            assert(g.notes_height == 28 || g.notes_height == 83 || g.notes_height == 84);
             assert(g.top+g.page_height < g.notes_top);
             assert(koffice_surface::notes_hit(spec,deck,x,y));
             assert(!koffice_surface::notes_hit(spec,deck,x,y+1));
@@ -44,8 +46,11 @@ fn test_notes_edges_match_hit_bounds_and_focus_at_each_density() {
             var focused = spec;
             focused.notes_focused = true;
             assert(koffice_surface::render_presentation_surface(c,focused,deck));
-            assert(same_panel_pixel(raster::get_pixel(c,x*d,y*d),pal.accent));
-            assert(koffice_surface::notes_hit(focused,deck,x,y));
+            let fg = koffice_surface::slide_geometry(focused,deck);
+            let fx = fg.notes_left+fg.notes_width/2;
+            let fy = fg.notes_top+fg.notes_height-1;
+            assert(same_panel_pixel(raster::get_pixel(c,fx*d,fy*d),pal.accent));
+            assert(koffice_surface::notes_hit(focused,deck,fx,fy));
         }
     }
 }
@@ -57,11 +62,12 @@ fn test_notes_visibility_and_mobile_bottom_spacing() {
     var spec = koffice_surface::PresentationSurfaceSpec { width: 512, height: 765, .. };
     let g = koffice_surface::slide_geometry(spec,deck);
     let lo = koffice_surface::office_layout(spec.width,spec.height,false,kgpui_theme::SURFACE_PRESENTATION);
-    assert(g.notes_top+g.notes_height == lo.status_bar.y-12);
-    assert(koffice_surface::notes_hit(spec,deck,220,g.notes_top+20));
+    assert(g.notes_top+g.notes_height == lo.status_bar.y - (if g.notes_height == 28 { 8 } else { 12 }));
+    let x = g.notes_left+g.notes_width/2;
+    assert(koffice_surface::notes_hit(spec,deck,x,g.notes_top+20));
     spec.show_notes = false;
-    assert(!koffice_surface::notes_hit(spec,deck,220,g.notes_top+20));
+    assert(!koffice_surface::notes_hit(spec,deck,x,g.notes_top+20));
     spec.show_notes = true;
     deck.view_mode = pptx::VIEW_SORTER;
-    assert(!koffice_surface::notes_hit(spec,deck,220,g.notes_top+20));
+    assert(!koffice_surface::notes_hit(spec,deck,x,g.notes_top+20));
 }

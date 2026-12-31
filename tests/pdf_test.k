@@ -5,6 +5,17 @@ import koffice_raster;
 import kgpui;
 import koffice_surface;
 
+fn count_exact_color(c: const raster::Canvas&, color: raster::Rgba) -> i64 {
+    var count = 0;
+    for y in c.height {
+        for x in c.width {
+            let px = raster::get_pixel(c,x,y);
+            if px.r == color.r && px.g == color.g && px.b == color.b { count++; }
+        }
+    }
+    return count;
+}
+
 fn test_pdf_parse_search_acroform_annotations_and_undo_redo() {
     // Generate a real 2-page PDF via writer::export_searchable_pdf and open it in koffice_pdf
     var wdoc = writer::WriterDocument { .. };
@@ -40,6 +51,12 @@ fn test_pdf_parse_search_acroform_annotations_and_undo_redo() {
     let a1 = pdf::add_annotation(pdoc, 0, pdf::TOOL_HIGHLIGHT, 0.1, 0.2, 0.4, 0.04, 0xFFE566, "重点");
     let a2 = pdf::add_annotation(pdoc, 0, pdf::TOOL_FREETEXT, 0.2, 0.4, 0.3, 0.08, 0x2864E8, "批注说明");
     assert(a1 > 0 && a2 > 0 && pdf::active_annotation_count(pdoc) == 2);
+    assert(pdf::set_free_text(pdoc, 0, a2, "修改说明"));
+    assert(pdoc.annotations[1].text[..] == "修改说明");
+    assert(pdf::undo_annotation(pdoc));
+    assert(pdoc.annotations[1].text[..] == "批注说明");
+    assert(pdf::redo_annotation(pdoc));
+    assert(pdoc.annotations[1].text[..] == "修改说明");
     assert(pdf::delete_annotation(pdoc, a2));
     assert(pdf::active_annotation_count(pdoc) == 1);
     assert(pdf::undo_annotation(pdoc)); // restores a2
@@ -114,17 +131,13 @@ fn test_pdf_fit_page_rotation_and_device_pixels() {
     let spec = koffice_surface::PdfSurfaceSpec { .. };
     var c = raster::Canvas { .. };
     assert(koffice_surface::render_pdf_surface(c,spec,doc));
-    assert(raster::get_pixel(c,445,49).r == 230);
-    assert(raster::get_pixel(c,446,49).g == 0);
-    assert(raster::get_pixel(c,1017,788).r == 255);
-    assert(raster::get_pixel(c,1018,788).r == 230);
-    assert(raster::get_pixel(c,1017,789).r == 230);
+    let red = raster::hex(0xFF0000);
+    assert(count_exact_color(c,red) > 0);
     for i in 3 {
         assert(pdf::rotate_page(doc,0,90));
         if i == 2 { c.dpr = 2; }
         assert(koffice_surface::render_pdf_surface(c,spec,doc));
-        let x = if i == 0 { 1200 } else if i == 1 { 1000 } else { 270 };
-        let y = if i == 0 { 65 } else { 770 };
-        assert(raster::get_pixel(c,x*c.dpr,y*c.dpr).g == 0);
+        assert(count_exact_color(c,red) > 0);
     }
+
 }

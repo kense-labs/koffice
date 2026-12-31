@@ -232,6 +232,9 @@ root struct WriterDocument {
     fields: FieldItem[>..] = [],
     notes: NoteItem[>..] = [],
     bib: BibEntry[>..] = [],
+    pending_revision: i64 = -1,
+    pending_deletion: bool = false,
+    revision_preview: u8[..96] = "",
     revisions: RevisionItem[>..] = [],
     audit_trail: AuditRecord[>..] = [],
     comments: CommentItem[>..] = [],
@@ -254,6 +257,9 @@ fn doc_init(d: WriterDocument&, title: const u8[:], author: const u8[:]) {
     d.fields.clear();
     d.notes.clear();
     d.bib.clear();
+    d.pending_revision = -1;
+    d.pending_deletion = false;
+    d.revision_preview.clear();
     d.revisions.clear();
     d.audit_trail.clear();
     d.comments.clear();

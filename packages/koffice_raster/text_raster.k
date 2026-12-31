@@ -470,13 +470,19 @@ fn measure_canvas_text(c: const Canvas&, text: const u8[:], px_size: i64, prefer
 fn draw_font_glyph(c: Canvas&, index: i64, gid: i64, x: i64, y: i64,
                    size: i64, color: Rgba, x0: i64, y0: i64, x1: i64, y1: i64,
                    bold: bool = false, italic: bool = false) -> bool {
+    var edges: OutlineEdge[>..] = [];
+    if !glyph_outline(c,index,gid,x,y,size,bold,italic,edges) { return false; }
+    return paint_outline(c, edges[..], color, x0, y0, x1, y1);
+}
+
+fn glyph_outline(c: const Canvas&, index: i64, gid: i64, x: i64, y: i64,
+                 size: i64, bold: bool, italic: bool, edges: OutlineEdge[>..]&) -> bool {
     if index < 0 || index >= c.fonts.len { return false; }
     let run = c.fonts[index];
     let face = run.face;
     let primary = c.fonts[0].face;
     let scale = (size as f64) / face.units_per_em;
     let baseline = y + (primary.ascent * size as f64) / primary.units_per_em;
-    var edges: OutlineEdge[>..] = [];
     {
         let data = c.font_bytes[run.start..run.end];
         if face.cff_off >= 0 {
@@ -506,7 +512,81 @@ fn draw_font_glyph(c: Canvas&, index: i64, gid: i64, x: i64, y: i64,
             }
         }
     }
-    return paint_outline(c, edges[..], color, x0, y0, x1, y1);
+    return true;
+}
+
+// Centre the rendered ink, including bearings, fallback glyphs and descenders.
+// A small coverage mask lets the bitmap and vector paths share the same bounds
+// without copying the font collection or rasterizing each outline twice.
+fn button_text(c: Canvas&, x: i64, y: i64, w: i64, h: i64, text: const u8[:],
+               size: i64, color: Rgba, bold: bool = false, italic: bool = false,
+               icon_space: i64 = 0) -> i64 {
+    let d = c.dpr;
+    if w <= 0 || h <= 0 || text.len == 0 || !policy::font_size_px_ok(size) ||
+       x+w <= 0 || y+h <= 0 || x*d >= c.width || y*d >= c.height { return 0; }
+    let room = w-icon_space;
+    if room <= 0 { return 0; }
+    var px = size;
+    var width = measure_canvas_text(c,text,px);
+    while width > room && px > 9 {
+        px--;
+        width = measure_canvas_text(c,text,px);
+    }
+    let em_px = px*d;
+    let mw = min(4096,min(room,width)*d+2*em_px);
+    let mh = 3*em_px;
+    var mask = Canvas { .. };
+    if !init(mask,mw,mh,hex(0)) { return 0; }
+    let white = hex(0xffffff);
+    var pen = em_px;
+    var cursor = GlyphCursor { .. };
+    each_utf8(text) { cp =>
+        if pen < mw-em_px {
+            let index,gid,advance = next_glyph(c,text,cp,px,cursor);
+            if advance > 0 {
+                if index >= 0 {
+                    var edges: OutlineEdge[>..] = [];
+                    if glyph_outline(c,index,gid,pen,em_px,em_px,bold,italic,edges) {
+                        let _ = paint_outline(mask,edges[..],white,0,0,mw,mh);
+                    }
+                } else {
+                    draw_glyph_clipped(mask,pen,em_px,cp,em_px,white,0,0,mw,mh,bold,italic);
+                }
+                pen += advance*d;
+            }
+        }
+    }
+    var left = mw;
+    var right = 0;
+    var top = mh;
+    var bottom = 0;
+    for row in mh {
+        let start = row*mask.stride+1;
+        for col in mw {
+            if mask.pixels[start+col*4] == 0 { continue; }
+            left = min(left,col);
+            right = max(right,col+1);
+            top = min(top,row);
+            bottom = max(bottom,row+1);
+        }
+    }
+    if right <= left { return 0; }
+    let gap = (room*d-(right-left))/2;
+    let dx = (x+icon_space)*d+gap-left;
+    let dy = y*d+(h*d-(bottom-top))/2-top;
+    var row = max(top,y*d-dy);
+    while row < min(bottom,(y+h)*d-dy) {
+        let start = row*mask.stride+1;
+        var col = max(left,(x+icon_space)*d-dx);
+        while col < min(right,(x+w)*d-dx) {
+            let alpha = mask.pixels[start+col*4];
+            if alpha > 0 { paint_edge(c,dx+col,dy+row,color,alpha / 255.0); }
+            col++;
+        }
+        row++;
+    }
+    // Return the logical left margin for a caller drawing a leading icon.
+    return max(0,(gap+d/2)/d);
 }
 
 // Draw UTF-8 text clipped to [cx0, cx1) x [cy0, cy1).
@@ -584,39 +664,31 @@ const ICON_TEXT_HIGHLIGHT: i64 = 25;
 fn draw_icon(c: Canvas&, kind: i64, x: i64, y: i64, size: i64, color: Rgba) {
     let s = clamp(size, 8, 32);
     if kind == ICON_BOLD {
-        draw_text_clipped(c, x + 2, y - 1, "B", s, color, 0, 0, c.width, c.height, true, false);
+        button_text(c,x,y,s,s,"B",s,color,true,false);
     } else if kind == ICON_ITALIC {
-        draw_text_clipped(c, x + 4, y - 1, "I", s, color, 0, 0, c.width, c.height, false, true);
+        button_text(c,x,y,s,s,"I",s,color,false,true);
     } else if kind == ICON_UNDERLINE {
-        draw_text_clipped(c, x + 2, y - 2, "U", max(8, s - 2), color, 0, 0, c.width, c.height);
+        button_text(c,x,y,s,s-2,"U",max(8,s-2),color);
         fill_rect(c, x + 2, y + s - 1, s - 4, 1, color);
-    } else if kind == ICON_UNDO {
-        // Curved undo arrow (left arrowhead + return arc)
+    } else if kind == ICON_UNDO || kind == ICON_REDO {
+        // End the straight strokes at the tangent of the return arc.
         let mid = y + s / 2 - 1;
-        draw_line(c, x + 2, mid, x + s - 4, mid, color);
-        draw_line(c, x + 2, mid, x + 5, mid - 3, color);
-        draw_line(c, x + 2, mid, x + 5, mid + 3, color);
-        draw_line(c, x + s - 4, mid, x + s - 2, mid + 2, color);
-        draw_line(c, x + s - 2, mid + 2, x + s - 4, mid + 5, color);
-        draw_line(c, x + s - 4, mid + 5, x + 5, mid + 5, color);
-    } else if kind == ICON_REDO {
-        let mid = y + s / 2 - 1;
-        draw_line(c, x + 3, mid, x + s - 3, mid, color);
-        draw_line(c, x + s - 3, mid, x + s - 6, mid - 3, color);
-        draw_line(c, x + s - 3, mid, x + s - 6, mid + 3, color);
-        draw_line(c, x + 3, mid, x + 1, mid + 2, color);
-        draw_line(c, x + 1, mid + 2, x + 3, mid + 5, color);
-        draw_line(c, x + 3, mid + 5, x + s - 6, mid + 5, color);
+        let redo = kind == ICON_REDO;
+        let tip = if redo { x+s-3 } else { x+2 };
+        let back = if redo { x+4 } else { x+s-5 };
+        let head = if redo { tip-3 } else { tip+3 };
+        draw_line(c,tip,mid,back,mid,color);
+        draw_line(c,tip,mid,head,mid-3,color);
+        draw_line(c,tip,mid,head,mid+3,color);
+        draw_line(c,back,mid+5,head,mid+5,color);
+        draw_ring(c,if redo { x+1 } else { x+s-7 },mid,6,color,if redo { -1 } else { 1 });
     } else if kind == ICON_SAVE {
         stroke_rect(c, x + 2, y + 2, s - 4, s - 4, 1, color);
         fill_rect(c, x + 4, y + 2, s - 8, 4, color);
         stroke_rect(c, x + 4, y + s - 6, s - 8, 4, 1, color);
     } else if kind == ICON_SEARCH {
         let r = max(4, s - 6);
-        fill_rounded_rect(c, x + 1, y + 1, r, r, r / 2, color);
-        // Hollow ring interior using subtle stroke approximation
-        stroke_rect(c, x + 2, y + 2, r - 2, r - 2, 1, color);
-        fill_rect(c, x + 3, y + 3, max(1, r - 4), max(1, r - 4), rgba(255, 255, 255, 220));
+        draw_ring(c, x + 1, y + 1, r, color);
         draw_line(c, x + r, y + r, x + s - 2, y + s - 2, color);
         draw_line(c, x + r - 1, y + r, x + s - 3, y + s - 2, color);
     } else if kind == ICON_TABLE {
@@ -667,10 +739,10 @@ fn draw_icon(c: Canvas&, kind: i64, x: i64, y: i64, size: i64, color: Rgba) {
         draw_line(c, x + 4, y + 2, x + 4, y + 4, color);
         draw_line(c, x + s - 5, y + 2, x + s - 5, y + 4, color);
     } else if kind == ICON_STRIKETHROUGH {
-        draw_text_clipped(c, x + 2, y - 1, "S", max(8, s - 1), color, 0, 0, c.width, c.height);
+        button_text(c,x,y,s,s,"S",max(8,s-1),color);
         fill_rect(c, x + 1, y + s / 2 + 1, s - 2, 1, color);
     } else if kind == ICON_FONT_COLOR {
-        draw_text_clipped(c, x + 2, y - 2, "A", max(8, s - 2), color, 0, 0, c.width, c.height);
+        button_text(c,x,y,s,s-2,"A",max(8,s-2),color);
         fill_rect(c, x + 1, y + s - 2, s - 2, 2, hex(0xDC2626));
     } else if kind == ICON_FILL_COLOR {
         // Paint bucket + paint drop + color bar underneath
@@ -717,7 +789,7 @@ fn draw_icon(c: Canvas&, kind: i64, x: i64, y: i64, size: i64, color: Rgba) {
         draw_text_clipped(c, x, y + 6, "2", 8, color, 0, 0, c.width, c.height);
         fill_rect(c, x + 6, y + 9, s - 7, 1, color);
     } else if kind == ICON_TEXT_HIGHLIGHT {
-        draw_text_clipped(c, x + 1, y - 2, "ab", max(7, s - 4), color, 0, 0, c.width, c.height);
+        button_text(c,x,y,s,s-2,"ab",max(7,s-4),color);
         fill_rect(c, x + 1, y + s - 3, s - 2, 3, hex(0xFACC15));
     }
 }

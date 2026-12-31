@@ -44,16 +44,16 @@ fn test_rejected_word_join_does_not_disturb_history_or_selection() {
     ]
     """;
     assert(koffice_workspace::exec_script_json(ws,prepare,doc,sheet,calc,deck,md,pdf_doc,cm));
-    assert(doc.blocks.len == 2 && ws.tabs[0].redo_depth == 1);
+    assert(doc.blocks.len == 3 && ws.tabs[0].redo_depth == 1);
     let generation = ws.tabs[0].content_gen;
     let deny = """[{"action":"input","type":"key","key":"Backspace","mods":0}]""";
     assert(!koffice_workspace::exec_script_json(ws,deny,doc,sheet,calc,deck,md,pdf_doc,cm));
     assert(ws.tabs[0].caret_paragraph == 2 && ws.tabs[0].anchor_byte == 0 && ws.tabs[0].caret_byte == 0);
     assert(ws.tabs[0].undo_depth == 0 && ws.tabs[0].redo_depth == 1 && !ws.tabs[0].dirty);
-    assert(ws.tabs[0].content_gen == generation && ws.tabs[0].save_count == 0 && doc.blocks.len == 2);
+    assert(ws.tabs[0].content_gen == generation && ws.tabs[0].save_count == 0 && doc.blocks.len == 3);
     let redo = """[{"action":"shortcut","key":"z","mods":3}]""";
     assert(koffice_workspace::exec_script_json(ws,redo,doc,sheet,calc,deck,md,pdf_doc,cm));
-    assert(ws.tabs[0].caret_paragraph == 3 && doc.blocks.len == 3 && doc.blocks[1].text_len == 0);
+    assert(ws.tabs[0].caret_paragraph == 3 && doc.blocks.len == 4 && doc.blocks[1].text_len == 0);
     assert(ws.tabs[0].undo_depth == 1 && ws.tabs[0].redo_depth == 0 && ws.tabs[0].dirty);
     var untouched: u8[>..] = [];
     assert(read_file(path[..],untouched) && untouched[..] == original[..]);

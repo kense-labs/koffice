@@ -379,8 +379,7 @@ fn review_panel_event(st: ReviewInput&, doc: const writer::WriterDocument&, ev: 
 
 fn review_button(c: raster::Canvas&, x: i64, y: i64, w: i64, label: const u8[:], bg: raster::Rgba, ink: raster::Rgba) {
     raster::fill_rounded_rect(c, x, y, w, 26, 6, bg);
-    let tx = x + (w - raster::measure_canvas_text(c, label, 11)) / 2;
-    raster::draw_text_clipped(c, tx, y + 5, label, 11, ink, x + 3, y, x + w - 3, y + 26);
+    raster::button_text(c,x+3,y,w-6,26,label,11,ink);
 }
 
 fn review_composer(c: raster::Canvas&, doc: const writer::WriterDocument&, st: const ReviewInput&,
