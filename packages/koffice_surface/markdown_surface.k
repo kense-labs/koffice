@@ -250,6 +250,9 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
             if !hit {
                 raster::draw_text_clipped(c,x,y-1,s,size,pal.ink,x,y,x+w,bottom);
                 raster::draw_text_clipped(c,x+1,y-1,s,size,pal.ink,x,y,x+w,bottom);
+                if blk.level <= 2 && y + size + 10 < bottom {
+                    raster::fill_rect(c, x, y + size + 8, w, 1, pal.line);
+                }
             }
             y += size*19/10;
         } else if blk.kind == markdown::BLOCK_TASK {
@@ -277,7 +280,14 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
             if !hit { raster::fill_rect(c,x,y+12,w,1,pal.line_strong); }
             y+=32;
         } else if blk.kind == markdown::BLOCK_CODE {
-            y=md_lines(c,s,x,y+6,x+w,bottom,pal.ink,-1,-1,false,-1,-1,hit)+12;
+            let code_end = md_lines(c,s,x+12,y+10,x+w-12,bottom,pal.ink,-1,-1,false,-1,-1,true);
+            if !hit && y < bottom {
+                let ch = min(bottom - y, max(36, code_end - y + 4));
+                raster::fill_rounded_rect(c, x, y, w, ch, 6, pal.panel_soft);
+                raster::stroke_rounded_rect(c, x, y, w, ch, 6, 1, pal.line);
+                let _ = md_lines(c,s,x+12,y+10,x+w-12,min(bottom, y + ch - 4),pal.ink,-1,-1,pal.dark,-1,-1,false);
+            }
+            y = code_end + 16;
         } else {
             if !hit {
                 let indent = if blk.kind == markdown::BLOCK_PARAGRAPH {0} else {26};

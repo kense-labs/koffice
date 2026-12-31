@@ -100,7 +100,7 @@ fn draw_sheet_tab_tools(c: raster::Canvas&, w: i64, p: kgpui_theme::Palette, eng
         let on = tool == SHEET_TOOL_CROSSHAIR && crosshair;
         if on { raster::fill_rounded_rect(c, left, 42, span - 6, 62, 6, p.panel_strong); }
         else { raster::fill_rounded_rect(c, left, 42, span - 6, 62, 6, p.panel_soft); }
-        raster::stroke_rect(c, left, 42, span - 6, 62, 1, p.line);
+        raster::stroke_rounded_rect(c, left, 42, span - 6, 62, 6, 1, p.line);
         let sym: const u8[:] = if tool == SHEET_TOOL_INSERT_ROW { "+行" }
             else if tool == SHEET_TOOL_INSERT_COL { "+列" }
             else if tool == SHEET_TOOL_ADD_SHEET { "+表" }
@@ -318,9 +318,8 @@ fn draw_sheet_ribbon(c: raster::Canvas&, w: i64, p: kgpui_theme::Palette, englis
     }
     if enabled {
         let mid = format_center(g);
-        raster::draw_line(c,mid+27,94,mid+30,97,p.muted);
-        raster::draw_line(c,mid+30,97,mid+33,94,p.muted);
-        if format_focus { raster::stroke_rect(c,mid-39,85,78,23,1,p.accent); }
+        raster::draw_chevron(c, (mid + 30) as f64, 95.5, 3.0, raster::CHEVRON_DOWN, 1.25, p.muted);
+        if format_focus { raster::stroke_rounded_rect(c, mid - 39, 85, 78, 23, 6, 1, p.accent); }
     }
     if g.maximum == 0 { return; }
     raster::fill_rect(c,0,36,RIBBON_GUTTER,74,p.panel);

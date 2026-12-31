@@ -149,6 +149,14 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             }
             continue;
         }
+        if el.kind == pptx::ELEM_LINE && ex >= x && ey >= y {
+            var lp = raster::Path2D { .. };
+            let lc = raster::hex(el.fill_rgb);
+            raster::path_move_to(lp, ex as f64, ey as f64);
+            raster::path_line_to(lp, (ex + bw) as f64, (ey + bh) as f64);
+            raster::stroke_path_styled(c, lp, max(1.5, (w as f64) / 480.0), lc, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0);
+            continue;
+        }
         if el.kind != pptx::ELEM_TEXT && ex >= x && ey >= y {
             let fill_c = raster::hex(el.fill_rgb);
             if el.shape_geom == 1 {
@@ -179,6 +187,25 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(ap, x0, y0 + h_f * 0.72);
                 raster::path_close(ap);
                 raster::fill_path(c, ap, fill_c, raster::FILL_NONZERO);
+            } else if el.shape_geom == 4 && bw >= 8 && bh >= 8 {
+                var dp = raster::Path2D { .. };
+                let x0 = ex as f64; let y0 = ey as f64;
+                let w_f = bw as f64; let h_f = bh as f64;
+                raster::path_move_to(dp, x0 + w_f * 0.5, y0);
+                raster::path_line_to(dp, x0 + w_f, y0 + h_f * 0.5);
+                raster::path_line_to(dp, x0 + w_f * 0.5, y0 + h_f);
+                raster::path_line_to(dp, x0, y0 + h_f * 0.5);
+                raster::path_close(dp);
+                raster::fill_path(c, dp, fill_c, raster::FILL_NONZERO);
+            } else if el.shape_geom == 5 && bw >= 8 && bh >= 8 {
+                var tp = raster::Path2D { .. };
+                let x0 = ex as f64; let y0 = ey as f64;
+                let w_f = bw as f64; let h_f = bh as f64;
+                raster::path_move_to(tp, x0 + w_f * 0.5, y0);
+                raster::path_line_to(tp, x0 + w_f, y0 + h_f);
+                raster::path_line_to(tp, x0, y0 + h_f);
+                raster::path_close(tp);
+                raster::fill_path(c, tp, fill_c, raster::FILL_NONZERO);
             } else {
                 raster::fill_rect(c, ex, ey, bw, bh, fill_c);
             }

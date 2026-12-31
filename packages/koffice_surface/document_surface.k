@@ -525,7 +525,9 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
     let backdrop = if pal.dark { raster::hex(0x393B42) }
                    else if spec.eye_care { raster::hex(0xD8E8DC) }
                    else { raster::hex(0xE5E5E7) };
-    let sheet_bg = if !pal.dark && spec.eye_care { raster::hex(0xC7EDCC) } else { pal.page_sheet };
+    let sheet_bg = if !pal.dark && spec.eye_care { raster::hex(0xC7EDCC) }
+                   else if !pal.dark && doc.section.page_color_rgb != 0xFFFFFF { raster::hex(doc.section.page_color_rgb) }
+                   else { pal.page_sheet };
     if !raster::init(c, spec.width, spec.height, backdrop) { return false; }
     var layout_result = layout::LayoutResult { .. };
     var lines: DocumentLine[>..] = [];
@@ -571,30 +573,75 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             raster::fill_rect(c, mr_x, mb_y, 1, min(10, py + ph - mb_y - 4), crop_c);
         }
         raster::stroke_rect(c, px, py, pw, ph, 1, pal.line);
-        // Render page header & footer in margin bands when imported from DOCX
+        if doc.section.page_border && pw > 40 && ph > 40 {
+            let bcol = if pal.dark { raster::hex(0x64748B) } else { raster::hex(0x475569) };
+            raster::stroke_rect(c, px + 14, py + 14, pw - 28, ph - 28, 1, bcol);
+            raster::stroke_rect(c, px + 17, py + 17, pw - 34, ph - 34, 1, bcol);
+        }
+        // Multi-column vertical separator rules when enabled in section layout
+        if doc.section.columns > 1 && doc.section.col_separator && mb_y > mt_y {
+            let body_w = max(1, right - g.left);
+            let cols = clamp(doc.section.columns, 2, 6);
+            let sep_y0 = max(wy, mt_y);
+            let sep_y1 = min(lo.status_bar.y, mb_y);
+            if sep_y1 > sep_y0 {
+                for ci in 1..cols {
+                    let sx = g.left + (body_w * ci) / cols;
+                    raster::fill_rect(c, sx, sep_y0, 1, sep_y1 - sep_y0, crop_c);
+                }
+            }
+        }
+        // Render page header & footer in margin bands (honoring different_first_page)
         let hf_sz = clamp((11 * z + 50) / 100, 7, 24);
-        if doc.section.header_default.len > 0 && mt_px >= 20 {
+        let hdr_txt = if pi == 0 && doc.section.different_first_page { doc.section.header_first[..] } else { doc.section.header_default[..] };
+        let ftr_txt = if pi == 0 && doc.section.different_first_page { doc.section.footer_first[..] } else { doc.section.footer_default[..] };
+        if hdr_txt.len > 0 && mt_px >= 20 {
             let hy = py + max(8, mt_px / 2 - hf_sz / 2);
-            let hw = raster::measure_canvas_text(c, doc.section.header_default[..], hf_sz);
+            let hw = raster::measure_canvas_text(c, hdr_txt, hf_sz);
             let hx = max(g.left, right - hw);
             if hy >= wy && hy + hf_sz < lo.status_bar.y {
-                raster::draw_text_clipped(c, hx, hy, doc.section.header_default[..], hf_sz, pal.muted,
+                raster::draw_text_clipped(c, hx, hy, hdr_txt, hf_sz, pal.muted,
                     g.left, max(wy, py), right, min(lo.status_bar.y, py + mt_px));
                 if hy + hf_sz + 4 < py + mt_px {
                     raster::fill_rect(c, g.left, hy + hf_sz + 3, max(0, right - g.left), 1, pal.line);
                 }
             }
         }
-        if doc.section.footer_default.len > 0 && mb_px >= 20 {
+        if ftr_txt.len > 0 && mb_px >= 20 {
             let fy = py + ph - max(16, mb_px / 2 + hf_sz / 2);
-            let fw = raster::measure_canvas_text(c, doc.section.footer_default[..], hf_sz);
+            let fw = raster::measure_canvas_text(c, ftr_txt, hf_sz);
             let fx = g.left + max(0, (right - g.left - fw) / 2);
             if fy >= wy && fy + hf_sz < lo.status_bar.y {
                 if fy - 4 > py + ph - mb_px {
                     raster::fill_rect(c, g.left, fy - 4, max(0, right - g.left), 1, pal.line);
                 }
-                raster::draw_text_clipped(c, fx, fy, doc.section.footer_default[..], hf_sz, pal.muted,
+                raster::draw_text_clipped(c, fx, fy, ftr_txt, hf_sz, pal.muted,
                     g.left, max(wy, py + ph - mb_px), right, min(lo.status_bar.y, py + ph));
+            }
+        }
+        // WPS-style footnote separator rule & footnotes above bottom margin on page 0
+        if pi == 0 && doc.notes.len > 0 && mb_y > wy + 40 {
+            var fn_cnt = 0;
+            for n in doc.notes { if !n.is_endnote { fn_cnt++; } }
+            if fn_cnt > 0 {
+                let show_n = min(fn_cnt, 3);
+                let fn_sz = clamp((10 * z + 50) / 100, 7, 18);
+                let fn_h = fn_sz + 4;
+                let rule_y = mb_y - show_n * fn_h - 8;
+                if rule_y > wy && rule_y < lo.status_bar.y {
+                    raster::fill_rect(c, g.left, rule_y, max(40, (right - g.left) / 3), 1, pal.muted);
+                    var fi = 0;
+                    for n in doc.notes {
+                        if n.is_endnote || fi >= show_n { continue; }
+                        let ny = rule_y + 4 + fi * fn_h;
+                        if ny + fn_sz < lo.status_bar.y {
+                            let fline = str(n.id, ". ", n.text[..]);
+                            raster::draw_text_clipped(c, g.left, ny, fline[..], fn_sz, pal.muted,
+                                g.left, max(wy, rule_y), right, min(lo.status_bar.y, mb_y));
+                        }
+                        fi++;
+                    }
+                }
             }
         }
         pi++;
@@ -749,6 +796,13 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 }
             }
             draw_document_line(c, doc, line, txt, size, block_ink, b.bold, pal.dark, line_left, by, top, right, bottom);
+            if doc.section.line_num_mode != writer::LINE_NUM_NONE && g.left - px >= 28 {
+                let lsz = clamp((10 * z + 50) / 100, 7, 16);
+                let lnum = str(pl.block_id + 1);
+                let lw = raster::measure_canvas_text(c, lnum[..], lsz);
+                raster::draw_text_clipped(c, max(px + 4, g.left - 14 - lw), by + max(0, (size - lsz) / 2),
+                    lnum[..], lsz, pal.muted, px + 2, top, g.left - 8, bottom);
+            }
             if spec.show_revisions && doc.revisions.len > 0 {
                 for rev in doc.revisions {
                     if rev.status == writer::REV_PENDING && rev.text.len > 0 && find(txt, rev.text[..]) >= 0 {

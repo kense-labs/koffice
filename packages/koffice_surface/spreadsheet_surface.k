@@ -168,6 +168,34 @@ fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: form
     } else if alignment.vertical == 3 { y = row.pos + row.size - font - 4; }
     let clip_b = min(row.pos + row.size, bottom);
     let clip_r = max(col.pos + 2, col.pos + avail_w - 1);
+    // Support explicit multi-line cell text ('\n') with proper vertical alignment
+    var nl_pos = -1;
+    for ci in text.len { if text[ci] == '\n' { nl_pos = ci; break; } }
+    if nl_pos >= 0 && row.size >= font * 2 {
+        let line_h = font + 3;
+        var lines_n = 1;
+        for ch in text[..] { if ch == '\n' { lines_n++; } }
+        let total_h = lines_n * line_h;
+        var ly = row.pos + 2;
+        if alignment.vertical == 2 || alignment.vertical == 0 { ly = row.pos + max(1, (row.size - total_h) / 2); }
+        else if alignment.vertical == 3 { ly = row.pos + max(1, row.size - total_h - 2); }
+        var lstart = 0;
+        for pos in text.len + 1 {
+            if pos < text.len && text[pos] != '\n' { continue; }
+            let seg = text[lstart..pos];
+            let sw_l = raster::measure_canvas_text(c, seg, font);
+            var lx = col.pos + inset;
+            if h_align == 2 { lx = col.pos + max(inset, (avail_w - sw_l) / 2); }
+            else if h_align == 3 { lx = col.pos + max(inset, avail_w - sw_l - inset); }
+            if ly < clip_b {
+                raster::draw_text_clipped(c, lx, ly, seg, font, ink,
+                    col.pos + 2, row.pos + 1, clip_r, clip_b, style.bold, style.italic);
+            }
+            ly += line_h;
+            lstart = pos + 1;
+        }
+        return;
+    }
     raster::draw_text_clipped(c, x, y, text[..], font, ink,
         col.pos + 2, row.pos + 1, clip_r, clip_b, style.bold, style.italic);
     if style.underline && tw > 0 {
@@ -257,6 +285,28 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                 let fh = min(row.pos + row.size, bottom) - fy;
                 if fh > 0 && col.size > 1 {
                     raster::fill_rect(c, col.pos + 1, fy, col.size - 1, fh, raster::hex(st.fill_rgb));
+                }
+            }
+            // Conditional Formatting Data Bars (smooth WPS gradient fill inside cell)
+            if model.cond_formats.len > 0 {
+                let cidx = formula::find_cell(calc, model.active_sheet, row.index, col.index);
+                if cidx >= 0 && calc.cells[cidx].cached.kind == formula::VAL_NUMBER {
+                    let cval = calc.cells[cidx].cached.num;
+                    for cf in model.cond_formats {
+                        if cf.sheet != model.active_sheet || cf.kind != xlsx::CF_DATA_BAR { continue; }
+                        if row.index < cf.r0 || row.index > cf.r1 || col.index < cf.c0 || col.index > cf.c1 { continue; }
+                        let denom = if cf.threshold > 0.0 { cf.threshold } else { 100.0 };
+                        let frac = clamp(cval / denom, 0.0, 1.0);
+                        let bw = trunc(((col.size - 6) as f64) * frac) as i64;
+                        let bh = min(row.pos + row.size - 3, bottom - 2) - (row.pos + 3);
+                        if bw >= 2 && bh >= 4 {
+                            let bar_c = raster::hex(cf.fill_rgb);
+                            let end_c = raster::rgba(bar_c.r, bar_c.g, bar_c.b, 95);
+                            raster::fill_rect_gradient(c, col.pos + 3, row.pos + 3, bw, bh, bar_c, end_c, false);
+                            raster::stroke_rect(c, col.pos + 3, row.pos + 3, bw, bh, 1, bar_c);
+                        }
+                        break;
+                    }
                 }
             }
         }

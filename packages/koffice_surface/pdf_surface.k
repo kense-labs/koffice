@@ -126,11 +126,12 @@ fn pdf_search_bar(c: raster::Canvas&, spec: PdfSurfaceSpec) {
         raster::button_text(c,x+w-72,y,24,30,"×",14,p.body);
     }
     let ink = if s.count > 0 { p.ink } else { p.muted };
-    // Smooth anti-aliased prev/next chevrons centered in their 24-point targets.
+    // The bundled fonts lack U+2303 and U+2304. Center each anti-aliased chevron in its 24-point target.
     for i in 2 {
-        let cx = (x + w - 36 + 24 * i) as f64;
-        let dir = if i == 0 { raster::CHEVRON_UP } else { raster::CHEVRON_DOWN };
-        raster::draw_chevron(c, cx, (y + 15) as f64, 4.0, dir, 1.35, ink);
+        let cx = x + w - 36 + 24 * i;
+        let dy = if i == 0 { 2 } else { -2 };
+        raster::draw_line(c, cx - 4, y + 15 + dy, cx, y + 15 - dy, ink);
+        raster::draw_line(c, cx, y + 15 - dy, cx + 4, y + 15 + dy, ink);
     }
 }
 

@@ -57,6 +57,46 @@ def count_matching(w: int, buf: bytes, x0: int, y0: int, x1: int, y1: int, pred)
     return hits
 
 
+def region_ssim(w1: int, buf1: bytes, w2: int, buf2: bytes, x0: int, y0: int, x1: int, y1: int, scale2: int = 1) -> float:
+    """Pure-Python luminance SSIM between a 1x region and a 1x or 2x (box-downsampled) capture."""
+    s1 = 1 + w1 * 4
+    s2 = 1 + w2 * 4
+    n = 0
+    sum_x = sum_y = sum_xx = sum_yy = sum_xy = 0.0
+    for y in range(y0, y1):
+        r1 = y * s1 + 1
+        for x in range(x0, x1):
+            o1 = r1 + x * 4
+            lx = 0.299 * buf1[o1] + 0.587 * buf1[o1 + 1] + 0.114 * buf1[o1 + 2]
+            if scale2 == 1:
+                o2 = y * s2 + 1 + x * 4
+                ly = 0.299 * buf2[o2] + 0.587 * buf2[o2 + 1] + 0.114 * buf2[o2 + 2]
+            else:
+                acc = 0.0
+                for dy in range(scale2):
+                    r2 = (y * scale2 + dy) * s2 + 1
+                    for dx in range(scale2):
+                        o2 = r2 + (x * scale2 + dx) * 4
+                        acc += 0.299 * buf2[o2] + 0.587 * buf2[o2 + 1] + 0.114 * buf2[o2 + 2]
+                ly = acc / (scale2 * scale2)
+            sum_x += lx
+            sum_y += ly
+            sum_xx += lx * lx
+            sum_yy += ly * ly
+            sum_xy += lx * ly
+            n += 1
+    if n == 0:
+        return 1.0
+    mx = sum_x / n
+    my = sum_y / n
+    vx = max(0.0, sum_xx / n - mx * mx)
+    vy = max(0.0, sum_yy / n - my * my)
+    cov = sum_xy / n - mx * my
+    c1 = (0.01 * 255.0) ** 2
+    c2 = (0.03 * 255.0) ** 2
+    return ((2 * mx * my + c1) * (2 * cov + c2)) / ((mx * mx + my * my + c1) * (vx + vy + c2))
+
+
 def capture(app: Path, doc: Path, out: Path, *, theme="light", dpr=1):
     proc = subprocess.run(
         [
@@ -272,13 +312,13 @@ def check(app: Path, folder: Path, deep_dir: Optional[Path] = None):
     # 2. XLSX: merged emerald banner A1:E1 (#168F72) with no vertical gridline cut across B1/C1 boundary + mint A2 (#DFF3EC)
     xlsx = folder / "plan.xlsx"
     make_xlsx(xlsx)
-    w, h, buf = capture(app, xlsx, folder / "plan.png")
-    emerald = count_matching(w, buf, 45, 165, 500, 195, lambda r, g, b: abs(r - 0x16) <= 4 and abs(g - 0x8F) <= 4 and abs(b - 0x72) <= 4)
-    mint = count_matching(w, buf, 45, 198, 135, 220, lambda r, g, b: abs(r - 0xDF) <= 4 and abs(g - 0xF3) <= 4 and abs(b - 0xEC) <= 4)
+    xw, xh, xbuf = capture(app, xlsx, folder / "plan.png")
+    emerald = count_matching(xw, xbuf, 45, 165, 500, 195, lambda r, g, b: abs(r - 0x16) <= 4 and abs(g - 0x8F) <= 4 and abs(b - 0x72) <= 4)
+    mint = count_matching(xw, xbuf, 45, 198, 135, 220, lambda r, g, b: abs(r - 0xDF) <= 4 and abs(g - 0xF3) <= 4 and abs(b - 0xEC) <= 4)
     assert emerald > 6000, f"expected merged emerald banner pixels in A1:E1, got {emerald}"
     assert mint > 500, f"expected mint header fill pixels in A2, got {mint}"
     # Verify gridline at col A/B boundary (x = 42 + 97 = 139) is erased inside merged row 1 (y ~ 178)
-    r, g, b = pixel_rgb(w, buf, 42 + 97, 178)
+    r, g, b = pixel_rgb(xw, xbuf, 42 + 97, 178)
     assert abs(r - 0x16) <= 4 and abs(g - 0x8F) <= 4 and abs(b - 0x72) <= 4, f"gridline leaked across merge A1:E1: {(r,g,b)}"
 
     # 3. DOCX: steel blue Heading1 (#2E74B5) rendered on page
@@ -298,12 +338,13 @@ def check(app: Path, folder: Path, deep_dir: Optional[Path] = None):
         dark_bar = count_matching(w, buf, 10, 4, 1270, 36, lambda r, g, b: r < 60 and g < 60 and b < 70)
         assert dark_bar > 20000, f"expected dark PDF toolbar in dark theme, got {dark_bar}"
 
-    # 4b. Markdown surface parity (split mode: blockquote blue accent bar, checked task box, GFM table header)
+    # 4b. Markdown surface parity (split mode: blockquote blue accent bar, checked task box, code card, GFM table)
     md = folder / "notes.md"
     md.write_text(
         "# Release Notes\n\n"
         "> Important pixel parity callout\n\n"
         "- [x] Verify anti-aliased task checkmarks\n\n"
+        "```\nlet parity = 100;\n```\n\n"
         "| Module | Status |\n"
         "| --- | --- |\n"
         "| Raster | Ready |\n",
@@ -318,11 +359,17 @@ def check(app: Path, folder: Path, deep_dir: Optional[Path] = None):
     md_dark_bg = count_matching(mw2, mbuf2, 40, 100, 1000, 700, lambda r, g, b: r < 50 and g < 50 and b < 60)
     assert md_dark_bg > 200000, f"expected dark Markdown 2x canvas background, got {md_dark_bg}"
 
-    # 4c. 2x HiDPI parity check on XLSX merged banner + DOCX Heading1
+    # 4c. 2x HiDPI parity + SSIM structural similarity check (1x vs 2x box-downsampled + deterministic replay)
     w2, h2, buf2 = capture(app, xlsx, folder / "plan-2x.png", theme="light", dpr=2)
     assert w2 == 2560 and h2 == 1600
     emerald_2x = count_matching(w2, buf2, 90, 330, 1000, 390, lambda r, g, b: abs(r - 0x16) <= 4 and abs(g - 0x8F) <= 4 and abs(b - 0x72) <= 4)
     assert emerald_2x > 24000, f"expected 2x merged emerald banner pixels in A1:E1, got {emerald_2x}"
+    w1_rep, h1_rep, buf1_rep = capture(app, xlsx, folder / "plan-replay.png", theme="light", dpr=1)
+    assert w1_rep == xw and h1_rep == xh
+    ssim_det = region_ssim(xw, xbuf, w1_rep, buf1_rep, 0, 0, 640, 400, scale2=1)
+    assert ssim_det >= 0.9999, f"expected bit-identical deterministic replay SSIM=1.0, got {ssim_det:.6f}"
+    ssim_hidpi = region_ssim(xw, xbuf, w2, buf2, 40, 140, 520, 300, scale2=2)
+    assert ssim_hidpi >= 0.92, f"expected 1x-vs-2x XLSX grid SSIM >= 0.92, got {ssim_hidpi:.4f}"
 
     # 5. Phase A complex object parity: DOCX table+PNG+run highlight/color, XLSX CF+chart, PPTX <p:pic> PNG
     if deep_dir is not None:

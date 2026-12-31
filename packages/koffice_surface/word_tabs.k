@@ -96,8 +96,8 @@ fn draw_word_tabs(c: raster::Canvas&, w: i64, en: bool, first: i64, active: i64,
             let d = if i == 0 { -1 } else { 1 };
             let enabled = if i == 0 { t.first > 0 } else { t.first < t.limit };
             let ink = if enabled { p.body } else { p.line };
-            raster::draw_line(c,x-2*d,14,x+2*d,18,ink);
-            raster::draw_line(c,x+2*d,18,x-2*d,22,ink);
+            let dir = if i == 0 { raster::CHEVRON_LEFT } else { raster::CHEVRON_RIGHT };
+            raster::draw_chevron(c, x as f64, 18.0, 3.8, dir, 1.3, ink);
         }
     }
 }

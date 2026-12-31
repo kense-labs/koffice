@@ -235,9 +235,8 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
         raster::button_text(c, w - 116, 6, 52, 24, fl, 12, raster::rgb(255, 255, 255));
         raster::draw_icon(c, raster::ICON_SAVE, w - 54, 11, 14, p.muted);
     }
-    let dy = if collapsed { -2 } else { 2 };
-    raster::draw_line(c, w - 22, 18 + dy, w - 18, 18 - dy, p.muted);
-    raster::draw_line(c, w - 18, 18 - dy, w - 14, 18 + dy, p.muted);
+    let cdir = if collapsed { raster::CHEVRON_DOWN } else { raster::CHEVRON_UP };
+    raster::draw_chevron(c, (w - 18) as f64, 18.0, 3.6, cdir, 1.3, p.muted);
     raster::fill_rect(c, 0, height - 1, w, 1, p.line);
     if collapsed || word_tab != WORD_HOME || (slides && active_tab != 0) { return; }
     if slides {
@@ -253,12 +252,15 @@ fn draw_office_ribbon(c: raster::Canvas&, w: i64, surface: i64, theme: i64, coll
         ribbon_caption(c, 449, 95, if english { "Clipboard" } else { "剪贴板" }, 9, p.muted);
         if w >= 720 {
             raster::fill_rect(c, 542, 41, 1, 65, p.line);
-            // Play Slideshow button
+            // Play Slideshow button (anti-aliased rounded border + filled vector play triangle)
             raster::fill_rounded_rect(c, 554, 44, 52, 42, 6, p.panel_soft);
-            raster::stroke_rect(c, 554, 44, 52, 42, 1, p.accent);
-            raster::draw_line(c, 575, 53, 588, 60, p.accent);
-            raster::draw_line(c, 588, 60, 575, 67, p.accent);
-            raster::draw_line(c, 575, 53, 575, 67, p.accent);
+            raster::stroke_rounded_rect(c, 554, 44, 52, 42, 6, 1, p.accent);
+            var play_tri = raster::Path2D { .. };
+            raster::path_move_to(play_tri, 575.0, 52.5);
+            raster::path_line_to(play_tri, 588.5, 60.0);
+            raster::path_line_to(play_tri, 575.0, 67.5);
+            raster::path_close(play_tri);
+            raster::fill_path(c, play_tri, p.accent, raster::FILL_NONZERO);
             raster::button_text(c,554,68,52,17, if english { "Play" } else { "放映" }, 10, p.accent);
             ribbon_caption(c, 580, 95, if english { "Show" } else { "演示" }, 9, p.muted);
         }
