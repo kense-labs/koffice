@@ -257,8 +257,11 @@ def author(folder):
 
 
 def run():
+    import aster_office_workflows_ext as ext
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         shutil.copytree(ROOT/"assets",root/"assets")
-        return {"wps.writer-review":review(root), "wps.calc-analysis":analysis(root),
-                "wps.slides-author":author(root)}
+        results = {"wps.writer-review":review(root), "wps.calc-analysis":analysis(root),
+                   "wps.slides-author":author(root)}
+        results.update(ext.run(root))
+        return results

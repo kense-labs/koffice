@@ -1,6 +1,6 @@
 # Aster Office 替代进度与验收
 
-[2026-12-31 第六轮复验](aster-recheck-2026-12-31-round6.md)覆盖全部 357 项。当前 macOS 构建通过 346 项，其中操作流程通过 278/278。上一轮剩余的 12 项中，演示创作新增通过，仍有 11 项待验。参阅[演示设计与放映](slide-design-and-playback.md)及[文字审阅和表格分组汇总](review-and-summary.md)。
+[2027-01-01 第七轮复验](aster-recheck-2027-01-01-round7.md)覆盖全部 357 项。当前 macOS 构建通过 **353/357 项**（其中操作流程 278/278、全部 7 项本机可闭环 `wps.*` 均已通过），仅余 4 项外部硬依赖阻塞（授权现场语料、跨平台 CLI 签发回执、目标平台真机验收、正式发行签名）。参阅[演示设计与放映](slide-design-and-playback.md)及[文字审阅和表格分组汇总](review-and-summary.md)。
 
 **当前可在 macOS arm64 试用合同和报表的迁移、协作及审批。完整替代和企业 GA 仍被阻断。** 本文记录 `0.1.0-preview.6` 的交付边界。对照对象为只读 Aster `a24ecc6ea`，Office 0.312.0，CLI 0.45.0。产品独立运行，浏览器组件的调用者依据[接口对照表](aster-api-map.md)迁移到 K API 或 C ABI。交付范围不含原宿主适配层。
 

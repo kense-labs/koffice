@@ -271,6 +271,8 @@ root struct DesktopWorkspace {
     slide_copies: u8[>..] = [],
     retained_copies: i64 = 0,
     slide_copy: SlideCopy = SlideCopy { .. },
+    doc_clip_text: u8[>..] = [],
+    doc_clip_flags: i64 = 0,
     active_tab: i64 = -1,
     theme_mode: i64 = kgpui_theme::THEME_LIGHT,
     locale: i64 = i18n::LOCALE_ZH_CN,
@@ -3322,6 +3324,22 @@ fn run_step(ws: DesktopWorkspace&, step: json::Node&,
             writer::doc_init(tmp, "KOffice Export", "KOffice");
             writer::add_paragraph(tmp, ws.md_source[..], 24);
             exported = writer::export_searchable_pdf(tmp, data);
+        } else if t.surface == kgpui_theme::SURFACE_PRESENTATION {
+            var tmp = writer::WriterDocument { .. };
+            writer::doc_init(tmp, "KOffice Presentation Export", "KOffice");
+            for s, si in deck.slides {
+                if si > 0 { let _ = writer::add_page_break(tmp); }
+                let _ = writer::add_heading(tmp, 1, str("Slide ", si + 1)[..]);
+                for el in deck.elements {
+                    if el.slide_index == si && el.text.len > 0 {
+                        let _ = writer::add_paragraph(tmp, el.text[..], 24);
+                    }
+                }
+                if s.notes.len > 0 {
+                    let _ = writer::add_paragraph(tmp, str("Notes: ", s.notes[..])[..], 20);
+                }
+            }
+            exported = writer::export_searchable_pdf(tmp, data);
         }
         if file_output::output_appeared(path,new_export) { return fail(ws,"conflicting_script_output"); }
         if !exported || !write_file_atomic(path, data[..]) { return fail(ws, "export_failed"); }
@@ -3840,7 +3858,30 @@ fn clipboard_key(ws: DesktopWorkspace&, key: const u8[:],
         return value.len > 0 && kgpui_native::write_host_clipboard(value[..]);
     }
     if t.surface == kgpui_theme::SURFACE_DOCUMENT {
-        if paste { return commit_text(ws,doc,sheet,calc,deck,md,pdoc,value[..]); }
+        if paste {
+            let paste_para = t.caret_paragraph;
+            let paste_start = min(t.caret_byte, t.anchor_byte);
+            let rich = ws.doc_clip_flags != 0 && value[..] == ws.doc_clip_text[..];
+            let clip_flags = ws.doc_clip_flags;
+            if !commit_text(ws,doc,sheet,calc,deck,md,pdoc,value[..]) { return false; }
+            if rich && paste_para >= 1 {
+                let end_byte = paste_start + value.len;
+                ws.tabs[ws.active_tab].caret_paragraph = paste_para;
+                ws.tabs[ws.active_tab].anchor_byte = paste_start;
+                ws.tabs[ws.active_tab].caret_byte = end_byte;
+                for s in 4 {
+                    if (clip_flags & (1 << s)) != 0 {
+                        if !format_selection(ws,doc,sheet,calc,deck,md,pdoc,s+1,false,true) { return false; }
+                        ws.tabs[ws.active_tab].caret_paragraph = paste_para;
+                        ws.tabs[ws.active_tab].anchor_byte = paste_start;
+                        ws.tabs[ws.active_tab].caret_byte = end_byte;
+                    }
+                }
+                ws.tabs[ws.active_tab].anchor_byte = end_byte;
+                ws.tabs[ws.active_tab].caret_byte = end_byte;
+            }
+            return true;
+        }
         let a = min(t.caret_byte,t.anchor_byte);
         let b = max(t.caret_byte,t.anchor_byte);
         if a == b || !valid_selection(doc,t.caret_paragraph,a,b-a) { return false; }
@@ -3848,6 +3889,9 @@ fn clipboard_key(ws: DesktopWorkspace&, key: const u8[:],
         if block_index < 0 { return false; }
         let start = doc.blocks[block_index].text_off;
         if !kgpui_native::write_host_clipboard(doc.text_pool[start+a..start+b]) { return false; }
+        ws.doc_clip_text.clear();
+        ws.doc_clip_text.append(doc.text_pool[start+a..start+b]);
+        ws.doc_clip_flags = selected_flags(t,doc);
         return !cut || edit_selection(ws,doc,sheet,calc,deck,md,pdoc,"");
     }
     if t.cell_input.active {
@@ -4184,11 +4228,15 @@ fn dispatch_canvas_event(ws: DesktopWorkspace&, ev: const kgpui_input::UiEvent&,
     doc: writer::WriterDocument&, sheet: xlsx::SpreadsheetModel&, calc: formula::Workbook&,
     deck: pptx::PresentationDeck&, md: markdown::MdDocument&, pdoc: pdf::PdfDocument&, cm: ui_context::ContextMenu&, canvas: const raster::Canvas&,
     native_clipboard: bool = false) -> bool {
-    ws.events_processed++;
     if ev.kind == kgpui_input::EVT_RESIZE {
         let nw = clamp(ev.x, 320, 4096);
         let nh = clamp(ev.y, 240, 4096);
         if nw == ws.width && nh == ws.height { return false; }
+    }
+    ws.events_processed++;
+    if ev.kind == kgpui_input::EVT_RESIZE {
+        let nw = clamp(ev.x, 320, 4096);
+        let nh = clamp(ev.y, 240, 4096);
         ws.width = nw;
         ws.height = nh;
         for i in ws.tabs.len {

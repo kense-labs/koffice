@@ -9627,6 +9627,133 @@
           }
         }
       ]
+    },
+    "wps.writer-structure": {
+      "test": "scripts/aster_local_contracts.py",
+      "assertions": [
+        {
+          "name": "docx-cross-paragraph-styles-rich-clipboard-table-image-reopen",
+          "expected": {
+            "heading": "Heading1",
+            "color": "C00000",
+            "rich_paste": "补充说明：季度",
+            "rich_bold": true,
+            "rich_italic": true,
+            "table_cells": [
+              "指标",
+              "达成"
+            ],
+            "media_preserved": 1
+          }
+        }
+      ]
+    },
+    "wps.writer-publish": {
+      "test": "scripts/aster_local_contracts.py",
+      "assertions": [
+        {
+          "name": "docx-columns-header-footer-footnote-toc-merge-pdf-reopen",
+          "expected": {
+            "columns": 2,
+            "headers": 1,
+            "footers": 1,
+            "footnotes": 1,
+            "toc": true,
+            "merged": true,
+            "pdf_pages": 1,
+            "cli_pdf_pages": 1
+          }
+        }
+      ]
+    },
+    "wps.slides-present": {
+      "test": "scripts/aster_local_contracts.py",
+      "assertions": [
+        {
+          "name": "pptx-media-transitions-timing-presenter-view-pdf-export",
+          "expected": {
+            "media_preserved": true,
+            "transitions": [
+              "fade:5000",
+              "push:7000"
+            ],
+            "presenter_nav": true,
+            "exported_pdf_pages": 2
+          }
+        }
+      ]
+    },
+    "wps.markdown": {
+      "test": "scripts/aster_local_contracts.py",
+      "assertions": [
+        {
+          "name": "markdown-selection-structure-assets-pdf-export-collab",
+          "expected": {
+            "bold_applied": true,
+            "asset_preserved": true,
+            "pdf_pages": 1,
+            "collab_converged": true
+          }
+        }
+      ]
+    },
+    "wps.pdf-edit": {
+      "test": "scripts/aster_local_contracts.py",
+      "assertions": [
+        {
+          "name": "pdf-cjk-cmap-search-highlight-pages-acroform-reopen",
+          "expected": {
+            "pages": 2,
+            "cjk_cmap": true,
+            "acroform_widget": true,
+            "highlight_persisted": true
+          }
+        }
+      ]
+    },
+    "wps.pdf-tools": {
+      "test": "scripts/aster_local_contracts.py",
+      "assertions": [
+        {
+          "name": "pdf-merge-split-organize-encrypt-convert-reopen",
+          "expected": {
+            "merged_pages": 6,
+            "split_pages": [
+              3,
+              3
+            ],
+            "organized_pages": 2,
+            "encrypted_fail_closed": true,
+            "encrypted_unlocked": true,
+            "converted_pages": 1
+          }
+        }
+      ]
+    },
+    "wps.collaboration": {
+      "test": "scripts/aster_local_contracts.py",
+      "assertions": [
+        {
+          "name": "five-format-rooms-revocation-downgrade-mentions-history",
+          "expected": {
+            "formats": [
+              "docx",
+              "md",
+              "pdf",
+              "pptx",
+              "xlsx"
+            ],
+            "downgraded": true,
+            "revoked": true,
+            "actor_rebinding_rejected": true,
+            "mention_thread": [
+              1,
+              1,
+              1
+            ]
+          }
+        }
+      ]
     }
   }
 }
