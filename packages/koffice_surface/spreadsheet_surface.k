@@ -100,9 +100,8 @@ fn draw_sheet_formula(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: k
     raster::fill_rect(c, name_w + 38, y, 1, h, edge);
     let left = max(3, (name_w - 14 - raster::measure_canvas_text(c, address, 12)) / 2);
     raster::draw_text_clipped(c, left + 1, y + 4, address, 12, pal.ink, 0, y, name_w - 14, y + h);
-    // Subtle Name Box dropdown chevron
-    raster::draw_line(c, name_w - 11, y + 12, name_w - 8, y + 15, pal.muted);
-    raster::draw_line(c, name_w - 8, y + 15, name_w - 5, y + 12, pal.muted);
+    // Smooth anti-aliased Name Box dropdown chevron
+    raster::draw_chevron(c, (name_w - 8) as f64, (y + 13) as f64, 3.0, raster::CHEVRON_DOWN, 1.2, pal.muted);
     if input.active {
         raster::draw_text(c, name_w + 6, y + 6, "✕", 11, pal.red);
         raster::draw_text(c, name_w + 22, y + 6, "✓", 12, pal.accent);
@@ -124,8 +123,8 @@ fn grid_cell_font_px(pt: i64, zoom_pct: i64, base_font: i64) -> i64
     requires valid: zoom_pct >= 10 && zoom_pct <= 400 && base_font >= 6 && base_font <= 96
     ensures bounded: result >= 6 && result <= 96
 {
-    if pt <= 12 || pt > 72 { return base_font; }
-    let scaled = if pt <= 16 { (20 * zoom_pct + 50) / 100 } else { (26 * zoom_pct + 50) / 100 };
+    if pt <= 11 || pt > 72 { return base_font; }
+    let scaled = raster::pt_to_px_zoomed(pt, zoom_pct);
     if scaled < 6 { return 6; }
     if scaled > 96 { return 96; }
     return scaled;
@@ -408,11 +407,9 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
             let chip_bg = if af_open { pal.accent } else if pal.dark { raster::hex(0x26352e) } else { raster::hex(0xf0f7f4) };
             let chip_bd = if af_open { pal.accent } else if pal.dark { raster::hex(0x3f5e4f) } else { raster::hex(0xa8cbb9) };
             let tri_c = if af_open { raster::rgb(255, 255, 255) } else if pal.dark { raster::hex(0x9be2bf) } else { pal.accent };
-            raster::fill_rounded_rect(c, bx, by, 13, 13, 2, chip_bg);
-            raster::stroke_rect(c, bx, by, 13, 13, 1, chip_bd);
-            for ti in 4 {
-                raster::fill_rect(c, bx + 3 + ti, by + 5 + ti, 7 - 2 * ti, 1, tri_c);
-            }
+            raster::fill_rounded_rect(c, bx, by, 13, 13, 3, chip_bg);
+            raster::stroke_rounded_rect(c, bx, by, 13, 13, 3, 1, chip_bd);
+            raster::draw_chevron(c, (bx as f64) + 6.5, (by as f64) + 6.8, 2.8, raster::CHEVRON_DOWN, 1.25, tri_c);
         }
     }
 
@@ -425,8 +422,8 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         if cw < 100 || clip_h < 80 { continue; }
         let title_h = if ch.title.len > 0 { 30 } else { 8 };
         let cat_h = if ch.cat_count > 0 { 20 } else { 0 };
-        raster::fill_rect(c, cx, cy, cw, clip_h, if pal.dark { raster::hex(0x1f242d) } else { raster::hex(0xffffff) });
-        raster::stroke_rect(c, cx, cy, cw, clip_h, 1, if pal.dark { raster::hex(0x3a414a) } else { raster::hex(0xcbd5e1) });
+        raster::fill_rounded_rect(c, cx, cy, cw, clip_h, 6, if pal.dark { raster::hex(0x1f242d) } else { raster::hex(0xffffff) });
+        raster::stroke_rounded_rect(c, cx, cy, cw, clip_h, 6, 1, if pal.dark { raster::hex(0x3a414a) } else { raster::hex(0xcbd5e1) });
         if ch.title.len > 0 {
             let tw = raster::measure_canvas_text(c, ch.title[..], 15);
             raster::draw_text_clipped(c, cx + max(8, (cw - tw) / 2), cy + 7, ch.title[..], 15, ink,
@@ -484,21 +481,34 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         let freeze_col = if pal.dark { raster::hex(0x6e7681) } else { raster::hex(0x9ca3af) };
         if pane.rows > 0 {
             let fy, fh = grid_span(rows[..], 0, pane.rows - 1, first);
-            if fh > 0 && fy + fh < bottom { raster::fill_rect(c, 0, fy + fh, end + 1, 2, freeze_col); }
+            if fh > 0 && fy + fh < bottom {
+                raster::fill_rect(c, 0, fy + fh, end + 1, 2, freeze_col);
+                if fy + fh + 3 < bottom {
+                    raster::fill_rect(c, 0, fy + fh + 2, end + 1, 2, raster::rgba(15, 23, 42, if pal.dark { 45 } else { 18 }));
+                }
+            }
         }
         if pane.cols > 0 {
             let fx, fw = grid_span(cols[..], 0, pane.cols - 1, GRID_LEFT);
-            if fw > 0 { raster::fill_rect(c, fx + fw, top, 2, bottom - top, freeze_col); }
+            if fw > 0 {
+                raster::fill_rect(c, fx + fw, top, 2, bottom - top, freeze_col);
+                raster::fill_rect(c, fx + fw + 2, top, 2, bottom - top, raster::rgba(15, 23, 42, if pal.dark { 45 } else { 18 }));
+            }
         }
     }
 
     raster::stroke_rect(c, 0, top, w, bottom - top, 1, if pal.dark { raster::rgba(60, 207, 145, 60) } else { raster::rgba(16, 124, 65, 60) });
     raster::fill_rect(c, 0, top, GRID_LEFT, GRID_HEADER - 1, if pal.dark { raster::hex(0x181c22) } else { raster::hex(0xfafcfb) });
-    // Subtle Select-All corner triangle (bottom-right of corner header cell, matching WPS/Excel).
+    // Smooth anti-aliased Select-All corner triangle (matching WPS/Excel).
     let tri = if pal.dark { raster::hex(0x4b5563) } else { raster::hex(0xc4c9c7) };
-    for ti in 9 {
-        raster::fill_rect(c, GRID_LEFT - 4 - ti, first - 4 - (8 - ti), ti + 1, 1, tri);
-    }
+    var corner_tri = raster::Path2D { .. };
+    let tx1 = (GRID_LEFT - 3) as f64;
+    let ty1 = (first - 3) as f64;
+    raster::path_move_to(corner_tri, tx1, ty1 - 9.0);
+    raster::path_line_to(corner_tri, tx1, ty1);
+    raster::path_line_to(corner_tri, tx1 - 9.0, ty1);
+    raster::path_close(corner_tri);
+    raster::fill_path(c, corner_tri, tri, raster::FILL_NONZERO);
     let grip = raster::hex(0xdddddd);
     raster::fill_rect(c, GRID_LEFT + 1, top, 3, GRID_HEADER, grip);
     raster::fill_rect(c, 0, first - 1, GRID_LEFT + 1, 3, grip);

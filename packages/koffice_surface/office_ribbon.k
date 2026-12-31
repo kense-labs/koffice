@@ -63,8 +63,7 @@ fn ribbon_button(c: raster::Canvas&, x: i64, icon: i64, txt: const u8[:], p: kgp
 fn ribbon_input(c: raster::Canvas&, x: i64, y: i64, w: i64, h: i64, txt: const u8[:], p: kgpui_theme::Palette) {
     raster::fill_rounded_rect(c, x, y, w, h, 8, p.panel_soft);
     raster::button_text(c,x+2,y,w-20,h,txt,13,p.ink);
-    raster::draw_line(c, x + w - 15, y + h / 2 - 2, x + w - 12, y + h / 2 + 1, p.muted);
-    raster::draw_line(c, x + w - 12, y + h / 2 + 1, x + w - 9, y + h / 2 - 2, p.muted);
+    raster::draw_chevron(c, (x + w - 12) as f64, (y + h / 2) as f64, 3.2, raster::CHEVRON_DOWN, 1.25, p.muted);
 }
 
 const STYLE_X: i64 = 853;
@@ -120,11 +119,10 @@ fn ribbon_scroll_button(c: raster::Canvas&, p: kgpui_theme::Palette, w: i64, for
     raster::fill_rounded_rect(c,x,y,bw,bh,7,border);
     raster::fill_rounded_rect(c,x+1,y+1,bw-2,bh-2,6,panel);
     let accent = raster::rgba(color.r,color.g,color.b,opacity);
-    let dir = if forward { 1 } else { -1 };
-    let cx = x + bw / 2;
-    let cy = y + bh / 2;
-    raster::draw_line(c,cx - dir * 2,cy - 4,cx + dir * 2,cy,accent);
-    raster::draw_line(c,cx + dir * 2,cy,cx - dir * 2,cy + 4,accent);
+    let cx = (x as f64) + (bw as f64) * 0.5;
+    let cy = (y as f64) + (bh as f64) * 0.5;
+    let dir = if forward { raster::CHEVRON_RIGHT } else { raster::CHEVRON_LEFT };
+    raster::draw_chevron(c, cx, cy, 4.0, dir, 1.35, accent);
 }
 
 // The expanded Word panel spans 1204 px. Reserve both arrow gutters

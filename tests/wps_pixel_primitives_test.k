@@ -1,0 +1,88 @@
+import std;
+import koffice_raster;
+
+fn test_stroke_rounded_rect_symmetry_and_hollow_center() {
+    for i in 2 {
+        let d = i + 1;
+        var c = raster::Canvas { dpr: d, .. };
+        assert(raster::init(c, 64, 36, raster::hex(0xffffff)));
+        raster::stroke_rounded_rect(c, 6, 4, 52, 28, 8, 1, raster::hex(0x2563eb));
+        // Hollow interior stays pure white
+        assert(raster::get_pixel(c, 32 * d, 18 * d).r == 255);
+        assert(raster::get_pixel(c, 32 * d, 18 * d).g == 255);
+        assert(raster::get_pixel(c, 32 * d, 18 * d).b == 255);
+        // 4-corner symmetry + smooth AA pixels
+        var partial = 0;
+        for y in 9 * d {
+            for x in 9 * d {
+                let p_tl = raster::get_pixel(c, 6 * d + x, 4 * d + y).r;
+                let p_tr = raster::get_pixel(c, 58 * d - 1 - x, 4 * d + y).r;
+                let p_bl = raster::get_pixel(c, 6 * d + x, 32 * d - 1 - y).r;
+                assert(p_tl == p_tr);
+                assert(p_tl == p_bl);
+                if p_tl > 37 && p_tl < 255 { partial++; }
+            }
+        }
+        assert(partial >= 4 * d);
+    }
+}
+
+fn test_pt_to_px_zoomed_continuous_96dpi() {
+    assert(raster::pt_to_px_zoomed(12, 100) == 16);
+    assert(raster::pt_to_px_zoomed(18, 100) == 24);
+    assert(raster::pt_to_px_zoomed(24, 100) == 32);
+    assert(raster::pt_to_px_zoomed(12, 150) == 24);
+    assert(raster::pt_to_px_zoomed(12, 50) == 8);
+    assert(raster::pt_to_px_zoomed(12, 100) < raster::pt_to_px_zoomed(15, 100));
+    assert(raster::pt_to_px_zoomed(15, 100) < raster::pt_to_px_zoomed(18, 100));
+}
+
+fn test_bezier_ellipse_and_dashed_stroke() {
+    var c = raster::Canvas { dpr: 2, .. };
+    assert(raster::init(c, 64, 64, raster::hex(0xffffff)));
+    var ep = raster::Path2D { .. };
+    assert(raster::path_ellipse(ep, 32.0, 32.0, 20.0, 14.0, 12));
+    assert(raster::fill_path(c, ep, raster::hex(0x1e293b), raster::FILL_NONZERO));
+    // Center is filled, corners outside ellipse remain white
+    assert(raster::get_pixel(c, 64, 64).r < 50);
+    assert(raster::get_pixel(c, 4, 4).r == 255);
+    // Dashed line produces both lit and gap pixels along the horizontal span
+    var dp = raster::Path2D { .. };
+    assert(raster::path_move_to(dp, 6.0, 56.0));
+    assert(raster::path_line_to(dp, 58.0, 56.0));
+    assert(raster::stroke_path_styled(c, dp, 2.0, raster::hex(0xdc2626),
+        raster::CAP_BUTT, raster::JOIN_MITER, 6.0, 4.0));
+    var lit = 0;
+    var gap = 0;
+    for x in 12..116 {
+        let px = raster::get_pixel(c, x, 112);
+        if px.r > 200 && px.g < 100 { lit++; }
+        if px.r == 255 && px.g == 255 && px.b == 255 { gap++; }
+    }
+    assert(lit >= 20);
+    assert(gap >= 12);
+}
+
+fn test_chevron_and_stacked_area_charts() {
+    var c = raster::Canvas { dpr: 1, .. };
+    assert(raster::init(c, 220, 140, raster::hex(0xffffff)));
+    raster::draw_chevron(c, 16.0, 16.0, 4.0, raster::CHEVRON_DOWN, 1.35, raster::hex(0x334155));
+    var ch_hits = 0;
+    for y in 10..24 {
+        for x in 10..24 {
+            if raster::get_pixel(c, x, y).r < 250 { ch_hits++; }
+        }
+    }
+    assert(ch_hits >= 8);
+
+    var sspec = raster::ChartSpec { kind: raster::CHART_STACKED_BAR, x: 40, y: 10, width: 160, height: 110, .. };
+    let s1: f64[3] = [10.0, 20.0, 15.0];
+    let s2: f64[3] = [5.0, 12.0, 8.0];
+    raster::chart_add_series(sspec, raster::hex(0x2563eb), s1[..]);
+    raster::chart_add_series(sspec, raster::hex(0x16a34a), s2[..]);
+    assert(raster::render_chart(c, sspec));
+
+    var aspec = raster::ChartSpec { kind: raster::CHART_AREA, x: 40, y: 10, width: 160, height: 110, .. };
+    raster::chart_add_series(aspec, raster::hex(0xea580c), s1[..]);
+    assert(raster::render_chart(c, aspec));
+}

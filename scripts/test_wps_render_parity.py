@@ -298,6 +298,32 @@ def check(app: Path, folder: Path, deep_dir: Optional[Path] = None):
         dark_bar = count_matching(w, buf, 10, 4, 1270, 36, lambda r, g, b: r < 60 and g < 60 and b < 70)
         assert dark_bar > 20000, f"expected dark PDF toolbar in dark theme, got {dark_bar}"
 
+    # 4b. Markdown surface parity (split mode: blockquote blue accent bar, checked task box, GFM table header)
+    md = folder / "notes.md"
+    md.write_text(
+        "# Release Notes\n\n"
+        "> Important pixel parity callout\n\n"
+        "- [x] Verify anti-aliased task checkmarks\n\n"
+        "| Module | Status |\n"
+        "| --- | --- |\n"
+        "| Raster | Ready |\n",
+        encoding="utf-8",
+    )
+    mw, mh, mbuf = capture(app, md, folder / "notes.png", theme="light", dpr=1)
+    assert mw == 1280 and mh == 800
+    md_quote_blue = count_matching(mw, mbuf, 640, 120, 1260, 420, lambda r, g, b: r < 80 and g > 80 and b > 180)
+    assert md_quote_blue >= 40, f"expected Markdown blockquote blue accent bar pixels, got {md_quote_blue}"
+    mw2, mh2, mbuf2 = capture(app, md, folder / "notes-dark-2x.png", theme="dark", dpr=2)
+    assert mw2 == 2560 and mh2 == 1600
+    md_dark_bg = count_matching(mw2, mbuf2, 40, 100, 1000, 700, lambda r, g, b: r < 50 and g < 50 and b < 60)
+    assert md_dark_bg > 200000, f"expected dark Markdown 2x canvas background, got {md_dark_bg}"
+
+    # 4c. 2x HiDPI parity check on XLSX merged banner + DOCX Heading1
+    w2, h2, buf2 = capture(app, xlsx, folder / "plan-2x.png", theme="light", dpr=2)
+    assert w2 == 2560 and h2 == 1600
+    emerald_2x = count_matching(w2, buf2, 90, 330, 1000, 390, lambda r, g, b: abs(r - 0x16) <= 4 and abs(g - 0x8F) <= 4 and abs(b - 0x72) <= 4)
+    assert emerald_2x > 24000, f"expected 2x merged emerald banner pixels in A1:E1, got {emerald_2x}"
+
     # 5. Phase A complex object parity: DOCX table+PNG+run highlight/color, XLSX CF+chart, PPTX <p:pic> PNG
     if deep_dir is not None:
         deep_dir = deep_dir.resolve()

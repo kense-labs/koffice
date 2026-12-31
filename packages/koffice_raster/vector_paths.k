@@ -11,6 +11,16 @@ import .outline_raster;
 const FILL_NONZERO: i64 = 0;
 const FILL_EVENODD: i64 = 1;
 const MAX_PATH_VERTS: i64 = 32768;
+const CAP_BUTT: i64 = 0;
+const CAP_ROUND: i64 = 1;
+const CAP_SQUARE: i64 = 2;
+const JOIN_MITER: i64 = 0;
+const JOIN_ROUND: i64 = 1;
+const JOIN_BEVEL: i64 = 2;
+const CHEVRON_DOWN: i64 = 0;
+const CHEVRON_UP: i64 = 1;
+const CHEVRON_LEFT: i64 = 2;
+const CHEVRON_RIGHT: i64 = 3;
 
 struct Vec2 {
     x: f64 = 0.0,
@@ -144,6 +154,20 @@ fn path_circle(p: Path2D&, cx: f64, cy: f64, r: f64, steps: i64 = 32) -> bool {
     return true;
 }
 
+// Smooth cubic Bezier ellipse (4 quadrants, kappa = 4*(sqrt(2)-1)/3).
+fn path_ellipse(p: Path2D&, cx: f64, cy: f64, rx: f64, ry: f64, steps: i64 = 12) -> bool {
+    if rx <= 0.0 || ry <= 0.0 || steps < 4 || steps > 48 { return false; }
+    let kx = rx * 0.5522847498307936;
+    let ky = ry * 0.5522847498307936;
+    if !path_move_to(p, cx + rx, cy) { return false; }
+    if !path_cubic_to(p, cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry, steps) { return false; }
+    if !path_cubic_to(p, cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy, steps) { return false; }
+    if !path_cubic_to(p, cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry, steps) { return false; }
+    if !path_cubic_to(p, cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy, steps) { return false; }
+    path_close(p);
+    return true;
+}
+
 fn path_push_edge(edges: OutlineEdge[>..]&, x0: f64, y0: f64, x1: f64, y1: f64) {
     if y0 == y1 { return; }
     if y0 < y1 {
@@ -254,37 +278,113 @@ fn fill_path(c: Canvas&, p: const Path2D&, color: Rgba, rule: i64 = FILL_NONZERO
     return true;
 }
 
-// Stroke a 2D path with anti-aliased line width (in logical pixels) by expanding segments into quads.
-fn stroke_path(c: Canvas&, p: const Path2D&, width_px: f64, color: Rgba) -> bool {
+// Stroke a 2D path with anti-aliased line width (in logical pixels), optional caps/joins and dashing.
+fn stroke_path_styled(c: Canvas&, p: const Path2D&, width_px: f64, color: Rgba,
+    cap: i64 = CAP_BUTT, join: i64 = JOIN_MITER, dash_on: f64 = 0.0, dash_off: f64 = 0.0) -> bool {
     if width_px <= 0.0 || p.starts.len == 0 { return true; }
     let half = width_px * 0.5;
+    let dashed = dash_on > 0.0 && dash_off > 0.0;
+    let period = dash_on + dash_off;
     var poly = Path2D { .. };
+    var cap_poly = Path2D { .. };
     for ci in p.starts.len {
         let s = p.starts[ci];
         let e = if ci + 1 < p.starts.len { p.starts[ci + 1] } else { p.xs.len };
         let count = e - s;
         if count < 2 { continue; }
-        let segs = if p.closed[ci] { count } else { count - 1 };
+        let is_closed = p.closed[ci];
+        let segs = if is_closed { count } else { count - 1 };
+        var dist_acc: f64 = 0.0;
         for si in segs {
             let i0 = s + si;
             let i1 = s + ((si + 1) % count);
             let x0 = p.xs[i0]; let y0 = p.ys[i0];
             let x1 = p.xs[i1]; let y1 = p.ys[i1];
             let dx = x1 - x0; let dy = y1 - y0;
-            let len = sqrt(dx * dx + dy * dy);
-            if len < 0.0001 { continue; }
-            let nx = -dy * half / len;
-            let ny = dx * half / len;
-            path_clear(poly);
-            path_move_to(poly, x0 + nx, y0 + ny);
-            path_line_to(poly, x1 + nx, y1 + ny);
-            path_line_to(poly, x1 - nx, y1 - ny);
-            path_line_to(poly, x0 - nx, y0 - ny);
-            path_close(poly);
-            fill_path(c, poly, color, FILL_NONZERO);
+            let seg_len = sqrt(dx * dx + dy * dy);
+            if seg_len < 0.0001 { continue; }
+            let ux = dx / seg_len;
+            let uy = dy / seg_len;
+            let nx = -uy * half;
+            let ny = ux * half;
+            if !dashed {
+                let ext0 = if !is_closed && si == 0 && cap == CAP_SQUARE { half } else { 0.0 };
+                let ext1 = if !is_closed && si + 1 == segs && cap == CAP_SQUARE { half } else { 0.0 };
+                let sx0 = x0 - ux * ext0; let sy0 = y0 - uy * ext0;
+                let sx1 = x1 + ux * ext1; let sy1 = y1 + uy * ext1;
+                path_clear(poly);
+                path_move_to(poly, sx0 + nx, sy0 + ny);
+                path_line_to(poly, sx1 + nx, sy1 + ny);
+                path_line_to(poly, sx1 - nx, sy1 - ny);
+                path_line_to(poly, sx0 - nx, sy0 - ny);
+                path_close(poly);
+                fill_path(c, poly, color, FILL_NONZERO);
+                if (join == JOIN_ROUND || cap == CAP_ROUND) && half >= 0.4 {
+                    if is_closed || si > 0 || cap == CAP_ROUND {
+                        path_clear(cap_poly);
+                        path_circle(cap_poly, x0, y0, half, 12);
+                        fill_path(c, cap_poly, color, FILL_NONZERO);
+                    }
+                    if !is_closed && si + 1 == segs && cap == CAP_ROUND {
+                        path_clear(cap_poly);
+                        path_circle(cap_poly, x1, y1, half, 12);
+                        fill_path(c, cap_poly, color, FILL_NONZERO);
+                    }
+                }
+            } else {
+                var pos: f64 = 0.0;
+                while pos < seg_len {
+                    let phase = (dist_acc + pos) - floor((dist_acc + pos) / period) * period;
+                    if phase < dash_on {
+                        let run = min(dash_on - phase, seg_len - pos);
+                        let ax = x0 + ux * pos; let ay = y0 + uy * pos;
+                        let bx = x0 + ux * (pos + run); let by = y0 + uy * (pos + run);
+                        path_clear(poly);
+                        path_move_to(poly, ax + nx, ay + ny);
+                        path_line_to(poly, bx + nx, by + ny);
+                        path_line_to(poly, bx - nx, by - ny);
+                        path_line_to(poly, ax - nx, ay - ny);
+                        path_close(poly);
+                        fill_path(c, poly, color, FILL_NONZERO);
+                        pos += run;
+                    } else {
+                        pos += min(period - phase, seg_len - pos);
+                    }
+                }
+                dist_acc += seg_len;
+            }
         }
     }
     return true;
+}
+
+fn stroke_path(c: Canvas&, p: const Path2D&, width_px: f64, color: Rgba) -> bool {
+    return stroke_path_styled(c, p, width_px, color, CAP_BUTT, JOIN_MITER, 0.0, 0.0);
+}
+
+// Crisp anti-aliased UI chevron (dropdowns, search prev/next, ribbon scroll arrows).
+fn draw_chevron(c: Canvas&, cx: f64, cy: f64, radius: f64, dir: i64, stroke_w: f64, color: Rgba) {
+    var p = Path2D { .. };
+    let r = max(2.0, radius);
+    let h = r * 0.65;
+    if dir == CHEVRON_DOWN {
+        path_move_to(p, cx - r, cy - h * 0.5);
+        path_line_to(p, cx, cy + h * 0.5);
+        path_line_to(p, cx + r, cy - h * 0.5);
+    } else if dir == CHEVRON_UP {
+        path_move_to(p, cx - r, cy + h * 0.5);
+        path_line_to(p, cx, cy - h * 0.5);
+        path_line_to(p, cx + r, cy + h * 0.5);
+    } else if dir == CHEVRON_LEFT {
+        path_move_to(p, cx + h * 0.5, cy - r);
+        path_line_to(p, cx - h * 0.5, cy);
+        path_line_to(p, cx + h * 0.5, cy + r);
+    } else {
+        path_move_to(p, cx - h * 0.5, cy - r);
+        path_line_to(p, cx + h * 0.5, cy);
+        path_line_to(p, cx - h * 0.5, cy + r);
+    }
+    stroke_path_styled(c, p, max(1.0, stroke_w), color, CAP_ROUND, JOIN_ROUND, 0.0, 0.0);
 }
 
 // Smooth horizontal or vertical linear RGBA gradient rectangle fill.

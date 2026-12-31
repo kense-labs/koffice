@@ -73,6 +73,8 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             var low = 0.0;
             var high = 0.0;
             for pt in points { low = min(low,pt.value); high = max(high,pt.value); }
+            let nice_hi, gsteps = raster::nice_chart_scale(high);
+            if high > 0.0 { high = nice_hi; }
             if high == low { high = 1.0; }
             let labels = bh >= 90 && bw >= n*38;
             let inset = if labels { 20 } else { 0 };
@@ -81,14 +83,25 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             let zero = top + trunc(high/(high-low)*plot) as i64;
             let ink = raster::hex(0x1E293B);
             if labels { raster::button_text(c,ex,ey,bw,24,el.text[..],13,ink); }
+            // Crisp horizontal plot gridlines matching Calc charts
+            for gi in gsteps {
+                let gy = top + (plot * gi) / gsteps;
+                raster::fill_rect(c, ex + 4, gy, max(0, bw - 8), 1, raster::hex(0xE2E8F0));
+            }
             for pt,j in points {
                 let left = ex+bw*j/n;
                 let slot = ex+bw*(j+1)/n-left;
                 if slot < 1 { continue; }
                 let v = top+trunc((high-pt.value)/(high-low)*plot) as i64;
                 let edge = slot/5;
+                let bar_w = max(1, slot - edge * 2);
+                let bar_h = abs(v - zero);
                 if v != zero {
-                    raster::fill_rect(c,left+edge,min(v,zero),slot-edge*2,abs(v-zero),raster::hex(0x2563EB));
+                    if bar_w >= 6 && bar_h >= 6 {
+                        raster::fill_rounded_rect(c, left + edge, min(v, zero), bar_w, bar_h, 3, raster::hex(0x2563EB));
+                    } else {
+                        raster::fill_rect(c, left + edge, min(v, zero), bar_w, bar_h, raster::hex(0x2563EB));
+                    }
                 }
                 if labels {
                     raster::button_text(c,left,ey+bh-inset,slot,inset,pt.category[..],11,ink);
@@ -139,6 +152,9 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
         if el.kind != pptx::ELEM_TEXT && ex >= x && ey >= y {
             let fill_c = raster::hex(el.fill_rgb);
             if el.shape_geom == 1 {
+                if w >= 300 {
+                    raster::box_shadow_clipped(c, ex, ey, bw, bh, 0, 3, 10, raster::rgba(15, 23, 42, 24), x, y, x + w, y + h);
+                }
                 raster::fill_rounded_rect(c, ex, ey, bw, bh, max(3, min(bw, bh) / 5), fill_c);
             } else if el.shape_geom == 2 && bw >= 8 && bh >= 8 {
                 var ep = raster::Path2D { .. };
@@ -146,14 +162,7 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 let ry = (bh as f64) * 0.5;
                 let cx = (ex as f64) + rx;
                 let cy = (ey as f64) + ry;
-                for si in 25 {
-                    let ang = 6.283185307179586 * (si as f64) / 24.0;
-                    let px = cx + cos(ang) * rx;
-                    let py = cy + sin(ang) * ry;
-                    if si == 0 { raster::path_move_to(ep, px, py); }
-                    else { raster::path_line_to(ep, px, py); }
-                }
-                raster::path_close(ep);
+                raster::path_ellipse(ep, cx, cy, rx, ry, 12);
                 raster::fill_path(c, ep, fill_c, raster::FILL_NONZERO);
             } else if el.shape_geom == 3 && bw >= 12 && bh >= 8 {
                 var ap = raster::Path2D { .. };

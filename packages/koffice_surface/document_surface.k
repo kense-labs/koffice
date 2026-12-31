@@ -580,6 +580,9 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             if hy >= wy && hy + hf_sz < lo.status_bar.y {
                 raster::draw_text_clipped(c, hx, hy, doc.section.header_default[..], hf_sz, pal.muted,
                     g.left, max(wy, py), right, min(lo.status_bar.y, py + mt_px));
+                if hy + hf_sz + 4 < py + mt_px {
+                    raster::fill_rect(c, g.left, hy + hf_sz + 3, max(0, right - g.left), 1, pal.line);
+                }
             }
         }
         if doc.section.footer_default.len > 0 && mb_px >= 20 {
@@ -587,6 +590,9 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             let fw = raster::measure_canvas_text(c, doc.section.footer_default[..], hf_sz);
             let fx = g.left + max(0, (right - g.left - fw) / 2);
             if fy >= wy && fy + hf_sz < lo.status_bar.y {
+                if fy - 4 > py + ph - mb_px {
+                    raster::fill_rect(c, g.left, fy - 4, max(0, right - g.left), 1, pal.line);
+                }
                 raster::draw_text_clipped(c, fx, fy, doc.section.footer_default[..], hf_sz, pal.muted,
                     g.left, max(wy, py + ph - mb_px), right, min(lo.status_bar.y, py + ph));
             }
@@ -733,8 +739,8 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     let dot = max(4, (5 * g.zoom + 50) / 100);
                     raster::fill_rounded_rect(c, mx + 3, my - dot / 2, dot, dot, dot / 2, block_ink);
                 } else if b.list_prefix[..] == "o" {
-                    let dot = max(4, (5 * g.zoom + 50) / 100);
-                    raster::stroke_rect(c, mx + 3, my - dot / 2, dot, dot, 1, block_ink);
+                    let dot = max(5, (6 * g.zoom + 50) / 100);
+                    raster::draw_ring(c, mx + 3, my - dot / 2, dot, block_ink);
                 } else if b.list_prefix[..] == "s" {
                     let dot = max(4, (5 * g.zoom + 50) / 100);
                     raster::fill_rect(c, mx + 3, my - dot / 2, dot, dot, block_ink);
@@ -772,9 +778,31 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 raster::draw_text(c, tx - 3, lo.workspace.y + 4, lbl[..], 9, pal.muted);
             }
             if tx + cm_px / 2 < right { raster::fill_rect(c, tx + cm_px / 2, wy - 6, 1, 4, pal.muted); }
+            if tx + cm_px / 4 < right { raster::fill_rect(c, tx + cm_px / 4, wy - 4, 1, 2, pal.muted); }
+            if tx + (cm_px * 3) / 4 < right { raster::fill_rect(c, tx + (cm_px * 3) / 4, wy - 4, 1, 2, pal.muted); }
             cm++;
         }
-        for ti in 5 { raster::fill_rect(c, g.left - ti, lo.workspace.y + 4 + ti, 1 + 2 * ti, 1, pal.blue); }
+        // Smooth anti-aliased WPS-style left & right margin indent handles
+        var lm = raster::Path2D { .. };
+        let lfx = g.left as f64;
+        let rtop = (lo.workspace.y + 4) as f64;
+        raster::path_move_to(lm, lfx - 4.5, rtop);
+        raster::path_line_to(lm, lfx + 4.5, rtop);
+        raster::path_line_to(lm, lfx + 4.5, rtop + 3.5);
+        raster::path_line_to(lm, lfx, rtop + 7.5);
+        raster::path_line_to(lm, lfx - 4.5, rtop + 3.5);
+        raster::path_close(lm);
+        raster::fill_path(c, lm, pal.blue, raster::FILL_NONZERO);
+        var rm = raster::Path2D { .. };
+        let rfx = right as f64;
+        let rbot = (wy - 3) as f64;
+        raster::path_move_to(rm, rfx, rbot - 6.5);
+        raster::path_line_to(rm, rfx + 4.5, rbot - 2.0);
+        raster::path_line_to(rm, rfx + 4.5, rbot);
+        raster::path_line_to(rm, rfx - 4.5, rbot);
+        raster::path_line_to(rm, rfx - 4.5, rbot - 2.0);
+        raster::path_close(rm);
+        raster::fill_path(c, rm, pal.blue, raster::FILL_NONZERO);
         raster::fill_rect(c, 0, wy - 1, canvas_w, 1, pal.line);
     }
     if spec.show_outline && spec.width >= 900 {
@@ -815,7 +843,24 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
     draw_v_scrollbar(c, canvas_w - 11, wy + 2, max(0, lo.status_bar.y - wy - 4), lo.workspace.h, total_doc_h, g.scroll, pal);
     if pane_w > 0 {
         raster::fill_rect(c, canvas_w, lo.workspace.y, pane_w, lo.workspace.h, pal.panel);
+        raster::fill_rect(c, canvas_w, lo.workspace.y, 1, lo.workspace.h, pal.line);
         raster::draw_text(c, canvas_w + 14, lo.workspace.y + 12, if spec.english { "Review" } else { "审阅" }, 13, pal.ink);
+        raster::fill_rect(c, canvas_w + 12, lo.workspace.y + 34, pane_w - 24, 1, pal.line);
+        var card_y = lo.workspace.y + 44;
+        for rev in doc.revisions {
+            if card_y + 58 > lo.status_bar.y { break; }
+            let accent_c = if rev.kind == writer::REV_DELETE { pal.red } else { pal.blue };
+            raster::fill_rounded_rect(c, canvas_w + 12, card_y, pane_w - 24, 52, 6, pal.panel_soft);
+            raster::stroke_rounded_rect(c, canvas_w + 12, card_y, pane_w - 24, 52, 6, 1, pal.line);
+            raster::fill_rounded_rect(c, canvas_w + 12, card_y + 6, 3, 40, 1, accent_c);
+            let kind_lbl = if rev.kind == writer::REV_DELETE { if spec.english { "Deleted" } else { "删除修订" } }
+                           else { if spec.english { "Inserted" } else { "插入修订" } };
+            raster::draw_text_clipped(c, canvas_w + 22, card_y + 8, kind_lbl, 11, accent_c,
+                canvas_w + 20, card_y + 4, canvas_w + pane_w - 16, card_y + 24, true, false);
+            raster::draw_text_clipped(c, canvas_w + 22, card_y + 26, rev.text[..], 12, pal.ink,
+                canvas_w + 20, card_y + 24, canvas_w + pane_w - 16, card_y + 48);
+            card_y += 62;
+        }
     }
     var heading = 0;
     if spec.caret_paragraph > 0 {
@@ -855,10 +900,10 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
         12,sy,status_right,if compact_zoom && show_language { by } else { spec.height });
     if show_language {
         raster::fill_rounded_rect(c,bx,by,98,20,4,pal.panel_strong);
-        if spec.proofing_focus == word_proofing::STATUS_BUTTON { raster::stroke_rect(c,bx,by,98,20,1,pal.blue); }
+        if spec.proofing_focus == word_proofing::STATUS_BUTTON { raster::stroke_rounded_rect(c,bx,by,98,20,4,1,pal.blue); }
         if spec.proofing_focus == word_proofing::REVIEW_BUTTON && spec.ribbon_tab == WORD_REVIEW && !spec.ribbon_collapsed {
             let span = word_tool_width(clamp(spec.width,320,4096));
-            raster::stroke_rect(c,8+2*span,42,span-4,62,1,pal.blue);
+            raster::stroke_rounded_rect(c,8+2*span,42,span-4,62,6,1,pal.blue);
         }
         raster::button_text(c,bx,by,98,20,if spec.english { "Language…" } else { "校对语言…" }, 11,pal.blue);
     }

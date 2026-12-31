@@ -9,6 +9,8 @@ import .vector_paths;
 const CHART_BAR: i64 = 0;
 const CHART_LINE: i64 = 1;
 const CHART_PIE: i64 = 2;
+const CHART_STACKED_BAR: i64 = 3;
+const CHART_AREA: i64 = 4;
 
 struct SeriesSlice {
     start: i64 = 0,
@@ -190,12 +192,38 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
         return true;
     }
 
-    // CHART_LINE: anti-aliased stroked polyline + circular data point markers
+    if spec.kind == CHART_STACKED_BAR {
+        let group_w = (plot_w as f64) / (max_cats as f64);
+        let pad_g = max(4.0, group_w * 0.28);
+        let bar_w = max(2.0, group_w - pad_g * 2.0);
+        let bw_i = max(1, bar_w as i64);
+        for ci in max_cats {
+            var acc: f64 = 0.0;
+            for s in spec.series {
+                if ci >= s.len { continue; }
+                let v = spec.values[s.start + ci];
+                if !is_finite(v) || v <= 0.0 { continue; }
+                let bx = (plot_x as f64) + (ci as f64) * group_w + pad_g;
+                let y0 = (plot_y as f64) + ((max_v - (acc + v)) / span_v) * (plot_h as f64);
+                let y1 = (plot_y as f64) + ((max_v - acc) / span_v) * (plot_h as f64);
+                let bh = max(1, (y1 - y0) as i64);
+                fill_rect(c, bx as i64, y0 as i64, bw_i, bh, s.color);
+                acc += v;
+            }
+        }
+        return true;
+    }
+
+    // CHART_LINE / CHART_AREA: anti-aliased stroked polyline + optional area fill + white-halo markers
     var line = Path2D { .. };
+    var area = Path2D { .. };
     var dot = Path2D { .. };
     for s in spec.series {
         path_clear(line);
+        path_clear(area);
         var started = false;
+        var first_px: f64 = 0.0;
+        var last_px: f64 = 0.0;
         for ci in s.len {
             let v = spec.values[s.start + ci];
             if !is_finite(v) { started = false; continue; }
@@ -204,12 +232,25 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
             let py = (plot_y as f64) + ((max_v - v) / span_v) * (plot_h as f64);
             if !started {
                 path_move_to(line, px, py);
+                if spec.kind == CHART_AREA {
+                    path_move_to(area, px, axis_y as f64);
+                    path_line_to(area, px, py);
+                }
+                first_px = px;
                 started = true;
             } else {
                 path_line_to(line, px, py);
+                if spec.kind == CHART_AREA { path_line_to(area, px, py); }
             }
+            last_px = px;
         }
-        stroke_path(c, line, 2.0, s.color);
+        if spec.kind == CHART_AREA && started {
+            path_line_to(area, last_px, axis_y as f64);
+            path_line_to(area, first_px, axis_y as f64);
+            path_close(area);
+            fill_path(c, area, rgba(s.color.r, s.color.g, s.color.b, 56), FILL_NONZERO);
+        }
+        stroke_path_styled(c, line, 2.2, s.color, CAP_ROUND, JOIN_ROUND, 0.0, 0.0);
         for ci in s.len {
             let v = spec.values[s.start + ci];
             if !is_finite(v) { continue; }
@@ -217,7 +258,10 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
                      else { ((ci as f64) + 0.5) * (plot_w as f64) / (max_cats as f64) });
             let py = (plot_y as f64) + ((max_v - v) / span_v) * (plot_h as f64);
             path_clear(dot);
-            path_circle(dot, px, py, 3.0, 12);
+            path_circle(dot, px, py, 4.0, 14);
+            fill_path(c, dot, spec.bg, FILL_NONZERO);
+            path_clear(dot);
+            path_circle(dot, px, py, 2.7, 14);
             fill_path(c, dot, s.color, FILL_NONZERO);
         }
     }

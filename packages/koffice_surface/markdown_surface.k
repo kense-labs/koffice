@@ -86,14 +86,13 @@ fn md_toolbar(c: raster::Canvas&, spec: MarkdownSurfaceSpec, doc: const markdown
     let available = if right >= 187 { 84 } else { right-83 };
     raster::button_text(c,83,5,available,28,caption[..],12,pal.ink);
     if right >= 187 {
-        raster::draw_line(c,169,17,172,20,pal.muted);
-        raster::draw_line(c,172,20,175,17,pal.muted);
+        raster::draw_chevron(c, 172.0, 18.5, 3.0, raster::CHEVRON_DOWN, 1.25, pal.muted);
     }
     let labels: const u8[:][18] = ["B","I","S","</>","•","1","✓","”","","","","","∞","⊘","▧","</>","—",""];
     for i in labels.len {
         let x = md_toolbar_left(i);
         if x+30 > right { break; }
-        if i > 0 && spec.toolbar_focus == i { raster::stroke_rect(c,x,4,30,30,1,pal.blue); }
+        if i > 0 && spec.toolbar_focus == i { raster::stroke_rounded_rect(c,x,4,30,30,6,1,pal.blue); }
         if i == 17 {
             raster::draw_icon(c,raster::ICON_TABLE,x+8,12,14,pal.body);
         } else if i >= 8 && i <= 11 {
@@ -262,10 +261,11 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
             } else {
                 raster::fill_rounded_rect(c,x+1,y+6,16,16,4,if blk.checked {pal.ink} else {pal.line_strong});
                 if blk.checked {
-                    for dy in 2 {
-                        raster::draw_line(c,x+5,y+14+dy,x+8,y+17+dy,pal.panel);
-                        raster::draw_line(c,x+8,y+17+dy,x+13,y+11+dy,pal.panel);
-                    }
+                    var chk = raster::Path2D { .. };
+                    raster::path_move_to(chk, (x as f64) + 4.8, (y as f64) + 14.2);
+                    raster::path_line_to(chk, (x as f64) + 7.8, (y as f64) + 17.2);
+                    raster::path_line_to(chk, (x as f64) + 13.2, (y as f64) + 10.8);
+                    raster::stroke_path_styled(c, chk, 1.8, pal.panel, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0);
                 } else { raster::fill_rounded_rect(c,x+2,y+7,14,14,3,pal.panel); }
                 raster::draw_text_clipped(c,x+26,y+5,s,16,if blk.checked {pal.muted} else {pal.ink},x,y,x+w,bottom);
             }
@@ -281,7 +281,10 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
         } else {
             if !hit {
                 let indent = if blk.kind == markdown::BLOCK_PARAGRAPH {0} else {26};
-                if blk.kind == markdown::BLOCK_QUOTE { raster::fill_rect(c,x,y,3,28,pal.line_strong); }
+                if blk.kind == markdown::BLOCK_QUOTE {
+                    raster::fill_rounded_rect(c, x, y + 1, w, 28, 4, if pal.dark { raster::rgba(255, 255, 255, 10) } else { raster::rgba(15, 23, 42, 8) });
+                    raster::fill_rounded_rect(c, x, y + 1, 3, 28, 1, pal.blue);
+                }
                 if blk.kind == markdown::BLOCK_BULLET { raster::draw_text(c,x+6,y+5,"•",16,pal.ink); }
                 if blk.kind == markdown::BLOCK_ORDERED {
                     let num = str(blk.level,".");

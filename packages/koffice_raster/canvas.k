@@ -234,6 +234,68 @@ fn stroke_rect(c: Canvas&, x: i64, y: i64, w: i64, h: i64, thickness: i64, color
     fill_rect(c, x + w - thickness, y, thickness, h, color);
 }
 
+// Analytic anti-aliased hollow rounded border (symmetric at 1x and 2x DPR, zero overdraw).
+fn stroke_rounded_rect(c: Canvas&, lx: i64, ly: i64, lw: i64, lh: i64, lr: i64, thickness: i64, color: Rgba) {
+    let d = c.dpr;
+    let x = lx * d;
+    let y = ly * d;
+    let w = lw * d;
+    let h = lh * d;
+    let t = thickness * d;
+    if w <= 0 || h <= 0 || t <= 0 { return; }
+    let r = min(lr * d, min(w / 2, h / 2));
+    if r <= 0 { stroke_rect(c, lx, ly, lw, lh, thickness, color); return; }
+    if t * 2 >= w || t * 2 >= h { fill_rounded_rect(c, lx, ly, lw, lh, lr, color); return; }
+    let x0 = max(0, x);
+    let x1 = min(c.width, x + w);
+    let y0 = max(0, y);
+    let y1 = min(c.height, y + h);
+    if x0 >= x1 || y0 >= y1 { return; }
+    let r_out: f64 = r as f64;
+    let r_in: f64 = max(0.0, (r - t) as f64);
+    let hw: f64 = (w as f64) * 0.5 - r_out;
+    let hh: f64 = (h as f64) * 0.5 - r_out;
+    let cx: f64 = (x as f64) + (w as f64) * 0.5;
+    let cy: f64 = (y as f64) + (h as f64) * 0.5;
+    let t_f: f64 = t as f64;
+    var py = y0;
+    while py < y1 {
+        let dy_c = abs(((py as f64) + 0.5) - cy);
+        let qy = dy_c - hh;
+        var px = x0;
+        while px < x1 {
+            let dx_c = abs(((px as f64) + 0.5) - cx);
+            let qx = dx_c - hw;
+            var sd: f64 = 0.0;
+            if qx > 0.0 && qy > 0.0 {
+                sd = sqrt(qx * qx + qy * qy) - r_out;
+            } else {
+                sd = max(qx, qy) - r_out;
+            }
+            // Coverage is 1 inside the ring [-t_f, 0], with 1px AA transitions on both edges.
+            let cov_out = clamp(0.5 - sd, 0.0, 1.0);
+            let cov_in = clamp(sd + t_f + 0.5, 0.0, 1.0);
+            let cov = min(cov_out, cov_in);
+            if cov > 0.0 {
+                paint_edge(c, px, py, color, cov);
+            }
+            px++;
+        }
+        py++;
+    }
+}
+
+// Provably bounded 96-DPI continuous typography scaling (pt -> logical px at zoom_pct).
+fn pt_to_px_zoomed(pt: i64, zoom_pct: i64) -> i64
+    requires valid: pt >= 1 && pt <= 144 && zoom_pct >= 10 && zoom_pct <= 400
+    ensures bounded: result >= 6 && result <= 144
+{
+    let px = (pt * 96 * zoom_pct + 3600) / 7200;
+    if px < 6 { return 6; }
+    if px > 144 { return 144; }
+    return px;
+}
+
 fn draw_line(c: Canvas&, x0: i64, y0: i64, x1: i64, y1: i64, color: Rgba) {
     // Horizontal and vertical strokes already follow device pixel boundaries.
     if y0 == y1 { fill_rect(c,min(x0,x1),y0,abs(x1-x0)+1,1,color); return; }

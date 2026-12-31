@@ -117,7 +117,7 @@ fn pdf_search_bar(c: raster::Canvas&, spec: PdfSurfaceSpec) {
     raster::fill_rounded_rect(c,x,y,w,30,8,p.panel_soft);
     raster::draw_icon(c,raster::ICON_SEARCH,x+6,y+7,14,p.muted);
     if w < 40 { return; }
-    if s.focused { raster::stroke_rect(c,x,y,w,30,1,p.accent); }
+    if s.focused { raster::stroke_rounded_rect(c,x,y,w,30,8,1,p.accent); }
     let label = if s.query.len > 0 { s.query[..] } else if spec.english { "Search" } else { "搜索" };
     let end = if s.query.len == 0 { x+w-45 } else { x+w-135 };
     raster::draw_text_clipped(c,x+24,y+6,label,13,p.body,x+20,y,end,y+30);
@@ -126,12 +126,11 @@ fn pdf_search_bar(c: raster::Canvas&, spec: PdfSurfaceSpec) {
         raster::button_text(c,x+w-72,y,24,30,"×",14,p.body);
     }
     let ink = if s.count > 0 { p.ink } else { p.muted };
-    // The bundled fonts lack U+2303 and U+2304. Center each chevron in its 24-point target.
+    // Smooth anti-aliased prev/next chevrons centered in their 24-point targets.
     for i in 2 {
-        let cx = x+w-36+24*i;
-        let dy = if i == 0 { 2 } else { -2 };
-        raster::draw_line(c,cx-4,y+15+dy,cx,y+15-dy,ink);
-        raster::draw_line(c,cx,y+15-dy,cx+4,y+15+dy,ink);
+        let cx = (x + w - 36 + 24 * i) as f64;
+        let dir = if i == 0 { raster::CHEVRON_UP } else { raster::CHEVRON_DOWN };
+        raster::draw_chevron(c, cx, (y + 15) as f64, 4.0, dir, 1.35, ink);
     }
 }
 
