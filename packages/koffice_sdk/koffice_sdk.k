@@ -6,3 +6,4 @@ import .contract;
 import .jobs;
 import .storage;
 import .drafts;
+import .extensions;

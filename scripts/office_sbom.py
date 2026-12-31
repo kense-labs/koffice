@@ -6,9 +6,19 @@ import tarfile
 
 def inventory_bom(archive: Path, expected, digest, product, version):
     """Verify archive and payload independently of the staging directory."""
-    def component(kind, name, checksum):
-        return {"type": kind, "name": name, "bom-ref": name,
+    def component(kind, name, checksum, license_id=None):
+        item = {"type": kind, "name": name, "bom-ref": name,
                 "hashes": [{"alg": "SHA-256", "content": checksum}]}
+        if license_id:
+            item["licenses"] = [{"license": {"id": license_id}}]
+        return item
+
+    def license_for(rel: str) -> str:
+        if rel.startswith("assets/fonts/") or "/fonts/" in rel:
+            return "OFL-1.1"
+        if rel.startswith("assets/templates/") or "/templates/" in rel:
+            return "MIT"
+        return "Apache-2.0"
 
     entries = {}
     with archive.open("rb") as stream:
@@ -30,12 +40,17 @@ def inventory_bom(archive: Path, expected, digest, product, version):
                         sha.update(chunk)
                 if sha.hexdigest() != expected[rel]:
                     raise ValueError(f"Digest mismatch for {item.name}")
-                entries[rel] = component("file", item.name, sha.hexdigest())
+                entries[rel] = component("file", item.name, sha.hexdigest(), license_for(rel))
     if not entries or entries.keys() != expected.keys():
         raise ValueError("Incomplete delivery inventory")
-    main = component("application" if product == "KOffice Desktop" else "library", product, digest)
+    main = component("application" if product == "KOffice Desktop" else "library", product, digest, "Apache-2.0")
     main["version"] = version
-    main["properties"] = [{"name": "koffice:archive", "value": archive.name}]
+    main["properties"] = [
+        {"name": "koffice:archive", "value": archive.name},
+        {"name": "koffice:toolchain", "value": "klang-v0.9.2"},
+    ]
+    ordered = [entries[key] for key in sorted(entries)]
     return {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
             "metadata": {"component": main},
-            "components": [entries[key] for key in sorted(entries)]}
+            "components": ordered,
+            "dependencies": [{"ref": product, "dependsOn": [c["bom-ref"] for c in ordered]}]}
