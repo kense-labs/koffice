@@ -295,7 +295,12 @@ def run(group):
     from aster_catalog import check_reference
     check_reference()
     import aster_office_workflows
-    suites = {"workflows": aster_office_workflows.run, "grid": grid, "performance": performance, "sdk": sdk, "boundary": boundary, "extensions": extensions,
+    import aster_automation_matrix
+    import test_aster_platform_native
+    suites = {"workflows": aster_office_workflows.run,
+              "automation": lambda: {"wps.automation": aster_automation_matrix.exercise(CLI)},
+              "platform": lambda: {"wps.platform": test_aster_platform_native.exercise()},
+              "grid": grid, "performance": performance, "sdk": sdk, "boundary": boundary, "extensions": extensions,
               "runtime": runtime}
     if group in suites:
         results = suites[group]()
@@ -316,7 +321,7 @@ def run(group):
         row = rows[key]
         binding = row["binding"]
         ga.require(binding["test"] == TEST, key)
-        observations = actual if key == "wps.preservation" else {binding["assertions"][0]["name"]: actual}
+        observations = actual if key in ("wps.preservation", "wps.automation") else {binding["assertions"][0]["name"]: actual}
         ga.require(set(observations) == {item["name"] for item in binding["assertions"]}, key)
         assertions = []
         for index, oracle in enumerate(binding["assertions"], 1):
@@ -338,5 +343,5 @@ def run(group):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=["workflows", "grid", "cli", "mcp", "performance", "extensions", "sdk", "boundary", "runtime"])
+    parser.add_argument("group", choices=["workflows", "automation", "platform", "grid", "cli", "mcp", "performance", "extensions", "sdk", "boundary", "runtime"])
     run(parser.parse_args().group)

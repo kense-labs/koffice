@@ -27,7 +27,11 @@ enum {
     KGPUI_EVT_WHEEL = 4,
     KGPUI_EVT_KEY_DOWN = 5,
     KGPUI_EVT_TEXT_INPUT = 6,
+    KGPUI_EVT_IME_PREEDIT = 7,
+    KGPUI_EVT_IME_COMMIT = 8,
+    KGPUI_EVT_IME_CANCEL = 9,
     KGPUI_EVT_RESIZE = 10,
+    KGPUI_EVT_RIGHT_CLICK = 12,
 };
 #define KGPUI_EVENT_QUEUE_CAP 64
 #define KGPUI_CLIPBOARD_CAP 65536
@@ -153,7 +157,8 @@ static void kgpui_linux_pump(kgpui_portable_window *win) {
         } else if (raw.type == MotionNotify) {
             event.kind = KGPUI_EVT_MOUSE_MOVE; event.x = raw.xmotion.x; event.y = raw.xmotion.y; kgpui_enqueue(win, event);
         } else if (raw.type == ButtonPress) {
-            event.kind = (raw.xbutton.button == Button4 || raw.xbutton.button == Button5) ? KGPUI_EVT_WHEEL : KGPUI_EVT_MOUSE_DOWN;
+            event.kind = (raw.xbutton.button == Button4 || raw.xbutton.button == Button5) ? KGPUI_EVT_WHEEL
+                : (raw.xbutton.button == Button3 ? KGPUI_EVT_RIGHT_CLICK : KGPUI_EVT_MOUSE_DOWN);
             event.delta_y = raw.xbutton.button == Button4 ? 1 : (raw.xbutton.button == Button5 ? -1 : 0);
             event.x = raw.xbutton.x; event.y = raw.xbutton.y; kgpui_enqueue(win, event);
         } else if (raw.type == ButtonRelease) {
@@ -210,7 +215,16 @@ static LRESULT CALLBACK kgpui_win_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
     kgpui_queued_event event; memset(&event,0,sizeof(event));
     if (msg==WM_CLOSE) { win->open=0; DestroyWindow(hwnd); return 0; } if (msg==WM_DESTROY) { win->open=0; return 0; }
     if (msg==WM_SIZE) { win->w=LOWORD(lp); win->h=HIWORD(lp); kgpui_queue_resize(win); return 0; }
-    if (msg==WM_MOUSEMOVE) event.kind=KGPUI_EVT_MOUSE_MOVE; else if (msg==WM_LBUTTONDOWN) event.kind=KGPUI_EVT_MOUSE_DOWN; else if (msg==WM_LBUTTONUP) event.kind=KGPUI_EVT_MOUSE_UP; else if (msg==WM_MOUSEWHEEL) { event.kind=KGPUI_EVT_WHEEL; event.delta_y=GET_WHEEL_DELTA_WPARAM(wp)/WHEEL_DELTA; } else if (msg==WM_CHAR) { event.kind=KGPUI_EVT_TEXT_INPUT; event.text_len=1; event.text[0]=(char)wp; } else if (msg==WM_KEYDOWN) { event.kind=KGPUI_EVT_KEY_DOWN; const char *name = wp==VK_ESCAPE?"Escape":wp==VK_RETURN?"Enter":wp==VK_BACK?"Backspace":wp==VK_DELETE?"Delete":wp==VK_LEFT?"ArrowLeft":wp==VK_RIGHT?"ArrowRight":wp==VK_UP?"ArrowUp":wp==VK_DOWN?"ArrowDown":wp==VK_TAB?"Tab":NULL; if (name) { event.key_len=(int64_t)strlen(name); memcpy(event.key,name,(size_t)event.key_len); } else return 0; } else return DefWindowProcA(hwnd,msg,wp,lp);
+    if (msg==WM_MOUSEMOVE) event.kind=KGPUI_EVT_MOUSE_MOVE;
+    else if (msg==WM_LBUTTONDOWN) event.kind=KGPUI_EVT_MOUSE_DOWN;
+    else if (msg==WM_RBUTTONDOWN) event.kind=KGPUI_EVT_RIGHT_CLICK;
+    else if (msg==WM_LBUTTONUP) event.kind=KGPUI_EVT_MOUSE_UP;
+    else if (msg==WM_MOUSEWHEEL) { event.kind=KGPUI_EVT_WHEEL; event.delta_y=GET_WHEEL_DELTA_WPARAM(wp)/WHEEL_DELTA; }
+    else if (msg==WM_IME_STARTCOMPOSITION) { event.kind=KGPUI_EVT_IME_PREEDIT; kgpui_enqueue(win,event); return DefWindowProcA(hwnd,msg,wp,lp); }
+    else if (msg==WM_IME_ENDCOMPOSITION) { event.kind=KGPUI_EVT_IME_CANCEL; kgpui_enqueue(win,event); return DefWindowProcA(hwnd,msg,wp,lp); }
+    else if (msg==WM_CHAR) { event.kind=KGPUI_EVT_TEXT_INPUT; event.text_len=1; event.text[0]=(char)wp; }
+    else if (msg==WM_KEYDOWN) { event.kind=KGPUI_EVT_KEY_DOWN; const char *name = wp==VK_ESCAPE?"Escape":wp==VK_RETURN?"Enter":wp==VK_BACK?"Backspace":wp==VK_DELETE?"Delete":wp==VK_LEFT?"ArrowLeft":wp==VK_RIGHT?"ArrowRight":wp==VK_UP?"ArrowUp":wp==VK_DOWN?"ArrowDown":wp==VK_TAB?"Tab":NULL; if (name) { event.key_len=(int64_t)strlen(name); memcpy(event.key,name,(size_t)event.key_len); } else return 0; }
+    else return DefWindowProcA(hwnd,msg,wp,lp);
     event.x=((int16_t)LOWORD(lp)); event.y=((int16_t)HIWORD(lp)); kgpui_enqueue(win,event); return 0;
 }
 #endif
@@ -218,7 +232,9 @@ static LRESULT CALLBACK kgpui_win_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
 int64_t kgpui_host_probe_gpu(int64_t w, int64_t h, kgpui_bytes out_name) {
     if (w < 1 || h < 1 || w > 4096 || h > 4096) return 0;
 #if defined(__linux__)
-    const char *name = (getenv("DISPLAY") && !getenv("KOFFICE_FORCE_PORTABLE")) ? "x11-compositor" : "portable-compositor";
+    const char *name = getenv("KOFFICE_FORCE_PORTABLE") ? "portable-compositor"
+        : (getenv("WAYLAND_DISPLAY") ? "wayland-compositor"
+        : (getenv("DISPLAY") ? "x11-compositor" : "portable-compositor"));
 #elif defined(_WIN32)
     const char *name = "win32-compositor";
 #else
@@ -234,7 +250,28 @@ int64_t kgpui_host_probe_gpu(int64_t w, int64_t h, kgpui_bytes out_name) {
 }
 
 int64_t kgpui_host_read_clipboard(kgpui_bytes out_buf) {
-    if (!out_buf.data || out_buf.len <= 0 || kgpui_clipboard_len <= 0) return 0;
+    if (!out_buf.data || out_buf.len <= 0) return 0;
+#if defined(_WIN32)
+    if (!getenv("KOFFICE_FORCE_PORTABLE") && OpenClipboard(NULL)) {
+        HANDLE h = GetClipboardData(CF_UNICODETEXT);
+        int64_t written = 0;
+        if (h) {
+            const WCHAR *ws = (const WCHAR *)GlobalLock(h);
+            if (ws) {
+                int need = WideCharToMultiByte(CP_UTF8, 0, ws, -1, NULL, 0, NULL, NULL);
+                if (need > 1) {
+                    int cap = (int)(out_buf.len < KGPUI_CLIPBOARD_CAP ? out_buf.len : KGPUI_CLIPBOARD_CAP);
+                    int got = WideCharToMultiByte(CP_UTF8, 0, ws, -1, (char *)out_buf.data, cap, NULL, NULL);
+                    if (got > 0) written = (int64_t)(got - 1);
+                }
+                GlobalUnlock(h);
+            }
+        }
+        CloseClipboard();
+        if (written > 0) return written;
+    }
+#endif
+    if (kgpui_clipboard_len <= 0) return 0;
     int64_t n = kgpui_clipboard_len < out_buf.len ? kgpui_clipboard_len : out_buf.len;
     memcpy(out_buf.data, kgpui_clipboard, (size_t)n);
     return n;
@@ -245,6 +282,29 @@ uint8_t kgpui_host_write_clipboard(kgpui_bytes data) {
     if (data.len > 0 && !data.data) return 0;
     if (data.len > 0) memcpy(kgpui_clipboard, data.data, (size_t)data.len);
     kgpui_clipboard_len = data.len;
+#if defined(_WIN32)
+    if (!getenv("KOFFICE_FORCE_PORTABLE") && OpenClipboard(NULL)) {
+        EmptyClipboard();
+        if (data.len > 0) {
+            int wlen = MultiByteToWideChar(CP_UTF8, 0, (const char *)data.data, (int)data.len, NULL, 0);
+            if (wlen > 0) {
+                HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, (size_t)(wlen + 1) * sizeof(WCHAR));
+                if (mem) {
+                    WCHAR *dst = (WCHAR *)GlobalLock(mem);
+                    if (dst) {
+                        MultiByteToWideChar(CP_UTF8, 0, (const char *)data.data, (int)data.len, dst, wlen);
+                        dst[wlen] = 0;
+                        GlobalUnlock(mem);
+                        if (!SetClipboardData(CF_UNICODETEXT, mem)) GlobalFree(mem);
+                    } else {
+                        GlobalFree(mem);
+                    }
+                }
+            }
+        }
+        CloseClipboard();
+    }
+#endif
     return 1;
 }
 

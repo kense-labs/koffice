@@ -119,6 +119,17 @@ static int64_t kgpui_mods_from_flags(NSEventModifierFlags flags) {
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)canBecomeKeyView { return YES; }
 
+// NSAccessibility exposure for VoiceOver and native accessibility trees.
+- (BOOL)isAccessibilityElement { return YES; }
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityTextAreaRole; }
+- (NSString *)accessibilityLabel {
+    NSString *title = self.window.title;
+    return (title && title.length > 0) ? title : @"KOffice Workspace";
+}
+- (id)accessibilityValue { return _markedText.length > 0 ? [_markedText copy] : @""; }
+- (BOOL)isAccessibilityEnabled { return YES; }
+- (BOOL)isAccessibilityFocused { return self.window != nil && self.window.firstResponder == self; }
+
 - (void)enqueueEvent:(kgpui_queued_event)ev {
     if (_qcount >= KGPUI_EVENT_QUEUE_CAP) {
         _qhead = (_qhead + 1) % KGPUI_EVENT_QUEUE_CAP;
