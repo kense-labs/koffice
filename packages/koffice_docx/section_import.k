@@ -763,6 +763,26 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                     let rgb, ok = parse_doc_rgb(word_attr_any(tcpr[kids[0].start..kids[0].end], "fill")[..]);
                     if ok { cell.fill_set = true; cell.fill_rgb = rgb; }
                 }
+                if xml_dom::find_spans_at_depth(tcpr, "vMerge", 2, kids) && kids.len > 0 {
+                    let vm = word_attr_any(tcpr[kids[0].start..kids[0].end], "val");
+                    if vm[..] != "restart" {
+                        cell.v_merge_cont = true;
+                        var prev_i = doc.table_cells.len - 1;
+                        while prev_i >= 0 && doc.table_cells[prev_i].table_id == tid {
+                            if doc.table_cells[prev_i].col == col && !doc.table_cells[prev_i].v_merge_cont {
+                                doc.table_cells[prev_i].row_span++;
+                                break;
+                            }
+                            prev_i--;
+                        }
+                    }
+                }
+            }
+            var jcs: xml_dom::Span[>..] = [];
+            if xml_dom::find_spans_at_depth(cxml, "jc", 4, jcs) && jcs.len > 0 {
+                let jv = word_attr_any(cxml[jcs[0].start..jcs[0].end], "val");
+                if jv[..] == "center" { cell.align = 1; }
+                else if jv[..] == "right" || jv[..] == "end" { cell.align = 2; }
             }
             // Inspect first paragraph run style for bold/color
             var rprs: xml_dom::Span[>..] = [];
@@ -838,6 +858,27 @@ fn try_import_para_image(book: const opc::Book&, para_xml: const u8[:], doc: Wri
         align: align, keep_together: true, image_id: img_id, ..
     });
     return doc.blocks.len - 1;
+}
+
+fn import_footnotes(book: const opc::Book&, doc: WriterDocument&) {
+    if opc::index(book, "word/footnotes.xml") < 0 { return; }
+    let fxml = opc::read(book, "word/footnotes.xml");
+    if fxml.len == 0 { return; }
+    var fspans: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(fxml, "footnote", 2, fspans) { return; }
+    var ftxt: u8[>..] = [];
+    for fsp in fspans {
+        let fn_el = fxml[fsp.start..fsp.end];
+        let fid_s = word_attr_any(fn_el, "id");
+        let fid, ok = parse_int(trim(fid_s[..]));
+        if !ok || fid <= 0 { continue; }
+        ftxt.clear();
+        if xml_dom::extract_t_text(fn_el, ftxt) && ftxt.len > 0 {
+            var ni = NoteItem { id: fid, is_endnote: false, anchor_block: 0, .. };
+            ni.text.append(ftxt[..min(ftxt.len, 256)]);
+            doc.notes.push(ni);
+        }
+    }
 }
 
 fn imported_section(src: const u8[:]) -> SectionSpec {

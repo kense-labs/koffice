@@ -52,6 +52,7 @@ fn parse_ttf_face(data: const u8[:]) -> TtfFace {
         else if tag == "loca" { f.loca_off = toff; }
         else if tag == "CFF " { f.cff_off = toff; f.cff_len = tlen; }
         else if tag == "kern" { f.kern_off = toff; f.kern_len = tlen; }
+        else if tag == "GPOS" { f.gpos_off = toff; f.gpos_len = tlen; }
         else if tag == "glyf" { f.glyf_off = toff; }
     }
 
@@ -507,13 +508,107 @@ struct GlyphCursor {
     prev_gid: i64 = 0,
 }
 
+// OpenType Coverage Table (Format 1 & Format 2) binary-search lookup.
+fn gpos_coverage_index(b: const u8[:], cov_off: i64, gid: i64) -> i64 {
+    if cov_off < 0 || cov_off + 4 > b.len || gid <= 0 { return -1; }
+    let fmt = be16(b, cov_off);
+    let cnt = be16(b, cov_off + 2);
+    if fmt == 1 && cov_off + 4 + cnt * 2 <= b.len {
+        var lo = 0; var hi = cnt - 1;
+        while lo <= hi {
+            let mid = (lo + hi) / 2;
+            let g = be16(b, cov_off + 4 + mid * 2);
+            if g < gid { lo = mid + 1; }
+            else if g > gid { hi = mid - 1; }
+            else { return mid; }
+        }
+    } else if fmt == 2 && cov_off + 4 + cnt * 6 <= b.len {
+        var lo = 0; var hi = cnt - 1;
+        while lo <= hi {
+            let mid = (lo + hi) / 2;
+            let roff = cov_off + 4 + mid * 6;
+            let sg = be16(b, roff);
+            let eg = be16(b, roff + 2);
+            if gid < sg { hi = mid - 1; }
+            else if gid > eg { lo = mid + 1; }
+            else { return be16(b, roff + 4) + (gid - sg); }
+        }
+    }
+    return -1;
+}
+
+fn gpos_value_record_size(vf: i64) -> i64 {
+    var n = 0;
+    for bit in 8 { if (vf & (1 << bit)) != 0 { n += 2; } }
+    return n;
+}
+
+// Pure-K OpenType GPOS Lookup Type 2 (PairPos Format 1) XAdvance kerning adjustment.
+fn gpos_pair_xadv_px(f: TtfFace, data: const u8[:], left_gid: i64, right_gid: i64, px_size: i64) -> i64 {
+    if !f.valid || f.gpos_off < 0 || f.gpos_len < 12 || f.units_per_em <= 0 { return 0; }
+    if left_gid <= 0 || right_gid <= 0 || left_gid > 65535 || right_gid > 65535 { return 0; }
+    let end = min(data.len, f.gpos_off + f.gpos_len);
+    if f.gpos_off + 12 > end { return 0; }
+    let b = data[f.gpos_off..end];
+    let list_off = be16(b, 8);
+    if list_off < 10 || list_off + 2 > b.len { return 0; }
+    let n_lookups = min(be16(b, list_off), 16);
+    for li in n_lookups {
+        if list_off + 2 + (li + 1) * 2 > b.len { break; }
+        let l_off = list_off + be16(b, list_off + 2 + li * 2);
+        if l_off + 6 > b.len { continue; }
+        if be16(b, l_off) != 2 { continue; } // LookupType 2 = Pair Adjustment
+        let n_sub = min(be16(b, l_off + 4), 8);
+        for si in n_sub {
+            if l_off + 6 + (si + 1) * 2 > b.len { break; }
+            let s_off = l_off + be16(b, l_off + 6 + si * 2);
+            if s_off + 10 > b.len { continue; }
+            if be16(b, s_off) != 1 { continue; } // PairPosFormat 1
+            let cov_idx = gpos_coverage_index(b, s_off + be16(b, s_off + 2), left_gid);
+            if cov_idx < 0 { continue; }
+            let vf1 = be16(b, s_off + 4);
+            let vf2 = be16(b, s_off + 6);
+            if (vf1 & 4) == 0 { continue; } // need XAdvance in ValueRecord1
+            let ps_cnt = be16(b, s_off + 8);
+            if cov_idx >= ps_cnt || s_off + 10 + (cov_idx + 1) * 2 > b.len { continue; }
+            let ps_off = s_off + be16(b, s_off + 10 + cov_idx * 2);
+            if ps_off + 2 > b.len { continue; }
+            let pv_cnt = be16(b, ps_off);
+            let rec_sz = 2 + gpos_value_record_size(vf1) + gpos_value_record_size(vf2);
+            if pv_cnt <= 0 || ps_off + 2 + pv_cnt * rec_sz > b.len { continue; }
+            let xadv_off = 2 + (if (vf1 & 1) != 0 { 2 } else { 0 }) + (if (vf1 & 2) != 0 { 2 } else { 0 });
+            var lo = 0; var hi = pv_cnt - 1;
+            while lo <= hi {
+                let mid = (lo + hi) / 2;
+                let roff = ps_off + 2 + mid * rec_sz;
+                let g2 = be16(b, roff);
+                if g2 < right_gid { lo = mid + 1; }
+                else if g2 > right_gid { hi = mid - 1; }
+                else {
+                    let val = be16_signed(b, roff + xadv_off);
+                    if val == 0 { return 0; }
+                    let half = f.units_per_em / 2;
+                    return if val < 0 { (val * px_size - half) / f.units_per_em }
+                           else { (val * px_size + half) / f.units_per_em };
+                }
+            }
+        }
+    }
+    return 0;
+}
+
 fn glyph_pair_adjust(c: const Canvas&, cursor: GlyphCursor, idx: i64, gid: i64, cp: i64, px_size: i64) -> i64 {
     var adj = cjk_punct_compress_px(cursor.prev_cp, cp, px_size);
     if idx >= 0 && idx == cursor.prev_idx && idx < c.fonts.len && cursor.prev_gid > 0 && gid > 0 {
         let run = c.fonts[idx];
+        var kpx = 0;
         if run.face.kern_off >= 0 {
-            adj += ttf_kern_px(run.face, c.font_bytes[run.start..run.end], cursor.prev_gid, gid, px_size);
+            kpx = ttf_kern_px(run.face, c.font_bytes[run.start..run.end], cursor.prev_gid, gid, px_size);
         }
+        if kpx == 0 && run.face.gpos_off >= 0 {
+            kpx = gpos_pair_xadv_px(run.face, c.font_bytes[run.start..run.end], cursor.prev_gid, gid, px_size);
+        }
+        adj += kpx;
     }
     return adj;
 }

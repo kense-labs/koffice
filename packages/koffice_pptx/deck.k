@@ -59,6 +59,7 @@ struct MasterTheme {
     bg_rgb2: u32 = 0xFFFFFF,
     ink_rgb: u32 = 0x171717,
     accent_rgb: u32 = 0xC43E1C,
+    clr_scheme: u32[6] = [0x2563EB, 0xEA580C, 0x64748B, 0xEAB308, 0x0EA5E9, 0x16A34A],
     title_font: u8[..48] = "Noto Sans CJK SC",
     body_font: u8[..48] = "Noto Sans CJK SC",
 }
@@ -80,6 +81,7 @@ struct ColumnPoint {
 struct SlideElement {
     chart_start: i64 = 0,
     chart_end: i64 = 0,
+    chart_kind: i64 = 0, // 0=column, 1=line, 2=pie, 3=area, 6=donut, 8=radar
     id: i64 = 0,
     slide_index: i64 = 0,
     kind: i64 = ELEM_TEXT,

@@ -309,7 +309,38 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
                     let num = str(blk.level,".");
                     raster::draw_text(c,x,y+5,num[..],16,pal.ink);
                 }
-                raster::draw_text_clipped(c,x+indent,y+5,s,16,pal.ink,x,y,x+w,bottom);
+                if contains(s, '`') {
+                    var px_i = x + indent;
+                    var pos_i = 0;
+                    while pos_i < s.len && px_i < x + w {
+                        let bt1 = find(s[pos_i..], "`");
+                        if bt1 < 0 {
+                            let _ = raster::draw_text_clipped(c, px_i, y + 5, s[pos_i..], 16, pal.ink, x, y, x + w, bottom);
+                            break;
+                        }
+                        if bt1 > 0 {
+                            px_i += raster::draw_text_clipped(c, px_i, y + 5, s[pos_i..pos_i + bt1], 16, pal.ink, x, y, x + w, bottom);
+                        }
+                        let after1 = pos_i + bt1 + 1;
+                        let bt2 = if after1 < s.len { find(s[after1..], "`") } else { -1 };
+                        if bt2 <= 0 {
+                            let _ = raster::draw_text_clipped(c, px_i, y + 5, s[pos_i + bt1..], 16, pal.ink, x, y, x + w, bottom);
+                            break;
+                        }
+                        let code_seg = s[after1..after1 + bt2];
+                        let cw_seg = raster::measure_canvas_text(c, code_seg, 14);
+                        let pill_w = min(max(12, cw_seg + 10), max(0, x + w - px_i));
+                        if pill_w >= 8 && y + 24 < bottom {
+                            raster::fill_rounded_rect(c, px_i, y + 3, pill_w, 21, 4, pal.panel_soft);
+                            raster::stroke_rounded_rect(c, px_i, y + 3, pill_w, 21, 4, 1, pal.line);
+                            let _ = raster::draw_text_clipped(c, px_i + 5, y + 6, code_seg, 14, pal.blue, px_i + 2, y + 3, px_i + pill_w - 2, min(bottom, y + 24));
+                        }
+                        px_i += pill_w + 2;
+                        pos_i = after1 + bt2 + 1;
+                    }
+                } else {
+                    raster::draw_text_clipped(c,x+indent,y+5,s,16,pal.ink,x,y,x+w,bottom);
+                }
             }
             y+=42;
         }

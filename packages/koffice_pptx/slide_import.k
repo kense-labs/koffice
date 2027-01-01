@@ -551,6 +551,25 @@ fn load(book: const opc::Book&, deck: pptx::PresentationDeck&) -> bool {
     let h = number(pt,size,"cy");
     deck.stage_w = (if w > 0.0 { w } else { 12192000.0 }) / EMU;
     deck.stage_h = (if h > 0.0 { h } else { 6858000.0 }) / EMU;
+    if opc::index(book, "ppt/theme/theme1.xml") >= 0 {
+        let th_src = opc::read(book, "ppt/theme/theme1.xml");
+        var th_nodes: Node[>..] = [];
+        if index_xml(th_src, th_nodes) {
+            let tt = Tree { src: th_src, nodes: th_nodes[..] };
+            let cs = child(tt, child(tt, 0, "themeElements"), "clrScheme");
+            let anames: const u8[:][6] = ["accent1", "accent2", "accent3", "accent4", "accent5", "accent6"];
+            if cs >= 0 {
+                for ai in 6 {
+                    let an = child(tt, cs, anames[ai]);
+                    if an >= 0 {
+                        let av = attr(tt, child(tt, an, "srgbClr"), "val");
+                        let ar, ag, ab, aok = ooxml_issues::parse_rgb_hex(av[..]);
+                        if aok { deck.master.clr_scheme[ai] = ((ar << 16) | (ag << 8) | ab) as u32; }
+                    }
+                }
+            }
+        }
+    }
     for i in slides.items.len {
         let part = ooxml::sheet_part(slides,i);
         let src = opc::read(book,part);
@@ -660,14 +679,25 @@ fn read_columns(src: const u8[:], deck: pptx::PresentationDeck&, at: i64) {
     if src.len > 1048576 || !index_xml(src,nodes) { return; }
     let t = Tree { src:src, nodes:nodes[..] };
     let chart = child(t,0,"chart");
-    let bars = child(t,child(t,chart,"plotArea"),"barChart");
-    let series = child(t,bars,"ser");
-    if series < 0 || attr(t,child(t,bars,"barDir"),"val")[..] != "col" { return; }
+    let plot_area = child(t,chart,"plotArea");
+    var ck = 0;
+    var container = child(t,plot_area,"barChart");
+    if container >= 0 {
+        if attr(t,child(t,container,"barDir"),"val")[..] != "col" { return; }
+    } else if child(t,plot_area,"lineChart") >= 0 { container = child(t,plot_area,"lineChart"); ck = 1; }
+    else if child(t,plot_area,"pieChart") >= 0 { container = child(t,plot_area,"pieChart"); ck = 2; }
+    else if child(t,plot_area,"areaChart") >= 0 { container = child(t,plot_area,"areaChart"); ck = 3; }
+    else if child(t,plot_area,"doughnutChart") >= 0 { container = child(t,plot_area,"doughnutChart"); ck = 6; }
+    else if child(t,plot_area,"radarChart") >= 0 { container = child(t,plot_area,"radarChart"); ck = 8; }
+    else { return; }
+    let series = child(t,container,"ser");
+    if series < 0 { return; }
     var i = nodes[series].next;
-    while i < nodes[bars].next {
+    while i < nodes[container].next {
         if name(t,i) == "ser" { return; }
         i = nodes[i].next;
     }
+    deck.elements[at].chart_kind = ck;
     let labels = child(t,child(t,series,"cat"),"strCache",true);
     let values = child(t,child(t,series,"val"),"numCache",true);
     let count = number(t,child(t,values,"ptCount"),"val") as i64;

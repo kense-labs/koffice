@@ -868,4 +868,51 @@ fn read_sheet_extras(book: const opc::Book&, sheet_part: const u8[:], src: const
             }
         }
     }
+    // 5. Print Page Breaks (<rowBreaks><brk id="..."/> & <colBreaks><brk id="..."/>)
+    if find(src, "rowBreaks") >= 0 && xml_dom::find_spans_at_depth(src, "rowBreaks", 2, spans) && spans.len > 0 {
+        let rb_sec = src[spans[0].start..spans[0].end];
+        if xml_dom::find_spans_at_depth(rb_sec, "brk", 2, kids) {
+            for bk in kids {
+                let bid = elem_unsigned(rb_sec[bk.start..bk.end], "id", 0);
+                if bid > 0 { model.page_breaks.push(xlsx::SheetPageBreak { sheet: sheet, index: bid, is_col: false }); }
+            }
+        }
+    }
+    if find(src, "colBreaks") >= 0 && xml_dom::find_spans_at_depth(src, "colBreaks", 2, spans) && spans.len > 0 {
+        let cb_sec = src[spans[0].start..spans[0].end];
+        if xml_dom::find_spans_at_depth(cb_sec, "brk", 2, kids) {
+            for bk in kids {
+                let bid = elem_unsigned(cb_sec[bk.start..bk.end], "id", 0);
+                if bid > 0 { model.page_breaks.push(xlsx::SheetPageBreak { sheet: sheet, index: bid, is_col: true }); }
+            }
+        }
+    }
+    // 6. Excel Structured Tables (<tableParts><tablePart r:id="..."/> -> xl/tables/table*.xml)
+    if find(src, "tableParts") >= 0 && xml_dom::find_spans_at_depth(src, "tableParts", 2, spans) && spans.len > 0 {
+        let tp_sec = src[spans[0].start..spans[0].end];
+        if xml_dom::find_spans_at_depth(tp_sec, "tablePart", 2, kids) {
+            for tk in kids {
+                let trid = attr_local(tp_sec[tk.start..tk.end], "id");
+                let tpart = resolve_opc_rel(book, sheet_part, trid[..]);
+                if tpart.len == 0 { continue; }
+                let txml = opc::read(book, tpart[..]);
+                if txml.len == 0 { continue; }
+                let tref = ooxml::element_attr(txml, "ref");
+                let tr0, tc0, tr1, tc1, tok = parse_a1_range(tref[..]);
+                if !tok { continue; }
+                let tot_s = ooxml::element_attr(txml, "totalsRowShown");
+                let tot = tot_s[..] == "1" || tot_s[..] == "true";
+                var banded = true;
+                var stsp: xml_dom::Span[>..] = [];
+                if xml_dom::find_spans_at_depth(txml, "tableStyleInfo", 2, stsp) && stsp.len > 0 {
+                    let sr = ooxml::element_attr(txml[stsp[0].start..stsp[0].end], "showRowStripes");
+                    if sr[..] == "0" || sr[..] == "false" { banded = false; }
+                }
+                model.table_bands.push(xlsx::SheetTableBand {
+                    sheet: sheet, r0: tr0, c0: tc0, r1: tr1, c1: tc1,
+                    banded_rows: banded, totals_row: tot,
+                });
+            }
+        }
+    }
 }

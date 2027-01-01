@@ -62,6 +62,8 @@ struct TtfFace {
     cff_len: i64 = 0,
     kern_off: i64 = -1,
     kern_len: i64 = 0,
+    gpos_off: i64 = -1,
+    gpos_len: i64 = 0,
     cmap4_off: i64 = -1,
     cmap12_off: i64 = -1,
 }
@@ -415,6 +417,21 @@ fn encode_png(c: const Canvas&, out: u8[>..]&) -> bool {
     png_chunk(out, "IDAT", zlib_body);
     png_chunk(out, "IEND", "");
     return out.len <= 20971520;
+}
+
+struct ClipRect {
+    x0: i64 = 0,
+    y0: i64 = 0,
+    x1: i64 = 0,
+    y1: i64 = 0,
+}
+
+fn clip_intersect(a: ClipRect, b: ClipRect) -> ClipRect {
+    let x0 = max(a.x0, b.x0);
+    let y0 = max(a.y0, b.y0);
+    let x1 = max(x0, min(a.x1, b.x1));
+    let y1 = max(y0, min(a.y1, b.y1));
+    return ClipRect { x0: x0, y0: y0, x1: x1, y1: y1 };
 }
 
 // Crisp WPS/Word-style 2px-amplitude anti-aliased wavy underline (spellcheck / <w:u w:val="wave"/>).

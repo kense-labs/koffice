@@ -128,6 +128,22 @@ struct SheetTabColor {
     rgb: u32 = 0x107C41,
 }
 
+struct SheetPageBreak {
+    sheet: i64 = 0,
+    index: i64 = 0,
+    is_col: bool = false,
+}
+
+struct SheetTableBand {
+    sheet: i64 = 0,
+    r0: i64 = 0,
+    c0: i64 = 0,
+    r1: i64 = 0,
+    c1: i64 = 0,
+    banded_rows: bool = true,
+    totals_row: bool = false,
+}
+
 struct PrintSetup {
     landscape: bool = false,
     fit_to_width: i64 = 1,
@@ -217,6 +233,8 @@ root struct SpreadsheetModel {
     named_ranges: NamedRange[>..] = [],
     comments: CellComment[>..] = [],
     tab_colors: SheetTabColor[>..] = [],
+    page_breaks: SheetPageBreak[>..] = [],
+    table_bands: SheetTableBand[>..] = [],
     print_setup: PrintSetup = PrintSetup { .. },
 }
 

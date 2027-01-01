@@ -411,6 +411,20 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                 if fh > 0 && col.size > 1 {
                     raster::fill_rect(c, col.pos + 1, fy, col.size - 1, fh, raster::hex(st.fill_rgb));
                 }
+            } else if model.table_bands.len > 0 {
+                for tb in model.table_bands {
+                    if tb.sheet == model.active_sheet && tb.banded_rows &&
+                        row.index > tb.r0 && row.index <= tb.r1 &&
+                        col.index >= tb.c0 && col.index <= tb.c1 && ((row.index - tb.r0) % 2) == 0 {
+                        let fy = row.pos + 1;
+                        let fh = min(row.pos + row.size, bottom) - fy;
+                        if fh > 0 && col.size > 1 {
+                            let zbg = if pal.dark { raster::hex(0x1E242B) } else { raster::hex(0xF8FAFC) };
+                            raster::fill_rect(c, col.pos + 1, fy, col.size - 1, fh, zbg);
+                        }
+                        break;
+                    }
+                }
             }
             // Conditional Formatting Data Bars & Color Scales (WPS gradient / smooth interpolation)
             if model.cond_formats.len > 0 {
@@ -826,6 +840,30 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
     }
 
     // 6. Freeze-pane divider lines when active sheet has frozen rows/cols.
+    // 6a. Print Page-Break dashed blue guide lines (<rowBreaks>/<colBreaks>).
+    for pb in model.page_breaks {
+        if pb.sheet != model.active_sheet { continue; }
+        let pbc = raster::rgba(37, 99, 235, 165);
+        if !pb.is_col {
+            let ri_pb = grid_band_at(rows[..], pb.index);
+            if ri_pb >= 0 && rows[ri_pb].pos > first && rows[ri_pb].pos < bottom {
+                var px_d = GRID_LEFT + 1;
+                while px_d < end {
+                    raster::fill_rect(c, px_d, rows[ri_pb].pos, min(5, end - px_d), 1, pbc);
+                    px_d += 9;
+                }
+            }
+        } else {
+            let ci_pb = grid_band_at(cols[..], pb.index);
+            if ci_pb >= 0 && cols[ci_pb].pos > GRID_LEFT && cols[ci_pb].pos < w {
+                var py_d = first + 1;
+                while py_d < bottom {
+                    raster::fill_rect(c, cols[ci_pb].pos, py_d, 1, min(5, bottom - py_d), pbc);
+                    py_d += 9;
+                }
+            }
+        }
+    }
     if model.active_sheet >= 0 && model.active_sheet < model.grid_panes.len {
         let pane = model.grid_panes[model.active_sheet];
         let freeze_col = if pal.dark { raster::hex(0x6e7681) } else { raster::hex(0x9ca3af) };

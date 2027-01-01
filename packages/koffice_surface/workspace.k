@@ -330,6 +330,7 @@ fn read_writer(book: const opc::Book&, doc: writer::WriterDocument&) -> bool {
     writer::doc_init(doc, "KOffice Document", "KOffice");
     doc.section = writer::imported_section(dxml);
     writer::import_headers_footers(book, dxml, doc.section);
+    writer::import_footnotes(book, doc);
     let _ = docx_review::load(book, doc);
     docx_review::preview_revision(dxml, doc);
     let _ = docx_format::read(book,doc.spans);

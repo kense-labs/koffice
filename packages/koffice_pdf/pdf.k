@@ -17,6 +17,7 @@ const TOOL_UNDERLINE: i64 = 2;
 const TOOL_STRIKEOUT: i64 = 3;
 const TOOL_INK: i64 = 4;
 const TOOL_FREETEXT: i64 = 5;
+const TOOL_STAMP: i64 = 6;
 
 const FIT_ACTUAL: i64 = 0; // 100%
 const FIT_PAGE: i64 = 1;

@@ -849,9 +849,10 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             let out_clr = raster::hex(meta.outer_rgb);
             let cell_sz = clamp((13 * z + 50) / 100, 7, 36);
             for cell in doc.table_cells {
-                if cell.table_id != b.table_id { continue; }
+                if cell.table_id != b.table_id || cell.v_merge_cont { continue; }
                 let ry = by + cell.row * row_h;
-                let rh = if cell.row + 1 == rows_n { max(row_h, by + bh - ry) } else { row_h };
+                let span_r = min(rows_n, cell.row + max(1, cell.row_span));
+                let rh = if span_r == rows_n { max(row_h, by + bh - ry) } else { (span_r - cell.row) * row_h };
                 let cx = g.left + cell.col * cw;
                 let span_end = min(cols_n, cell.col + max(1, cell.col_span));
                 let cell_w = if span_end == cols_n { max(1, right - cx) } else { (span_end - cell.col) * cw };
@@ -873,7 +874,13 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     let fluma = ((fc.r as i64) * 299 + (fc.g as i64) * 587 + (fc.b as i64) * 114) / 1000;
                     if fluma < 105 { cink = raster::rgb(255, 255, 255); }
                 }
-                raster::draw_text_clipped(c, cx + 8, ry + max(2, (rh - cell_sz) / 2 - 1), ctxt,
+                var tx_c = cx + 8;
+                if cell.align == 1 || cell.align == 2 {
+                    let tw_c = raster::measure_canvas_text(c, ctxt, cell_sz);
+                    let avail_c = max(0, cell_w - 16);
+                    tx_c = cx + 8 + (if cell.align == 1 { max(0, (avail_c - tw_c) / 2) } else { max(0, avail_c - tw_c) });
+                }
+                raster::draw_text_clipped(c, tx_c, ry + max(2, (rh - cell_sz) / 2 - 1), ctxt,
                     cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
                 if spec.table_focus_id == b.table_id && spec.table_focus_row == cell.row && spec.table_focus_col == cell.col {
                     raster::stroke_rect(c, cx + 1, cy0 + 1, max(1, cell_w - 2), max(1, cy1 - cy0 - 2), 2, pal.blue);

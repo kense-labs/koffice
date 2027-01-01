@@ -77,6 +77,22 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 continue;
             }
             let points = deck.points[el.chart_start..el.chart_end];
+            if el.chart_kind != 0 && bw >= 60 && bh >= 48 {
+                var cspec = raster::ChartSpec {
+                    kind: el.chart_kind,
+                    x: ex + 4, y: ey + 4, width: max(16, bw - 8), height: max(16, bh - 8),
+                    bg: raster::hex(0xFFFFFF),
+                    border: raster::hex(0xE2E8F0), ..
+                };
+                var cvals: f64[>..] = [];
+                for pt in points { cvals.push(pt.value); }
+                raster::chart_add_series(cspec, raster::hex(deck.master.clr_scheme[0]), cvals[..]);
+                let _ = raster::render_chart(c, cspec);
+                if bw >= 80 && bh >= 60 {
+                    raster::stroke_rounded_rect(c, ex, ey, bw, bh, 4, 1, raster::hex(0xE2E8F0));
+                }
+                continue;
+            }
             var low = 0.0;
             var high = 0.0;
             for pt in points { low = min(low,pt.value); high = max(high,pt.value); }

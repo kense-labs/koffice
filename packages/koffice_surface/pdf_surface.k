@@ -673,6 +673,15 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
                 raster::fill_rect(c, ax, ay + ah - 2, aw, 2, raster::hex(a.color_rgb));
             } else if a.kind == pdf::TOOL_STRIKEOUT {
                 raster::fill_rect(c, ax, ay + ah / 2, aw, 2, raster::hex(a.color_rgb));
+            } else if a.kind == pdf::TOOL_STAMP {
+                let sc = raster::hex(if a.color_rgb != 0 { a.color_rgb } else { 0xDC2626 });
+                raster::fill_rounded_rect(c, ax, ay, aw, ah, 6, raster::rgba(sc.r, sc.g, sc.b, 20));
+                raster::stroke_rounded_rect(c, ax, ay, aw, ah, 6, 2, sc);
+                if aw > 12 && ah > 12 {
+                    raster::stroke_rounded_rect(c, ax + 3, ay + 3, aw - 6, ah - 6, 4, 1, sc);
+                }
+                let lbl = if a.text.len > 0 { a.text[..] } else { "APPROVED" };
+                raster::button_text(c, ax + 4, ay + 2, max(1, aw - 8), max(1, ah - 4), lbl, clamp(ah / 2, 10, 18), sc, true);
             } else {
                 raster::stroke_rounded_rect(c, ax, ay, aw, ah, 4, 2, raster::hex(a.color_rgb));
             }
