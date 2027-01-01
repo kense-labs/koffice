@@ -143,6 +143,7 @@ struct DocTableMeta {
     border_rgb: u32 = 0xCBD5E1,
     outer_rgb: u32 = 0xCBD5E1,
     repeat_header: bool = false,
+    banded_rows: bool = false,
 }
 
 struct DocTableCell {

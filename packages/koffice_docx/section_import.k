@@ -722,6 +722,7 @@ fn read_word_body_order(dxml: const u8[:], spans: xml_dom::Span[>..]&, is_table:
 
 fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
     var meta = DocTableMeta { .. };
+    if find(tbl_xml, "noHBand=\"0\"") >= 0 { meta.banded_rows = true; }
     var tprs: xml_dom::Span[>..] = [];
     var bdrs: xml_dom::Span[>..] = [];
     var kids: xml_dom::Span[>..] = [];

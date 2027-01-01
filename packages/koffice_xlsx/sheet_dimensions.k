@@ -653,6 +653,9 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
             let _ = xml::unescape(chart_xml[tok.data_start..tok.data_start + tok.data_len], cur_v);
         }
     }
+    if find(chart_xml, "showVal") >= 0 && find(chart_xml, "showVal val=\"0\"") < 0 {
+        ch.show_values = true;
+    }
     return ch.val_count > 0;
 }
 

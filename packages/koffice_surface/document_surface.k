@@ -916,6 +916,9 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                         raster::hex(0xB8E3BF)
                     } else { raw_c };
                     raster::fill_rect(c, cx, cy0, cell_w, cy1 - cy0, eff_c);
+                } else if meta.banded_rows && cell.row > 0 && (cell.row % 2) == 0 {
+                    let zbg = if paper_dark { raster::hex(0x1E242B) } else { raster::hex(0xF8FAFC) };
+                    raster::fill_rect(c, cx, cy0, cell_w, cy1 - cy0, zbg);
                 }
                 raster::stroke_rect(c, cx, ry, cell_w, rh, 1, bdr_clr);
                 let ctxt = doc.text_pool[cell.text_off..cell.text_off + cell.text_len];

@@ -36,6 +36,7 @@ root struct ChartSpec {
     border: Rgba = Rgba { r: 203, g: 213, b: 225, a: 255 },
     grid: Rgba = Rgba { r: 226, g: 232, b: 240, a: 255 },
     axis: Rgba = Rgba { r: 100, g: 116, b: 139, a: 255 },
+    show_values: bool = false,
     values: f64[>..] = [],
     series: SeriesSlice[>..] = [],
 }
@@ -217,6 +218,13 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
                     fill_rounded_rect(c, bx as i64, top_y as i64, bw_i, bh, 2, s.color);
                 } else {
                     fill_rect(c, bx as i64, top_y as i64, bw_i, bh, s.color);
+                }
+                if spec.show_values && bw_i >= 12 && (top_y as i64) >= plot_y + 10 {
+                    let lbl = str(trunc(v + (if v >= 0.0 { 0.5 } else { -0.5 })) as i64);
+                    let lw = measure_canvas_text(c, lbl[..], 9);
+                    let lx_v = (bx as i64) + max(0, (bw_i - lw) / 2);
+                    draw_text_clipped(c, lx_v, max(plot_y, (top_y as i64) - 11), lbl[..], 9, rgb(71, 85, 105),
+                        plot_x, plot_y, plot_x + plot_w, plot_y + plot_h);
                 }
             }
         }

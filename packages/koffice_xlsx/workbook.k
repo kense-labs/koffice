@@ -103,6 +103,7 @@ struct SheetChart {
     val_count: i64 = 0,
     cat_start: i64 = 0,
     cat_count: i64 = 0,
+    show_values: bool = false,
 }
 
 struct ChartCatLabel {

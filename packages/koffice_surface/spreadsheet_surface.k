@@ -797,6 +797,7 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
             y_max: nice_max, grid_steps: nice_steps,
             bg: if pal.dark { raster::hex(0x1f242d) } else { raster::hex(0xffffff) },
             border: if pal.dark { raster::hex(0x2d333b) } else { raster::hex(0xf1f5f9) },
+            show_values: ch.show_values,
             ..
         };
         raster::chart_add_series(cspec, raster::hex(0x2E74B5), vals);
