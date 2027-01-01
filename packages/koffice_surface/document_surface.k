@@ -685,6 +685,20 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             let bcol = if pal.dark { raster::hex(0x64748B) } else { raster::hex(0x475569) };
             raster::stroke_double_rect(c, px + 14, py + 14, pw - 28, ph - 28, 3, bcol);
         }
+        // Subtle centered translucent page watermark (WPS enterprise CONFIDENTIAL / 内部资料 parity)
+        if doc.section.watermark.len > 0 && pw > 120 && ph > 120 {
+            let wm_sz = clamp((44 * z + 50) / 100, 16, 84);
+            let wm_w = raster::measure_canvas_text(c, doc.section.watermark[..], wm_sz);
+            let wm_x = px + max(16, (pw - wm_w) / 2);
+            let wm_y = py + (ph - wm_sz) / 2;
+            let wm_c = if pal.dark { raster::rgba(148, 163, 184, 42) } else { raster::rgba(148, 163, 184, 58) };
+            let clip_y0 = max(wy, py + 16);
+            let clip_y1 = min(lo.status_bar.y, py + ph - 16);
+            if clip_y1 > clip_y0 {
+                raster::draw_text_clipped(c, wm_x, wm_y, doc.section.watermark[..], wm_sz, wm_c,
+                    px + 16, clip_y0, px + pw - 16, clip_y1, true, false);
+            }
+        }
         // Multi-column vertical separator rules when enabled in section layout
         if doc.section.columns > 1 && doc.section.col_separator && mb_y > mt_y {
             let body_w = max(1, right - g.left);

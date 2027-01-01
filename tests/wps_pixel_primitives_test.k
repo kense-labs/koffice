@@ -1,4 +1,6 @@
 import std;
+import kgpui;
+import koffice_pptx;
 import koffice_raster;
 import koffice_surface;
 
@@ -187,4 +189,17 @@ fn test_cjk_kinsoku_and_formula_intellisense() {
     // Double underline draws at y=16+16+2=34 and y=34+2=36
     assert(raster::get_pixel(rc, 12, 34).r < 100);
     assert(raster::get_pixel(rc, 12, 36).r < 100);
+
+    // Slides linear gradient background + star5 / homePlate / callout preset shapes + arrow connector
+    var deck = pptx::PresentationDeck { .. };
+    deck.slides.push(pptx::SlideItem { id: 1, bg_override: true, bg_rgb: 0x0F172A, bg_gradient: true, bg_rgb2: 0x1E40AF, .. });
+    deck.elements.push(pptx::SlideElement { id: 1, slide_index: 0, kind: pptx::ELEM_SHAPE, shape_geom: 6, x: 40.0, y: 40.0, w: 120.0, h: 120.0, fill_rgb: 0xF59E0B, .. });
+    deck.elements.push(pptx::SlideElement { id: 2, slide_index: 0, kind: pptx::ELEM_SHAPE, shape_geom: 7, x: 200.0, y: 60.0, w: 160.0, h: 80.0, fill_rgb: 0x10B981, .. });
+    deck.elements.push(pptx::SlideElement { id: 3, slide_index: 0, kind: pptx::ELEM_SHAPE, shape_geom: 8, x: 400.0, y: 60.0, w: 180.0, h: 100.0, fill_rgb: 0xFFFFFF, .. });
+    deck.elements.push(pptx::SlideElement { id: 4, slide_index: 0, kind: pptx::ELEM_LINE, shape_geom: 2, x: 100.0, y: 300.0, w: 300.0, h: 40.0, fill_rgb: 0xEF4444, .. });
+    var sc = raster::Canvas { dpr: 1, .. };
+    assert(raster::init(sc, 320, 180, raster::hex(0x000000)));
+    koffice_surface::slide_card(sc, deck, 0, 0, 0, 320, 180, kgpui_theme::palette(kgpui_theme::SURFACE_PRESENTATION, kgpui_theme::THEME_LIGHT));
+    // Top of gradient is darker than bottom of gradient
+    assert(raster::get_pixel(sc, 2, 2).b < raster::get_pixel(sc, 2, 175).b);
 }

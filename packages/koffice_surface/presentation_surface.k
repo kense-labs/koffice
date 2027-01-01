@@ -38,14 +38,21 @@ struct PresentationSurfaceSpec {
 
 fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
     x: i64, y: i64, w: i64, h: i64, pal: kgpui_theme::Palette) {
-    let bg = if idx >= 0 && idx < deck.slides.len && deck.slides[idx].bg_override {
+    let use_slide_bg = idx >= 0 && idx < deck.slides.len && deck.slides[idx].bg_override;
+    let bg = if use_slide_bg {
         raster::hex(deck.slides[idx].bg_rgb)
     } else if deck.master.bg_rgb != 0xFFFFFF {
         raster::hex(deck.master.bg_rgb)
     } else {
         pal.page_sheet
     };
-    raster::fill_rect(c, x, y, w, h, bg);
+    let use_grad = if use_slide_bg { deck.slides[idx].bg_gradient } else { deck.master.bg_gradient };
+    if use_grad {
+        let bg2 = raster::hex(if use_slide_bg { deck.slides[idx].bg_rgb2 } else { deck.master.bg_rgb2 });
+        raster::fill_rect_gradient(c, x, y, w, h, bg, bg2, true);
+    } else {
+        raster::fill_rect(c, x, y, w, h, bg);
+    }
     for el in deck.elements {
         if el.slide_index != idx { continue; }
         let ex = x + trunc((el.x * w) / deck.stage_w) as i64;
@@ -236,6 +243,49 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(tp, x0, y0 + h_f);
                 raster::path_close(tp);
                 raster::fill_path(c, tp, fill_c, raster::FILL_NONZERO);
+            } else if el.shape_geom == 6 && bw >= 12 && bh >= 12 {
+                // OOXML star5 (5-point star)
+                var sp = raster::Path2D { .. };
+                let cx = (ex as f64) + (bw as f64) * 0.5;
+                let cy = (ey as f64) + (bh as f64) * 0.5;
+                let rx = (bw as f64) * 0.5;
+                let ry = (bh as f64) * 0.5;
+                for si in 10 {
+                    let ang = -1.57079632679 + (si as f64) * 0.62831853071;
+                    let rr = if (si % 2) == 0 { 1.0 } else { 0.42 };
+                    let sx = cx + cos(ang) * rx * rr;
+                    let sy = cy + sin(ang) * ry * rr;
+                    if si == 0 { raster::path_move_to(sp, sx, sy); }
+                    else { raster::path_line_to(sp, sx, sy); }
+                }
+                raster::path_close(sp);
+                raster::fill_path(c, sp, fill_c, raster::FILL_NONZERO);
+            } else if el.shape_geom == 7 && bw >= 12 && bh >= 8 {
+                // OOXML homePlate / Pentagon banner
+                var hp = raster::Path2D { .. };
+                let x0 = ex as f64; let y0 = ey as f64;
+                let w_f = bw as f64; let h_f = bh as f64;
+                raster::path_move_to(hp, x0, y0);
+                raster::path_line_to(hp, x0 + w_f * 0.78, y0);
+                raster::path_line_to(hp, x0 + w_f, y0 + h_f * 0.5);
+                raster::path_line_to(hp, x0 + w_f * 0.78, y0 + h_f);
+                raster::path_line_to(hp, x0, y0 + h_f);
+                raster::path_close(hp);
+                raster::fill_path(c, hp, fill_c, raster::FILL_NONZERO);
+            } else if el.shape_geom == 8 && bw >= 16 && bh >= 16 {
+                // OOXML wedgeRoundRectCallout (speech bubble + tail)
+                let body_h = max(8, (bh * 78) / 100);
+                raster::fill_rounded_rect(c, ex, ey, bw, body_h, max(3, min(bw, body_h) / 6), fill_c);
+                var tail = raster::Path2D { .. };
+                let x0 = ex as f64; let y0 = ey as f64;
+                let w_f = bw as f64; let bh_f = body_h as f64;
+                raster::path_move_to(tail, x0 + w_f * 0.22, y0 + bh_f - 1.0);
+                raster::path_line_to(tail, x0 + w_f * 0.36, y0 + bh_f - 1.0);
+                raster::path_line_to(tail, x0 + w_f * 0.14, y0 + (bh as f64));
+                raster::path_close(tail);
+                raster::fill_path(c, tail, fill_c, raster::FILL_NONZERO);
+            } else if el.fill_gradient {
+                raster::fill_rect_gradient(c, ex, ey, bw, bh, fill_c, raster::hex(el.fill_rgb2), true);
             } else {
                 raster::fill_rect(c, ex, ey, bw, bh, fill_c);
             }

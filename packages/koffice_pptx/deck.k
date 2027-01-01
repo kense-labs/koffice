@@ -55,6 +55,8 @@ const PRINT_HANDOUT_6: i64 = 4;
 
 struct MasterTheme {
     bg_rgb: u32 = 0xFFFFFF,
+    bg_gradient: bool = false,
+    bg_rgb2: u32 = 0xFFFFFF,
     ink_rgb: u32 = 0x171717,
     accent_rgb: u32 = 0xC43E1C,
     title_font: u8[..48] = "Noto Sans CJK SC",
@@ -88,8 +90,10 @@ struct SlideElement {
     rotation_deg: i64 = 0,
     group_id: i64 = 0, // 0 = ungrouped
     z_order: i64 = 0,
-    shape_geom: i64 = 0, // 0=rect, 1=roundRect, 2=ellipse, 3=rightArrow
+    shape_geom: i64 = 0, // 0=rect, 1=roundRect, 2=ellipse, 3=rightArrow, 4=diamond, 5=triangle, 6=star5, 7=homePlate, 8=callout
     fill_rgb: u32 = 0xF5F5F5,
+    fill_gradient: bool = false,
+    fill_rgb2: u32 = 0xFFFFFF,
     align: i64 = 0, // 0=left, 1=center, 2=right
     media_off: i64 = 0,
     media_len: i64 = 0,
@@ -124,6 +128,8 @@ struct SlideItem {
     advance_ms: i64 = 0,
     bg_override: bool = false,
     bg_rgb: u32 = 0xFFFFFF,
+    bg_gradient: bool = false,
+    bg_rgb2: u32 = 0xFFFFFF,
     notes: u8[..512] = "",
 }
 

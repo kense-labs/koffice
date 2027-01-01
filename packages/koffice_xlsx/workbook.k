@@ -115,6 +115,14 @@ struct NamedRange {
     ref_expr: u8[..128] = "",
 }
 
+struct CellComment {
+    sheet: i64 = 0,
+    row: i64 = 0,
+    col: i64 = 0,
+    author: u8[..48] = "",
+    text: u8[..256] = "",
+}
+
 struct PrintSetup {
     landscape: bool = false,
     fit_to_width: i64 = 1,
@@ -202,6 +210,7 @@ root struct SpreadsheetModel {
     chart_vals: f64[>..] = [],
     chart_cats: ChartCatLabel[>..] = [],
     named_ranges: NamedRange[>..] = [],
+    comments: CellComment[>..] = [],
     print_setup: PrintSetup = PrintSetup { .. },
 }
 

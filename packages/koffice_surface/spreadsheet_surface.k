@@ -766,6 +766,46 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         }
     }
 
+    // 5b. Cell comment/note red corner triangles & active comment popover card (WPS/Excel parity).
+    for cm in model.comments {
+        if cm.sheet != model.active_sheet { continue; }
+        let ri_cm = grid_band_at(rows[..], cm.row);
+        let ci_cm = grid_band_at(cols[..], cm.col);
+        if ri_cm < 0 || ci_cm < 0 { continue; }
+        let rb_cm = rows[ri_cm];
+        let cb_cm = cols[ci_cm];
+        if rb_cm.pos + 7 >= bottom || cb_cm.size < 8 { continue; }
+        let rx_cm = (cb_cm.pos + cb_cm.size) as f64;
+        let ry_cm = (rb_cm.pos + 1) as f64;
+        var ctri = raster::Path2D { .. };
+        raster::path_move_to(ctri, rx_cm - 6.0, ry_cm);
+        raster::path_line_to(ctri, rx_cm, ry_cm);
+        raster::path_line_to(ctri, rx_cm, ry_cm + 6.0);
+        raster::path_close(ctri);
+        raster::fill_path(c, ctri, raster::hex(0xEF4444), raster::FILL_NONZERO);
+        if cm.row == spec.active_row && cm.col == spec.active_col && !spec.input.active {
+            let cw_n = min(210, max(120, w - 24));
+            let ch_n = 60;
+            let cx_n = clamp(cb_cm.pos + cb_cm.size + 14, GRID_LEFT + 8, max(GRID_LEFT + 8, w - cw_n - 8));
+            let cy_n = clamp(rb_cm.pos - 8, first + 4, max(first + 4, bottom - ch_n - 8));
+            var ldr = raster::Path2D { .. };
+            raster::path_move_to(ldr, rx_cm - 1.0, ry_cm + 2.0);
+            raster::path_line_to(ldr, cx_n as f64, (cy_n + 14) as f64);
+            raster::stroke_path_styled(c, ldr, 1.0, raster::hex(0xD97706), raster::CAP_ROUND, raster::JOIN_ROUND, 3.0, 2.5);
+            raster::box_shadow(c, cx_n, cy_n, cw_n, ch_n, 0, 4, 12, raster::rgba(15, 23, 42, if pal.dark { 90 } else { 28 }));
+            let note_bg = if pal.dark { raster::hex(0x2E2A1E) } else { raster::hex(0xFEF9C3) };
+            let note_bd = if pal.dark { raster::hex(0xB45309) } else { raster::hex(0xEAB308) };
+            let note_ink = if pal.dark { raster::hex(0xFEF3C7) } else { raster::hex(0x451A03) };
+            raster::fill_rounded_rect(c, cx_n, cy_n, cw_n, ch_n, 6, note_bg);
+            raster::stroke_rounded_rect(c, cx_n, cy_n, cw_n, ch_n, 6, 1, note_bd);
+            if cm.author.len > 0 {
+                raster::draw_text_clipped(c, cx_n + 10, cy_n + 8, cm.author[..], 11, note_ink, cx_n + 8, cy_n + 4, cx_n + cw_n - 8, cy_n + 24, true, false);
+            }
+            let body_y = if cm.author.len > 0 { cy_n + 26 } else { cy_n + 12 };
+            raster::draw_text_clipped(c, cx_n + 10, body_y, cm.text[..], 12, note_ink, cx_n + 8, body_y - 2, cx_n + cw_n - 8, cy_n + ch_n - 6);
+        }
+    }
+
     // 6. Freeze-pane divider lines when active sheet has frozen rows/cols.
     if model.active_sheet >= 0 && model.active_sheet < model.grid_panes.len {
         let pane = model.grid_panes[model.active_sheet];

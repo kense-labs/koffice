@@ -71,6 +71,7 @@ struct SectionSpec {
     footer_default: u8[..128] = "",
     header_first: u8[..128] = "",
     footer_first: u8[..128] = "",
+    watermark: u8[..64] = "",
 }
 
 fn section_from_preset(preset: i64, orientation: i64) -> SectionSpec {
