@@ -39,20 +39,21 @@ fn render_overlays(
         let dh = 210;
         let dx = ((c.width / c.dpr) - dw) / 2;
         let dy = max(48, ((c.height / c.dpr) - dh) / 2);
+        raster::box_shadow(c, dx, dy, dw, dh, 0, 8, 24, raster::rgba(15, 23, 42, if pal.dark { 110 } else { 42 }));
         raster::fill_rounded_rect(c, dx, dy, dw, dh, 8, pal.panel);
-        raster::stroke_rect(c, dx, dy, dw, dh, 2, pal.blue);
+        raster::stroke_rounded_rect(c, dx, dy, dw, dh, 8, 2, pal.blue);
         let dtitle = ui_dialogs::dialog_title(locale, ov.active_dialog);
         raster::draw_text_clipped(c, dx + 18, dy + 16, dtitle, 14, pal.ink, dx + 14, dy + 12, dx + dw - 14, dy + 40);
         raster::fill_rect(c, dx + 14, dy + 44, dw - 28, 1, pal.line);
 
         if ov.active_dialog == ui_dialogs::DIALOG_FIND_REPLACE {
             raster::fill_rounded_rect(c, dx + 18, dy + 58, dw - 36, 30, 4, pal.panel_soft);
-            raster::stroke_rect(c, dx + 18, dy + 58, dw - 36, 30, 1, if ov.focus_index == 0 { pal.blue } else { pal.line_strong });
+            raster::stroke_rounded_rect(c, dx + 18, dy + 58, dw - 36, 30, 4, 1, if ov.focus_index == 0 { pal.blue } else { pal.line_strong });
             let fq = if ov.find_query.len > 0 { ov.find_query[..] } else { i18n::msg(locale, "action.find") };
             raster::draw_text_clipped(c, dx + 26, dy + 66, fq, 12, pal.ink, dx + 20, dy + 60, dx + dw - 24, dy + 84);
 
             raster::fill_rounded_rect(c, dx + 18, dy + 100, dw - 36, 30, 4, pal.panel_soft);
-            raster::stroke_rect(c, dx + 18, dy + 100, dw - 36, 30, 1, if ov.focus_index == 1 { pal.blue } else { pal.line_strong });
+            raster::stroke_rounded_rect(c, dx + 18, dy + 100, dw - 36, 30, 4, 1, if ov.focus_index == 1 { pal.blue } else { pal.line_strong });
             let rq = if ov.replace_text.len > 0 { ov.replace_text[..] } else { i18n::msg(locale, "action.replace") };
             raster::draw_text_clipped(c, dx + 26, dy + 108, rq, 12, pal.ink, dx + 20, dy + 102, dx + dw - 24, dy + 126);
         }
@@ -64,7 +65,7 @@ fn render_overlays(
             };
             raster::draw_text_clipped(c, dx + 18, dy + 56, prompt, 12, pal.body, dx + 14, dy + 52, dx + dw - 14, dy + 76);
             raster::fill_rounded_rect(c, dx + 18, dy + 82, dw - 36, 32, 4, pal.panel_soft);
-            raster::stroke_rect(c, dx + 18, dy + 82, dw - 36, 32, 1, if ov.password_error { pal.red } else { pal.blue });
+            raster::stroke_rounded_rect(c, dx + 18, dy + 82, dw - 36, 32, 4, 1, if ov.password_error { pal.red } else { pal.blue });
             var mask: u8[>..] = [];
             for _ in min(ov.password_input.len, 32) { mask.append("•"); }
             let disp = if mask.len > 0 { mask[..] } else if locale == i18n::LOCALE_EN_US { "Password" } else { "请输入密码" };
@@ -92,8 +93,9 @@ fn render_overlays(
 
     // 3. Context Menu Popover
     if cm.open && cm.items.len > 0 {
+        raster::box_shadow(c, cm.x, cm.y, cm.w, cm.h, 0, 6, 16, raster::rgba(15, 23, 42, if pal.dark { 100 } else { 36 }));
         raster::fill_rounded_rect(c, cm.x, cm.y, cm.w, cm.h, 6, pal.panel);
-        raster::stroke_rect(c, cm.x, cm.y, cm.w, cm.h, 1, pal.line_strong);
+        raster::stroke_rounded_rect(c, cm.x, cm.y, cm.w, cm.h, 6, 1, pal.line_strong);
         for i in cm.items.len {
             let iy = cm.y + 6 + i * 30;
             let dis = cm.items[i].disabled;
@@ -129,8 +131,9 @@ fn file_menu_hit(win_w: i64, px: i64, py: i64) -> i64 {
 fn render_file_menu(c: raster::Canvas&, theme_mode: i64, surface: i64, english: bool, win_w: i64, hover: i64) {
     let pal = kgpui_theme::palette(theme_mode, surface);
     let mx, my, mw, mh = file_menu_rect(win_w);
+    raster::box_shadow(c, mx, my, mw, mh, 0, 6, 18, raster::rgba(15, 23, 42, if pal.dark { 100 } else { 36 }));
     raster::fill_rounded_rect(c, mx, my, mw, mh, 6, pal.panel);
-    raster::stroke_rect(c, mx, my, mw, mh, 1, pal.line_strong);
+    raster::stroke_rounded_rect(c, mx, my, mw, mh, 6, 1, pal.line_strong);
     // Keep items 0..4 at exact historical y-offsets; append New / Open / Save As / Export PDF as 5..8.
     let labels: const u8[:][9] = if english {
         ["Save (Cmd+S)", "Find & Replace", "Toggle Theme", "Switch Language", "Document Password",
