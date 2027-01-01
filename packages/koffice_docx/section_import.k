@@ -1015,19 +1015,41 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                     let tcb = tcpr[kids[0].start..kids[0].end];
                     var bkids: xml_dom::Span[>..] = [];
                     if xml_dom::find_spans_at_depth(tcb, "top", 2, bkids) && bkids.len > 0 {
-                        let bv = word_attr_any(tcb[bkids[0].start..bkids[0].end], "val");
+                        let be = tcb[bkids[0].start..bkids[0].end];
+                        let bv = word_attr_any(be, "val");
                         if bv[..] == "none" || bv[..] == "nil" { cell.border_mask &= ~1; }
+                        else {
+                            let bc = word_attr_any(be, "color");
+                            let brgb, bok = parse_doc_rgb(bc[..]);
+                            if bok { cell.border_rgb_set = true; cell.border_rgb = brgb; }
+                        }
                     }
                     if xml_dom::find_spans_at_depth(tcb, "right", 2, bkids) && bkids.len > 0 {
-                        let bv = word_attr_any(tcb[bkids[0].start..bkids[0].end], "val");
+                        let be = tcb[bkids[0].start..bkids[0].end];
+                        let bv = word_attr_any(be, "val");
                         if bv[..] == "none" || bv[..] == "nil" { cell.border_mask &= ~2; }
                     }
                     if xml_dom::find_spans_at_depth(tcb, "bottom", 2, bkids) && bkids.len > 0 {
-                        let bv = word_attr_any(tcb[bkids[0].start..bkids[0].end], "val");
+                        let be = tcb[bkids[0].start..bkids[0].end];
+                        let bv = word_attr_any(be, "val");
                         if bv[..] == "none" || bv[..] == "nil" { cell.border_mask &= ~4; }
+                        else {
+                            if bv[..] == "double" { cell.bottom_double = true; }
+                            let bsz_s = word_attr_any(be, "sz");
+                            let bsz, bsz_ok = parse_int(trim(bsz_s[..]));
+                            if bsz_ok && bsz >= 12 { cell.bottom_thick = true; }
+                            let bc = word_attr_any(be, "color");
+                            var brgb, bok = parse_doc_rgb(bc[..]);
+                            if !bok {
+                                let btc = word_attr_any(be, "themeColor");
+                                brgb, bok = resolve_word_theme_rgb(btc[..], doc.theme_colors);
+                            }
+                            if bok { cell.border_rgb_set = true; cell.border_rgb = brgb; }
+                        }
                     }
                     if xml_dom::find_spans_at_depth(tcb, "left", 2, bkids) && bkids.len > 0 {
-                        let bv = word_attr_any(tcb[bkids[0].start..bkids[0].end], "val");
+                        let be = tcb[bkids[0].start..bkids[0].end];
+                        let bv = word_attr_any(be, "val");
                         if bv[..] == "none" || bv[..] == "nil" { cell.border_mask &= ~8; }
                     }
                 }

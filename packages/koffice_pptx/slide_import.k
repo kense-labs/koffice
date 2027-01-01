@@ -622,6 +622,12 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
         if v_anc[..] == "t" { deck.elements[at].v_align = 0; }
         else if v_anc[..] == "b" { deck.elements[at].v_align = 2; }
         else if v_anc[..] == "ctr" { deck.elements[at].v_align = 1; }
+        if body_pr >= 0 {
+            if attr(t, body_pr, "lIns").len > 0 { deck.elements[at].pad_l = clamp((number(t, body_pr, "lIns", 0.0) / EMU + 0.5) as i64, 0, 120); }
+            if attr(t, body_pr, "rIns").len > 0 { deck.elements[at].pad_r = clamp((number(t, body_pr, "rIns", 0.0) / EMU + 0.5) as i64, 0, 120); }
+            if attr(t, body_pr, "tIns").len > 0 { deck.elements[at].pad_t = clamp((number(t, body_pr, "tIns", 0.0) / EMU + 0.5) as i64, 0, 120); }
+            if attr(t, body_pr, "bIns").len > 0 { deck.elements[at].pad_b = clamp((number(t, body_pr, "bIns", 0.0) / EMU + 0.5) as i64, 0, 120); }
+        }
         let ppr = child(t, tx_body, "pPr", true);
         let algn = attr(t, ppr, "algn");
         if algn[..] == "ctr" { deck.elements[at].align = 1; }

@@ -875,7 +875,9 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
             let ly = cy + title_h + 2;
             for li in leg_n {
                 if lx + 24 >= cx + cw - 8 { break; }
-                let sw_c = if n_ser > 1 { raster::chart_palette(li) } else { raster::hex(0x2E74B5) };
+                let sw_c = if li < 8 && ch.series_rgb_set[li] { raster::hex(ch.series_rgb[li]) }
+                           else if n_ser > 1 { raster::chart_palette(li) }
+                           else { raster::hex(0x2E74B5) };
                 raster::fill_rounded_rect(c, lx, ly + 2, 8, 8, 2, sw_c);
                 lx += 12;
                 text.clear();
@@ -904,10 +906,12 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         if n_ser > 1 {
             for si in n_ser {
                 let s_vals = model.chart_vals[ch.series_starts[si]..ch.series_starts[si] + ch.series_lens[si]];
-                raster::chart_add_series(cspec, raster::chart_palette(si), s_vals);
+                let s_clr = if ch.series_rgb_set[si] { raster::hex(ch.series_rgb[si]) } else { raster::chart_palette(si) };
+                raster::chart_add_series(cspec, s_clr, s_vals);
             }
         } else {
-            raster::chart_add_series(cspec, raster::hex(0x2E74B5), vals);
+            let s0_clr = if ch.series_rgb_set[0] { raster::hex(ch.series_rgb[0]) } else { raster::hex(0x2E74B5) };
+            raster::chart_add_series(cspec, s0_clr, vals);
         }
         let _ = raster::render_chart(c, cspec);
         // Clear default legend bar swatch at bottom-left of plot and paint clean nice-scale Y-axis + category labels

@@ -737,13 +737,15 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
         let _ = xml_dom::extract_t_text(chart_xml[t_spans[0].start..t_spans[0].end], txt);
         if txt.len > 0 { ch.title.append(txt[..min(txt.len, 64)]); }
     }
-    // Extract series names (<c:ser><c:tx>), category labels (<c:cat><c:strCache>), and up to 8 numeric series
+    // Extract series names (<c:ser><c:tx>), series colors (<c:ser><c:spPr>), category labels, and up to 8 numeric series
     var p = xml::parser_new(chart_xml);
     var in_ser = false;
     var in_tx = false;
+    var in_sp_pr = false;
     var in_str_cache = false;
     var in_num_cache = false;
     var in_v = false;
+    var ser_idx = 0;
     var cur_ser_start = 0;
     var cur_ser_len = 0;
     var cur_v: u8[>..] = [];
@@ -754,16 +756,43 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
         let tok = xml::next_token(p);
         if tok.kind == xml::TOK_ERR || tok.kind == xml::TOK_EOF { break; }
         let tag = xml_dom::local_name(chart_xml[tok.name_start..tok.name_start + tok.name_len]);
-        if tok.kind == xml::TOK_START_ELEM {
-            if tag == "ser" { in_ser = true; }
-            else if tag == "tx" && in_ser { in_tx = true; }
-            else if tag == "strCache" && !in_tx && ch.cat_count == 0 { in_str_cache = true; }
-            else if tag == "numCache" && ch.series_count < 8 {
+        if tok.kind == xml::TOK_START_ELEM || tok.kind == xml::TOK_SELF_CLOSE {
+            if tok.kind == xml::TOK_START_ELEM && tag == "ser" { in_ser = true; }
+            else if tok.kind == xml::TOK_START_ELEM && tag == "tx" && in_ser { in_tx = true; }
+            else if tok.kind == xml::TOK_START_ELEM && tag == "spPr" && in_ser { in_sp_pr = true; }
+            else if in_sp_pr && ser_idx < 8 && !ch.series_rgb_set[ser_idx] && (tag == "srgbClr" || tag == "schemeClr") {
+                let cattrs = chart_xml[tok.data_start..tok.data_start + tok.data_len];
+                let cv = xml_dom::get_attr(cattrs, "val");
+                if tag == "srgbClr" && cv.len == 6 {
+                    let argb = str("FF", cv[..]);
+                    let srgb, sok = parse_argb_rgb(argb[..]);
+                    if sok {
+                        ch.series_rgb_set[ser_idx] = true;
+                        ch.series_rgb[ser_idx] = srgb;
+                    }
+                } else if tag == "schemeClr" {
+                    let pal = default_xlsx_theme_palette();
+                    var srgb: u32 = 0;
+                    var sok = false;
+                    if cv[..] == "accent1" { srgb = pal[4]; sok = true; }
+                    else if cv[..] == "accent2" { srgb = pal[5]; sok = true; }
+                    else if cv[..] == "accent3" { srgb = pal[6]; sok = true; }
+                    else if cv[..] == "accent4" { srgb = pal[7]; sok = true; }
+                    else if cv[..] == "accent5" { srgb = pal[8]; sok = true; }
+                    else if cv[..] == "accent6" { srgb = pal[9]; sok = true; }
+                    if sok {
+                        ch.series_rgb_set[ser_idx] = true;
+                        ch.series_rgb[ser_idx] = srgb;
+                    }
+                }
+            }
+            else if tok.kind == xml::TOK_START_ELEM && tag == "strCache" && !in_tx && ch.cat_count == 0 { in_str_cache = true; }
+            else if tok.kind == xml::TOK_START_ELEM && tag == "numCache" && ch.series_count < 8 {
                 in_num_cache = true;
                 cur_ser_start = model.chart_vals.len;
                 cur_ser_len = 0;
             }
-            else if tag == "v" && (in_tx || in_str_cache || in_num_cache) { in_v = true; cur_v.clear(); }
+            else if tok.kind == xml::TOK_START_ELEM && tag == "v" && (in_tx || in_str_cache || in_num_cache) { in_v = true; cur_v.clear(); }
         } else if tok.kind == xml::TOK_END_ELEM {
             if tag == "v" && in_v {
                 in_v = false;
@@ -784,8 +813,9 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
                         cur_ser_len++;
                     }
                 }
-            } else if tag == "ser" { in_ser = false; in_tx = false; }
+            } else if tag == "ser" { in_ser = false; in_tx = false; in_sp_pr = false; ser_idx++; }
             else if tag == "tx" { in_tx = false; }
+            else if tag == "spPr" { in_sp_pr = false; }
             else if tag == "strCache" { in_str_cache = false; }
             else if tag == "numCache" && in_num_cache {
                 in_num_cache = false;

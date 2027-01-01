@@ -111,6 +111,8 @@ struct SheetChart {
     series_count: i64 = 0,
     series_starts: i64[8] = [0; 8],
     series_lens: i64[8] = [0; 8],
+    series_rgb_set: bool[8] = [false; 8],
+    series_rgb: u32[8] = [0; 8],
 }
 
 struct ChartCatLabel {

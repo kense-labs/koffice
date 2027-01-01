@@ -495,8 +495,13 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             let bg_ref = if el.kind == pptx::ELEM_TEXT || el.fill_alpha == 0 { bg } else { raster::hex(el.fill_rgb) };
             let dark_bg = ((bg_ref.r as i64) * 3 + (bg_ref.g as i64) * 6 + (bg_ref.b as i64)) < 1150;
             if left < right && top < bottom {
+                let sc_w = max(1.0, deck.stage_w);
+                let pl = if el.pad_l >= 0 { trunc((el.pad_l as f64) * (w as f64) / sc_w + 0.5) as i64 } else { -1 };
+                let pr = if el.pad_r >= 0 { trunc((el.pad_r as f64) * (w as f64) / sc_w + 0.5) as i64 } else { -1 };
+                let pt = if el.pad_t >= 0 { trunc((el.pad_t as f64) * (w as f64) / sc_w + 0.5) as i64 } else { -1 };
+                let pb = if el.pad_b >= 0 { trunc((el.pad_b as f64) * (w as f64) / sc_w + 0.5) as i64 } else { -1 };
                 slide_text(c,el.text[..],deck.text_runs[el.run_start..el.run_end],w,
-                    ex,ey,ew,eh,left,top,right,bottom,el.align,dark_bg,el.v_align);
+                    ex,ey,ew,eh,left,top,right,bottom,el.align,dark_bg,el.v_align,pl,pr,pt,pb);
             }
         }
     }
@@ -530,9 +535,12 @@ struct SlideLine {
 }
 
 fn slide_text(c: raster::Canvas&, text: const u8[:], runs: const pptx::SlideTextRun[:], page_width: i64,
-    x: i64, y: i64, width: i64, height: i64, left: i64, top: i64, right: i64, bottom: i64, align: i64 = 0, dark_bg: bool = false, v_align: i64 = 1) {
-    let inset = (width*3 + 50)/100;
-    let available = max(1,width-2*inset);
+    x: i64, y: i64, width: i64, height: i64, left: i64, top: i64, right: i64, bottom: i64, align: i64 = 0, dark_bg: bool = false, v_align: i64 = 1,
+    pad_l: i64 = -1, pad_r: i64 = -1, pad_t: i64 = -1, pad_b: i64 = -1) {
+    let def_inset = (width*3 + 50)/100;
+    let in_l = if pad_l >= 0 { min(pad_l, width / 3) } else { def_inset };
+    let in_r = if pad_r >= 0 { min(pad_r, width / 3) } else { def_inset };
+    let available = max(1, width - in_l - in_r);
     var offsets: i64[>..] = [];
     grapheme::offsets(text,offsets);
     var glyphs: SlideCluster[>..] = [];
@@ -568,17 +576,18 @@ fn slide_text(c: raster::Canvas&, text: const u8[:], runs: const pptx::SlideText
     if first < glyphs.len { lines.push(SlideLine { first: first, end: glyphs.len, size: largest }); }
     var total = 0;
     for line in lines { total += (line.size*6+2)/5; }
-    let v_pad = max(2, inset / 2);
-    var ty = if v_align == 0 { y + v_pad }
-             else if v_align == 2 { y + max(v_pad, height - total - v_pad) }
-             else { y + (height - total) / 2 };
+    let v_pad_t = if pad_t >= 0 { min(pad_t, height / 3) } else { max(2, def_inset / 2) };
+    let v_pad_b = if pad_b >= 0 { min(pad_b, height / 3) } else { max(2, def_inset / 2) };
+    var ty = if v_align == 0 { y + v_pad_t }
+             else if v_align == 2 { y + max(v_pad_t, height - total - v_pad_b) }
+             else { y + v_pad_t + max(0, (height - v_pad_t - v_pad_b - total) / 2) };
     for line in lines {
         if ty >= bottom { break; }
         var line_w = 0;
         for k in line.first..line.end { line_w += glyphs[k].width; }
-        var tx = x + inset;
-        if align == 1 { tx = x + inset + max(0, (available - line_w) / 2); }
-        else if align == 2 { tx = x + inset + max(0, available - line_w); }
+        var tx = x + in_l;
+        if align == 1 { tx = x + in_l + max(0, (available - line_w) / 2); }
+        else if align == 2 { tx = x + in_l + max(0, available - line_w); }
         var i = line.first;
         while i < line.end && tx < right {
             let g = glyphs[i];

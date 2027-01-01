@@ -171,6 +171,10 @@ struct DocTableCell {
     align: i64 = 0, // 0=left, 1=center, 2=right
     v_align: i64 = 1, // 0=top, 1=center, 2=bottom
     border_mask: i64 = 15, // 1=top, 2=right, 4=bottom, 8=left
+    border_rgb_set: bool = false,
+    border_rgb: u32 = 0xCBD5E1,
+    bottom_double: bool = false,
+    bottom_thick: bool = false,
     fill_set: bool = false,
     fill_rgb: u32 = 0xFFFFFF,
     text_set: bool = false,
