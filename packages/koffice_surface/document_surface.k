@@ -1026,6 +1026,13 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     }
                 }
             }
+            // Paragraph top border (<w:pBdr><w:top>)
+            if b.border_top_set && line.first == 0 && right > g.left + 8 {
+                let bty = by - 2;
+                if bty >= top && bty < bottom {
+                    raster::fill_rect(c, g.left, bty, right - g.left, 1, raster::hex(b.border_top_rgb));
+                }
+            }
             // Paragraph bottom border (<w:pBdr><w:bottom>, e.g. GB/T 9704 red-header divider or resume rule)
             if b.border_bottom_set && line.first + line.count >= b.text_len && right > g.left + 8 {
                 let bby = by + bh + 1;

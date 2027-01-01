@@ -214,7 +214,7 @@ fn md_table(c: raster::Canvas&, data: const u8[:], base: i64, x: i64, top: i64, 
                 }
             }
         }
-        raster::draw_text_clipped(c,x0+13,y+15,text,16,pal.ink,x0,y,x1-2,bottom);
+        raster::draw_text_clipped(c,x0+13,y+15,text,16,pal.ink,x0,y,x1-2,bottom,cell.row == 0,false);
         if point.caret >= base+cell.first && point.caret < base+cell.next_col {
             let px = x0+13+raster::measure_canvas_text(c,data[cell.first..point.caret-base],16);
             if px < x1-1 { raster::fill_rect(c,px,y+14,1,20,pal.ink); }
@@ -334,7 +334,7 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
                     let num = str(blk.level,".");
                     raster::draw_text(c,x,y+5,num[..],16,pal.ink);
                 }
-                if contains(s, '`') || contains(s, '*') || contains(s, '~') {
+                if contains(s, '`') || contains(s, '*') || contains(s, '~') || contains(s, '[') {
                     var px_i = x + indent;
                     var pos_i = 0;
                     while pos_i < s.len && px_i < x + w {
@@ -382,9 +382,25 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
                                 pos_i = after_t + end_t + 2;
                                 continue;
                             }
+                        } else if s[pos_i] == '[' {
+                            let after_l = pos_i + 1;
+                            let mid_l = if after_l < s.len { find(s[after_l..], "](") } else { -1 };
+                            if mid_l > 0 {
+                                let url_start = after_l + mid_l + 2;
+                                let url_end = if url_start < s.len { find(s[url_start..], ")") } else { -1 };
+                                if url_end >= 0 {
+                                    let adv_l = raster::draw_text_clipped(c, px_i, y + 5, s[after_l..after_l + mid_l], 16, pal.blue, x, y, x + w, bottom);
+                                    if adv_l > 2 && y + 22 < bottom {
+                                        raster::fill_rect(c, px_i, y + 21, min(adv_l, max(0, x + w - px_i)), 1, pal.blue);
+                                    }
+                                    px_i += adv_l;
+                                    pos_i = url_start + url_end + 1;
+                                    continue;
+                                }
+                            }
                         }
                         var next_sp = pos_i + 1;
-                        while next_sp < s.len && s[next_sp] != '`' && s[next_sp] != '*' && s[next_sp] != '~' { next_sp++; }
+                        while next_sp < s.len && s[next_sp] != '`' && s[next_sp] != '*' && s[next_sp] != '~' && s[next_sp] != '[' { next_sp++; }
                         px_i += raster::draw_text_clipped(c, px_i, y + 5, s[pos_i..next_sp], 16, pal.ink, x, y, x + w, bottom);
                         pos_i = next_sp;
                     }
