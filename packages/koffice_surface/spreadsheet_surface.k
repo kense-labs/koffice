@@ -256,7 +256,7 @@ fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: form
         let fc = raster::hex(style.fill_rgb);
         let luma = ((fc.r as i64) * 299 + (fc.g as i64) * 587 + (fc.b as i64) * 114) / 1000;
         if dark && luma >= 150 { ink = raster::hex(0x171717); }
-        else if !dark && luma < 90 { ink = raster::hex(0xFFFFFF); }
+        else if !dark && luma < 115 { ink = raster::hex(0xFFFFFF); }
     } else if !style.text_set && value.kind == formula::VAL_NUMBER && value.num < 0.0 &&
               (style.num_fmt_id == 6 || style.num_fmt_id == 8 || style.num_fmt_id == 38 || style.num_fmt_id == 40) {
         ink = if dark { raster::hex(0xF87171) } else { raster::hex(0xDC2626) };

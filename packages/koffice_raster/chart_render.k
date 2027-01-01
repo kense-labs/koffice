@@ -107,12 +107,12 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
     let plot_h = spec.height - pad_t - pad_b;
     if plot_w < 16 || plot_h < 16 { return false; }
 
-    // Legend swatches along bottom edge
+    // Crisp rounded legend swatches along bottom edge for all chart types
     var lx = plot_x;
     let ly = spec.y + spec.height - 14;
     for s in spec.series {
         if lx + 12 > spec.x + spec.width - pad_r { break; }
-        fill_rect(c, lx, ly, 10, 6, s.color);
+        fill_rounded_rect(c, lx, ly, 10, 6, 2, s.color);
         lx += 18;
     }
 
@@ -499,15 +499,6 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
             path_clear(dot);
             path_circle(dot, px, py, 2.7, 14);
             fill_path(c, dot, s.color, FILL_NONZERO);
-        }
-    }
-    if spec.series.len >= 2 && spec.height >= 120 {
-        let leg_y = spec.y + spec.height - 13;
-        var leg_x = spec.x + 14;
-        for s in spec.series {
-            if leg_x + 28 >= spec.x + spec.width - 8 { break; }
-            fill_rounded_rect(c, leg_x, leg_y, 8, 8, 2, s.color);
-            leg_x += 24;
         }
     }
     return true;

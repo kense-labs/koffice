@@ -11,9 +11,9 @@ fn test_multi_series_chart_legend_swatches() {
     raster::chart_add_series(spec, raster::hex(0x2563EB), s1[..]);
     raster::chart_add_series(spec, raster::hex(0xEA580C), s2[..]);
     assert(raster::render_chart(c, spec));
-    // Verify both legend color swatches rendered at bottom strip (y = 4 + 152 - 13 = 143)
-    assert(raster::get_pixel(c, 21, 146).b > 180);
-    assert(raster::get_pixel(c, 45, 146).r > 180);
+    // Verify both legend color swatches rendered at bottom strip (plot_x = 32, y = 142)
+    assert(raster::get_pixel(c, 36, 145).b > 180);
+    assert(raster::get_pixel(c, 54, 145).r > 180);
 }
 
 fn test_docx_table_repeat_header_import() {

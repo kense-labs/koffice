@@ -347,7 +347,8 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             let top = max(y,ey);
             let right = min(x+w,ex+ew);
             let bottom = min(y+h,ey+eh);
-            let dark_bg = el.kind == pptx::ELEM_TEXT && ((bg.r as i64) * 3 + (bg.g as i64) * 6 + (bg.b as i64)) < 1280;
+            let bg_ref = if el.kind == pptx::ELEM_TEXT { bg } else { raster::hex(el.fill_rgb) };
+            let dark_bg = ((bg_ref.r as i64) * 3 + (bg_ref.g as i64) * 6 + (bg_ref.b as i64)) < 1150;
             if left < right && top < bottom {
                 slide_text(c,el.text[..],deck.text_runs[el.run_start..el.run_end],w,
                     ex,ey,ew,eh,left,top,right,bottom,el.align,dark_bg);
