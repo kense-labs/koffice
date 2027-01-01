@@ -787,7 +787,28 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         }
         let vals = model.chart_vals[ch.val_start..ch.val_start + ch.val_count];
         var raw_max: f64 = 0.0;
-        for v in vals { if v > raw_max { raw_max = v; } }
+        let n_ser = if ch.series_count > 1 { min(ch.series_count, 8) } else { 1 };
+        if ch.kind == raster::CHART_STACKED_BAR && n_ser > 1 {
+            for ci in ch.val_count {
+                var cat_sum: f64 = 0.0;
+                for si in n_ser {
+                    if ci < ch.series_lens[si] {
+                        let v = model.chart_vals[ch.series_starts[si] + ci];
+                        if v > 0.0 { cat_sum += v; }
+                    }
+                }
+                if cat_sum > raw_max { raw_max = cat_sum; }
+            }
+        } else if n_ser > 1 {
+            for si in n_ser {
+                for ci in ch.series_lens[si] {
+                    let v = model.chart_vals[ch.series_starts[si] + ci];
+                    if v > raw_max { raw_max = v; }
+                }
+            }
+        } else {
+            for v in vals { if v > raw_max { raw_max = v; } }
+        }
         let nice_max, nice_steps = raster::nice_chart_scale(raw_max);
         let is_radial = ch.kind == raster::CHART_PIE || ch.kind == raster::CHART_DONUT || ch.kind == raster::CHART_RADAR;
         let y_axis_w = if is_radial { 0 } else { 52 };
@@ -801,7 +822,14 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
             show_values: ch.show_values,
             ..
         };
-        raster::chart_add_series(cspec, raster::hex(0x2E74B5), vals);
+        if n_ser > 1 {
+            for si in n_ser {
+                let s_vals = model.chart_vals[ch.series_starts[si]..ch.series_starts[si] + ch.series_lens[si]];
+                raster::chart_add_series(cspec, raster::chart_palette(si), s_vals);
+            }
+        } else {
+            raster::chart_add_series(cspec, raster::hex(0x2E74B5), vals);
+        }
         let _ = raster::render_chart(c, cspec);
         // Clear default legend bar swatch at bottom-left of plot and paint clean nice-scale Y-axis + category labels
         let plot_y = cspec.y + 16;

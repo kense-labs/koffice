@@ -148,6 +148,8 @@ struct DocTableMeta {
     outer_rgb: u32 = 0xCBD5E1,
     repeat_header: bool = false,
     banded_rows: bool = false,
+    col_weights: i64[16] = [0; 16],
+    col_weight_sum: i64 = 0,
 }
 
 struct DocTableCell {

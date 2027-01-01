@@ -624,11 +624,13 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
         let _ = xml_dom::extract_t_text(chart_xml[t_spans[0].start..t_spans[0].end], txt);
         if txt.len > 0 { ch.title.append(txt[..min(txt.len, 64)]); }
     }
-    // Extract category labels from first <c:strCache> and numeric values from first <c:numCache>
+    // Extract category labels from first <c:strCache> and numeric values from up to 8 <c:numCache> series
     var p = xml::parser_new(chart_xml);
     var in_str_cache = false;
     var in_num_cache = false;
     var in_v = false;
+    var cur_ser_start = 0;
+    var cur_ser_len = 0;
     var cur_v: u8[>..] = [];
     ch.cat_start = model.chart_cats.len;
     ch.val_start = model.chart_vals.len;
@@ -638,7 +640,11 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
         let tag = xml_dom::local_name(chart_xml[tok.name_start..tok.name_start + tok.name_len]);
         if tok.kind == xml::TOK_START_ELEM {
             if tag == "strCache" && ch.cat_count == 0 { in_str_cache = true; }
-            else if tag == "numCache" && ch.val_count == 0 { in_num_cache = true; }
+            else if tag == "numCache" && ch.series_count < 8 {
+                in_num_cache = true;
+                cur_ser_start = model.chart_vals.len;
+                cur_ser_len = 0;
+            }
             else if tag == "v" && (in_str_cache || in_num_cache) { in_v = true; cur_v.clear(); }
         } else if tok.kind == xml::TOK_END_ELEM {
             if tag == "v" && in_v {
@@ -652,11 +658,22 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
                     let nv, ok = formula::parse_f64_strict(trim(cur_v[..]));
                     if ok {
                         model.chart_vals.push(nv);
-                        ch.val_count++;
+                        cur_ser_len++;
                     }
                 }
             } else if tag == "strCache" { in_str_cache = false; }
-            else if tag == "numCache" { in_num_cache = false; }
+            else if tag == "numCache" && in_num_cache {
+                in_num_cache = false;
+                if cur_ser_len > 0 && ch.series_count < 8 {
+                    if ch.series_count == 0 {
+                        ch.val_start = cur_ser_start;
+                        ch.val_count = cur_ser_len;
+                    }
+                    ch.series_starts[ch.series_count] = cur_ser_start;
+                    ch.series_lens[ch.series_count] = cur_ser_len;
+                    ch.series_count++;
+                }
+            }
         } else if tok.kind == xml::TOK_TEXT && in_v {
             let _ = xml::unescape(chart_xml[tok.data_start..tok.data_start + tok.data_len], cur_v);
         }

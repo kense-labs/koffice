@@ -104,6 +104,9 @@ struct SheetChart {
     cat_start: i64 = 0,
     cat_count: i64 = 0,
     show_values: bool = false,
+    series_count: i64 = 0,
+    series_starts: i64[8] = [0; 8],
+    series_lens: i64[8] = [0; 8],
 }
 
 struct ChartCatLabel {

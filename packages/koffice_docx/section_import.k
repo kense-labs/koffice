@@ -761,6 +761,20 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
         }
     }
     let tid = doc.tables.len;
+    var grids: xml_dom::Span[>..] = [];
+    if xml_dom::find_spans_at_depth(tbl_xml, "tblGrid", 2, grids) && grids.len > 0 {
+        let gxml = tbl_xml[grids[0].start..grids[0].end];
+        if xml_dom::find_spans_at_depth(gxml, "gridCol", 2, kids) {
+            for gsp, gi in kids {
+                if gi >= 16 { break; }
+                let gw, ok = parse_int(trim(word_attr_any(gxml[gsp.start..gsp.end], "w")[..]));
+                if ok && gw > 0 {
+                    meta.col_weights[gi] = gw;
+                    meta.col_weight_sum += gw;
+                }
+            }
+        }
+    }
     var rows: xml_dom::Span[>..] = [];
     if !xml_dom::find_spans_at_depth(tbl_xml, "tr", 2, rows) || rows.len == 0 { return -1; }
     var max_cols = 1;

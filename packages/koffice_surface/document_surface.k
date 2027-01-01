@@ -900,6 +900,19 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             let cols_n = max(1, meta.cols);
             let row_h = max(20, bh / rows_n);
             let cw = max(1, tw / cols_n);
+            var col_x: i64[17] = [0; 17];
+            let use_weights = meta.col_weight_sum > 0 && cols_n <= 16;
+            var w_acc = 0;
+            for ci in min(cols_n, 16) + 1 {
+                if ci == cols_n { col_x[ci] = g.left + tw; }
+                else if use_weights {
+                    col_x[ci] = g.left + (tw * w_acc) / meta.col_weight_sum;
+                    let cw_i = if meta.col_weights[ci] > 0 { meta.col_weights[ci] } else { max(1, meta.col_weight_sum / cols_n) };
+                    w_acc += cw_i;
+                } else {
+                    col_x[ci] = g.left + ci * cw;
+                }
+            }
             let bdr_clr = raster::hex(meta.border_rgb);
             let out_clr = raster::hex(meta.outer_rgb);
             let cell_sz = clamp((13 * z + 50) / 100, 7, 36);
@@ -908,9 +921,11 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 let ry = by + cell.row * row_h;
                 let span_r = min(rows_n, cell.row + max(1, cell.row_span));
                 let rh = if span_r == rows_n { max(row_h, by + bh - ry) } else { (span_r - cell.row) * row_h };
-                let cx = g.left + cell.col * cw;
+                let cx = if cell.col < 16 { col_x[cell.col] } else { g.left + cell.col * cw };
                 let span_end = min(cols_n, cell.col + max(1, cell.col_span));
-                let cell_w = if span_end == cols_n { max(1, right - cx) } else { (span_end - cell.col) * cw };
+                let cell_w = if span_end == cols_n { max(1, right - cx) }
+                             else if span_end <= 16 { max(1, col_x[span_end] - cx) }
+                             else { (span_end - cell.col) * cw };
                 let cy0 = max(top, ry);
                 let cy1 = min(bottom, ry + rh);
                 if cy1 <= cy0 { continue; }

@@ -501,6 +501,11 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
         }
     } else if kind != pptx::ELEM_TABLE {
         let tx_body = child(t, i, "txBody");
+        let body_pr = child(t, tx_body, "bodyPr");
+        let v_anc = attr(t, body_pr, "anchor");
+        if v_anc[..] == "t" { deck.elements[at].v_align = 0; }
+        else if v_anc[..] == "b" { deck.elements[at].v_align = 2; }
+        else if v_anc[..] == "ctr" { deck.elements[at].v_align = 1; }
         let ppr = child(t, tx_body, "pPr", true);
         let algn = attr(t, ppr, "algn");
         if algn[..] == "ctr" { deck.elements[at].align = 1; }
