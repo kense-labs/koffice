@@ -53,8 +53,22 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
     } else {
         raster::fill_rect(c, x, y, w, h, bg);
     }
+    let in_show = (deck.view_mode == pptx::VIEW_SLIDESHOW || deck.view_mode == pptx::VIEW_PRESENTER) && idx == deck.active_slide;
     for el in deck.elements {
         if el.slide_index != idx { continue; }
+        if in_show && deck.animations.len > 0 {
+            var click_step = 0;
+            var hidden = false;
+            for an in deck.animations {
+                if an.slide_index != idx { continue; }
+                if an.trigger == pptx::TRIG_ON_CLICK { click_step++; }
+                if an.element_id == el.id && (an.effect == pptx::ANIM_ENTRANCE_FADE || an.effect == pptx::ANIM_ENTRANCE_FLY) {
+                    if click_step > deck.anim_step { hidden = true; }
+                    break;
+                }
+            }
+            if hidden { continue; }
+        }
         let ex = x + trunc((el.x * w) / deck.stage_w) as i64;
         let ey = y + trunc((el.y * h) / deck.stage_h) as i64;
         let ew = max(8, trunc((el.w * w) / deck.stage_w) as i64);

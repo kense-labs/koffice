@@ -321,6 +321,43 @@ fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: form
         }
         return;
     }
+    // Soft-wrap long cell text when wrap_text is enabled and row height accommodates multiple lines
+    if alignment.wrap_text && tw > avail_w - inset * 2 && avail_w > inset * 2 + 8 && row.size >= font * 2 {
+        let max_lw = avail_w - inset * 2;
+        let line_h = font + 3;
+        var stops: i64[>..] = [];
+        grapheme::offsets(text[..], stops);
+        var l_starts: i64[>..] = [0];
+        var l_ends: i64[>..] = [];
+        var cur_s = 0;
+        var prev_s = 0;
+        for stp in stops {
+            if stp == 0 { continue; }
+            if raster::measure_canvas_text(c, text[cur_s..stp], font) > max_lw && prev_s > cur_s {
+                l_ends.push(prev_s);
+                cur_s = prev_s;
+                l_starts.push(cur_s);
+            }
+            prev_s = stp;
+        }
+        l_ends.push(text.len);
+        let total_h = l_ends.len * line_h;
+        var ly = row.pos + 2;
+        if alignment.vertical == 2 || alignment.vertical == 0 { ly = row.pos + max(1, (row.size - total_h) / 2); }
+        else if alignment.vertical == 3 { ly = row.pos + max(1, row.size - total_h - 2); }
+        for li in l_ends.len {
+            if ly >= clip_b { break; }
+            let seg = text[l_starts[li]..l_ends[li]];
+            let sw_l = raster::measure_canvas_text(c, seg, font);
+            var lx = col.pos + inset;
+            if h_align == 2 { lx = col.pos + max(inset, (avail_w - sw_l) / 2); }
+            else if h_align == 3 { lx = col.pos + max(inset, avail_w - sw_l - inset); }
+            raster::draw_text_clipped(c, lx, ly, seg, font, ink,
+                col.pos + 2, row.pos + 1, clip_r, clip_b, style.bold, style.italic);
+            ly += line_h;
+        }
+        return;
+    }
     raster::draw_text_clipped(c, x, y, text[..], font, ink,
         col.pos + 2, row.pos + 1, clip_r, clip_b, style.bold, style.italic);
     if style.underline && tw > 0 {
@@ -605,6 +642,20 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                         let rc = raster::hex(ref_colors[ri_col % 4]);
                         raster::fill_rect(c, rx + 1, ry + 1, rw - 1, rh_clip - 1, raster::rgba(rc.r, rc.g, rc.b, 28));
                         raster::stroke_rect(c, rx, ry, rw + 1, rh_clip + 1, 2, rc);
+                        // Formula precedent trace arrow from reference origin dot toward active formula cell
+                        if visible && (rx + rw < ax || rx > ax + sw || ry + rh_clip < ay || ry > ay + sh) {
+                            let sx_t = (rx + 5) as f64;
+                            let sy_t = (ry + min(10, rh_clip / 2)) as f64;
+                            let ex_t = (ax + sw / 2) as f64;
+                            let ey_t = (ay + sh / 2) as f64;
+                            var ddot = raster::Path2D { .. };
+                            raster::path_circle(ddot, sx_t, sy_t, 2.5, 10);
+                            raster::fill_path(c, ddot, rc, raster::FILL_NONZERO);
+                            var tline = raster::Path2D { .. };
+                            raster::path_move_to(tline, sx_t, sy_t);
+                            raster::path_line_to(tline, ex_t, ey_t);
+                            raster::stroke_path_styled(c, tline, 1.1, raster::rgba(rc.r, rc.g, rc.b, 150), raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0);
+                        }
                     }
                     ri_col++;
                     fi = np;

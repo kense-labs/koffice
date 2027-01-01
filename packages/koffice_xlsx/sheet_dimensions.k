@@ -63,8 +63,10 @@ fn read_alignments(styles: const u8[:], out: xlsx::GridAlignment[>..]&) {
                 let alignment = xf[children[0].start..children[0].end];
                 let h = ooxml::element_attr(alignment,"horizontal");
                 let v = ooxml::element_attr(alignment,"vertical");
+                let wt = ooxml::element_attr(alignment,"wrapText");
                 item.horizontal = if h[..] == "left" { 1 } else if h[..] == "center" { 2 } else if h[..] == "right" { 3 } else { 0 };
                 item.vertical = if v[..] == "top" { 1 } else if v[..] == "center" { 2 } else if v[..] == "bottom" { 3 } else { 0 };
+                item.wrap_text = wt[..] == "1" || wt[..] == "true";
             }
         }
         out.push(item);

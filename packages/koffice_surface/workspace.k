@@ -376,6 +376,11 @@ fn read_writer(book: const opc::Book&, doc: writer::WriterDocument&) -> bool {
                 doc.blocks[img_blk].para_index = p_num;
                 continue;
             }
+            let math_blk = writer::try_import_para_math(src, doc);
+            if math_blk >= 0 {
+                doc.blocks[math_blk].para_index = p_num;
+                continue;
+            }
         }
         var idx = -1;
         if level > 0 { idx = writer::add_heading(doc,level,text[..]); }
@@ -387,6 +392,8 @@ fn read_writer(book: const opc::Book&, doc: writer::WriterDocument&) -> bool {
         writer::apply_paragraph_visuals(doc, idx, src, style_visuals[..], num_rules[..], list_counters);
         if find(src, "blip") >= 0 {
             let _ = writer::try_import_para_image(book, src, doc, doc.blocks[idx].align);
+        } else if find(src, "oMath") >= 0 {
+            let _ = writer::try_import_para_math(src, doc);
         }
     }
     return true;

@@ -184,6 +184,7 @@ struct SheetDimension {
 struct GridAlignment {
     horizontal: i64 = 0, // unspecified, left, center, right
     vertical: i64 = 0,   // unspecified, top, center, bottom
+    wrap_text: bool = false,
 }
 
 struct AlignedCell {

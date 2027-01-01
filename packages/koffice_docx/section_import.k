@@ -867,6 +867,60 @@ fn try_import_para_image(book: const opc::Book&, para_xml: const u8[:], doc: Wri
     return doc.blocks.len - 1;
 }
 
+fn try_import_para_math(para_xml: const u8[:], doc: WriterDocument&) -> i64 {
+    if find(para_xml, "oMath") < 0 { return -1; }
+    var expr: u8[>..] = [];
+    var fsp: xml_dom::Span[>..] = [];
+    var nsp: xml_dom::Span[>..] = [];
+    var dsp: xml_dom::Span[>..] = [];
+    var tmp1: u8[>..] = [];
+    var tmp2: u8[>..] = [];
+    // Search for <m:f><m:num>...</m:num><m:den>...</m:den></m:f> or <m:rad><m:e>...</m:e></m:rad>
+    var found_struct = false;
+    var depth_f = 2;
+    while depth_f <= 5 && !found_struct {
+        if xml_dom::find_spans_at_depth(para_xml, "f", depth_f, fsp) && fsp.len > 0 {
+            let fxml = para_xml[fsp[0].start..fsp[0].end];
+            if xml_dom::find_spans_at_depth(fxml, "num", 2, nsp) && nsp.len > 0 &&
+               xml_dom::find_spans_at_depth(fxml, "den", 2, dsp) && dsp.len > 0 {
+                let _ = xml_dom::extract_t_text(fxml[nsp[0].start..nsp[0].end], tmp1);
+                let _ = xml_dom::extract_t_text(fxml[dsp[0].start..dsp[0].end], tmp2);
+                if tmp1.len > 0 && tmp2.len > 0 {
+                    expr.append(tmp1[..]);
+                    expr.append(" / ");
+                    expr.append(tmp2[..]);
+                    found_struct = true;
+                }
+            }
+        }
+        if !found_struct && xml_dom::find_spans_at_depth(para_xml, "rad", depth_f, fsp) && fsp.len > 0 {
+            let rxml = para_xml[fsp[0].start..fsp[0].end];
+            if xml_dom::find_spans_at_depth(rxml, "e", 2, nsp) && nsp.len > 0 {
+                let _ = xml_dom::extract_t_text(rxml[nsp[0].start..nsp[0].end], tmp1);
+                if tmp1.len > 0 {
+                    expr.append("sqrt(");
+                    expr.append(tmp1[..]);
+                    expr.push(')');
+                    found_struct = true;
+                }
+            }
+        }
+        depth_f++;
+    }
+    if !found_struct {
+        let _ = xml_dom::extract_t_text(para_xml, expr);
+    }
+    if expr.len == 0 { return -1; }
+    let off = doc.text_pool.len;
+    let mlen = min(expr.len, 256);
+    doc.text_pool.append(expr[..mlen]);
+    doc.blocks.push(DocBlock {
+        kind: BLK_MATH, heading_level: -1, height_px: 44, space_before_px: 6, space_after_px: 8,
+        align: 1, keep_together: true, text_off: off, text_len: mlen, ..
+    });
+    return doc.blocks.len - 1;
+}
+
 fn import_footnotes(book: const opc::Book&, doc: WriterDocument&) {
     if opc::index(book, "word/footnotes.xml") < 0 { return; }
     let fxml = opc::read(book, "word/footnotes.xml");
