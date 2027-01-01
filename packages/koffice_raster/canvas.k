@@ -234,6 +234,15 @@ fn stroke_rect(c: Canvas&, x: i64, y: i64, w: i64, h: i64, thickness: i64, color
     fill_rect(c, x + w - thickness, y, thickness, h, color);
 }
 
+// WPS-style double-line rectangular border (page borders, financial table totals).
+fn stroke_double_rect(c: Canvas&, x: i64, y: i64, w: i64, h: i64, gap: i64, color: Rgba) {
+    let g = max(2, gap);
+    stroke_rect(c, x, y, w, h, 1, color);
+    if w > g * 2 + 2 && h > g * 2 + 2 {
+        stroke_rect(c, x + g, y + g, w - g * 2, h - g * 2, 1, color);
+    }
+}
+
 // Analytic anti-aliased hollow rounded border (symmetric at 1x and 2x DPR, zero overdraw).
 fn stroke_rounded_rect(c: Canvas&, lx: i64, ly: i64, lw: i64, lh: i64, lr: i64, thickness: i64, color: Rgba) {
     let d = c.dpr;

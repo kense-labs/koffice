@@ -107,6 +107,13 @@ fn test_chevron_and_stacked_area_charts() {
     raster::chart_add_series(rdspec, raster::hex(0x16a34a), rvals[..]);
     assert(raster::render_chart(c, rdspec));
 
+    var wfspec = raster::ChartSpec { kind: raster::CHART_WATERFALL, x: 10, y: 10, width: 160, height: 110, .. };
+    let wfvals: f64[4] = [100.0, 35.0, -25.0, 20.0];
+    raster::chart_add_series(wfspec, raster::hex(0x2563eb), wfvals[..]);
+    assert(raster::render_chart(c, wfspec));
+
+    raster::stroke_double_rect(c, 2, 2, 30, 20, 3, raster::hex(0x475569));
+
     // ECMA-376 OOXML tint/shade color transforms
     let base = raster::rgb(100, 100, 200);
     let same = raster::apply_ooxml_tint_shade(base, 100, 100);

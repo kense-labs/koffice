@@ -554,11 +554,19 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
             let y0 = py + trunc((page_h_pt + page.bottom - cmd.y) * sy) as i64;
             let x1 = px + trunc((cmd.w - page.left) * sx) as i64;
             let y1 = py + trunc((page_h_pt + page.bottom - cmd.h) * sy) as i64;
-            let sw = max(1, trunc(cmd.stroke_pt * sx) as i64);
+            let sw_f = cmd.stroke_pt * sx;
+            let sw = max(1, trunc(sw_f) as i64);
             let lx = min(x0, x1); let ly = min(y0, y1);
             let lw = max(sw, abs(x1 - x0)); let lh = max(sw, abs(y1 - y0));
             if lx >= px && ly >= py && lx + lw <= px + pw && ly + lh <= py + ph {
-                raster::draw_line(c, x0, y0, x1, y1, col);
+                if sw_f > 1.35 {
+                    var lp = raster::Path2D { .. };
+                    raster::path_move_to(lp, x0 as f64, y0 as f64);
+                    raster::path_line_to(lp, x1 as f64, y1 as f64);
+                    raster::stroke_path_styled(c, lp, min(sw_f, 16.0), col, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0);
+                } else {
+                    raster::draw_line(c, x0, y0, x1, y1, col);
+                }
             }
         } else if cmd.kind == pdf::DRAW_TEXT && cmd.text_len > 0 {
             let tx = px + trunc((cmd.x - page.left) * sx) as i64;

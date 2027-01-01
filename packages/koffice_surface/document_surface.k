@@ -662,8 +662,7 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
         raster::stroke_rect(c, px, py, pw, ph, 1, pal.line);
         if doc.section.page_border && pw > 40 && ph > 40 {
             let bcol = if pal.dark { raster::hex(0x64748B) } else { raster::hex(0x475569) };
-            raster::stroke_rect(c, px + 14, py + 14, pw - 28, ph - 28, 1, bcol);
-            raster::stroke_rect(c, px + 17, py + 17, pw - 34, ph - 34, 1, bcol);
+            raster::stroke_double_rect(c, px + 14, py + 14, pw - 28, ph - 28, 3, bcol);
         }
         // Multi-column vertical separator rules when enabled in section layout
         if doc.section.columns > 1 && doc.section.col_separator && mb_y > mt_y {

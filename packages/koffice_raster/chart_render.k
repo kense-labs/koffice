@@ -16,6 +16,7 @@ const CHART_SCATTER: i64 = 5;
 const CHART_DONUT: i64 = 6;
 const CHART_COMBO: i64 = 7;
 const CHART_RADAR: i64 = 8;
+const CHART_WATERFALL: i64 = 9;
 
 struct SeriesSlice {
     start: i64 = 0,
@@ -218,6 +219,54 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
                     fill_rect(c, bx as i64, top_y as i64, bw_i, bh, s.color);
                 }
             }
+        }
+        return true;
+    }
+
+    if spec.kind == CHART_WATERFALL {
+        // Financial Waterfall Chart: cumulative floating bars (blue base, green positive, red negative) + connectors
+        let s0 = spec.series[0];
+        if s0.len == 0 { return true; }
+        var cum_min: f64 = 0.0;
+        var cum_max: f64 = 0.0;
+        var run_v: f64 = 0.0;
+        for ci in s0.len {
+            let dv = spec.values[s0.start + ci];
+            if is_finite(dv) {
+                run_v += dv;
+                if run_v < cum_min { cum_min = run_v; }
+                if run_v > cum_max { cum_max = run_v; }
+            }
+        }
+        if spec.y_max > 0.0 && spec.y_max >= cum_max { cum_max = spec.y_max; }
+        if cum_max <= cum_min { cum_max = cum_min + 1.0; }
+        let wf_span = cum_max - cum_min;
+        let group_w = (plot_w as f64) / (s0.len as f64);
+        let pad_g = max(4.0, group_w * 0.24);
+        let bar_w = max(2.0, group_w - pad_g * 2.0);
+        let bw_i = max(1, bar_w as i64);
+        var acc: f64 = 0.0;
+        var prev_end_x: i64 = -1;
+        var prev_end_y: i64 = -1;
+        for ci in s0.len {
+            let dv = spec.values[s0.start + ci];
+            if !is_finite(dv) { continue; }
+            let next_acc = acc + dv;
+            let bx = (plot_x as f64) + (ci as f64) * group_w + pad_g;
+            let y_a = (plot_y as f64) + ((cum_max - acc) / wf_span) * (plot_h as f64);
+            let y_b = (plot_y as f64) + ((cum_max - next_acc) / wf_span) * (plot_h as f64);
+            let top_y = min(y_a, y_b) as i64;
+            let bot_y = max(y_a, y_b) as i64;
+            let bh = max(2, bot_y - top_y);
+            let bcol = if ci == 0 { rgb(37, 99, 235) } else if dv >= 0.0 { rgb(22, 163, 74) } else { rgb(220, 38, 38) };
+            if prev_end_x >= 0 {
+                draw_line(c, prev_end_x, prev_end_y, bx as i64, prev_end_y, spec.axis);
+            }
+            if bh >= 4 && bw_i >= 4 { fill_rounded_rect(c, bx as i64, top_y, bw_i, bh, 2, bcol); }
+            else { fill_rect(c, bx as i64, top_y, bw_i, bh, bcol); }
+            prev_end_x = (bx as i64) + bw_i;
+            prev_end_y = y_b as i64;
+            acc = next_acc;
         }
         return true;
     }
