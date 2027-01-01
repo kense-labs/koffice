@@ -529,6 +529,29 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
             doc.blocks[index].first_line_px = -((hv + 7) / 15);
         }
     }
+    // 6. Paragraph background shading (<w:shd>) & left callout border (<w:pBdr><w:left>)
+    if xml_dom::find_spans_at_depth(ppr, "shd", 2, kids) && kids.len > 0 {
+        let fv = word_attr_any(ppr[kids[0].start..kids[0].end], "fill");
+        let srgb, sok = parse_doc_rgb(fv[..]);
+        if sok && srgb != 0xFFFFFF {
+            doc.blocks[index].shading_set = true;
+            doc.blocks[index].shading_rgb = srgb;
+        }
+    }
+    if xml_dom::find_spans_at_depth(ppr, "pBdr", 2, kids) && kids.len > 0 {
+        let bdr = ppr[kids[0].start..kids[0].end];
+        var lkids: xml_dom::Span[>..] = [];
+        if xml_dom::find_spans_at_depth(bdr, "left", 2, lkids) && lkids.len > 0 {
+            let le = bdr[lkids[0].start..lkids[0].end];
+            let lv = word_attr_any(le, "val");
+            if lv.len > 0 && lv[..] != "none" && lv[..] != "nil" {
+                doc.blocks[index].border_left_set = true;
+                let lc = word_attr_any(le, "color");
+                let lrgb, lok = parse_doc_rgb(lc[..]);
+                if lok { doc.blocks[index].border_left_rgb = lrgb; }
+            }
+        }
+    }
     let _ = has_list;
 }
 

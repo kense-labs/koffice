@@ -923,6 +923,19 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 r_start = pos + 1;
             }
         } else {
+            // WPS/Word paragraph background shading (<w:shd>) & left callout bar (<w:pBdr><w:left>)
+            if b.shading_set || b.border_left_set {
+                let sy0 = max(top, by - 2);
+                let sy1 = min(bottom, by + bh + 2);
+                if sy1 > sy0 {
+                    if b.shading_set && right > g.left + 8 {
+                        raster::fill_rect(c, g.left - 4, sy0, (right - g.left) + 8, sy1 - sy0, raster::hex(b.shading_rgb));
+                    }
+                    if b.border_left_set {
+                        raster::fill_rect(c, max(px + 8, g.left - 6), sy0, 3, sy1 - sy0, raster::hex(b.border_left_rgb));
+                    }
+                }
+            }
             if line.first == 0 && b.list_prefix.len > 0 {
                 let marker_off = max(0, ((b.left_indent_px + min(0, b.first_line_px)) * g.zoom + 50) / 100);
                 let mx = g.left + marker_off;

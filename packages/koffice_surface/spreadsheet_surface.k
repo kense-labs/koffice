@@ -766,6 +766,25 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         }
     }
 
+    // 5a. Formula error cells: iconic WPS/Excel green top-left error-checking corner triangle (#16A34A).
+    for cell in calc.cells {
+        if cell.sheet != model.active_sheet || cell.cached.kind != formula::VAL_ERROR { continue; }
+        let ri_e = grid_band_at(rows[..], cell.row);
+        let ci_e = grid_band_at(cols[..], cell.col);
+        if ri_e < 0 || ci_e < 0 { continue; }
+        let rb_e = rows[ri_e];
+        let cb_e = cols[ci_e];
+        if rb_e.pos + 7 >= bottom || cb_e.size < 8 { continue; }
+        let lx_e = (cb_e.pos + 1) as f64;
+        let ty_e = (rb_e.pos + 1) as f64;
+        var etri = raster::Path2D { .. };
+        raster::path_move_to(etri, lx_e, ty_e);
+        raster::path_line_to(etri, lx_e + 6.0, ty_e);
+        raster::path_line_to(etri, lx_e, ty_e + 6.0);
+        raster::path_close(etri);
+        raster::fill_path(c, etri, raster::hex(0x16A34A), raster::FILL_NONZERO);
+    }
+
     // 5b. Cell comment/note red corner triangles & active comment popover card (WPS/Excel parity).
     for cm in model.comments {
         if cm.sheet != model.active_sheet { continue; }

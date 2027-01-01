@@ -127,6 +127,10 @@ struct DocBlock {
     para_index: i64 = 0,     // 1-based top-level <w:p> index for spans/caret (0 = auto)
     table_id: i64 = -1,      // index into WriterDocument.tables for structured <w:tbl>
     image_id: i64 = -1,      // index into WriterDocument.images for BLK_IMAGE
+    shading_set: bool = false,
+    shading_rgb: u32 = 0xFFFFFF,
+    border_left_set: bool = false,
+    border_left_rgb: u32 = 0x2E74B5,
 }
 
 struct DocTableMeta {
