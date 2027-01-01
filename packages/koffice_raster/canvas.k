@@ -66,6 +66,9 @@ struct TtfFace {
     gpos_len: i64 = 0,
     cmap4_off: i64 = -1,
     cmap12_off: i64 = -1,
+    ascii_ready: bool = false,
+    ascii_gid: i64[128] = [0; 128],
+    ascii_adv_u: i64[128] = [0; 128],
 }
 
 struct FontRange {

@@ -915,6 +915,25 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
     }
 
     // 6. Freeze-pane divider lines when active sheet has frozen rows/cols.
+    // 5c. Excel Table totals_row accounting double bottom border + top separator rule.
+    for tb in model.table_bands {
+        if tb.sheet != model.active_sheet || !tb.totals_row { continue; }
+        let ri_t = grid_band_at(rows[..], tb.r1);
+        if ri_t < 0 { continue; }
+        let rx_t, rw_t = grid_span(cols[..], tb.c0, tb.c1, GRID_LEFT);
+        if rw_t <= 1 { continue; }
+        let rb_t = rows[ri_t];
+        let y_top = rb_t.pos;
+        let y_bot = min(rb_t.pos + rb_t.size, bottom);
+        let tb_c = if pal.dark { raster::hex(0x94A3B8) } else { raster::hex(0x334155) };
+        if y_top > first && y_top < bottom {
+            raster::fill_rect(c, rx_t, y_top, rw_t + 1, 1, tb_c);
+        }
+        if y_bot <= bottom && y_bot - 3 > y_top {
+            raster::fill_rect(c, rx_t, y_bot - 2, rw_t + 1, 1, tb_c);
+            raster::fill_rect(c, rx_t, y_bot, rw_t + 1, 1, tb_c);
+        }
+    }
     // 6a. Print Page-Break dashed blue guide lines (<rowBreaks>/<colBreaks>).
     for pb in model.page_breaks {
         if pb.sheet != model.active_sheet { continue; }

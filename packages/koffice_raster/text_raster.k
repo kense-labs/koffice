@@ -88,12 +88,22 @@ fn parse_ttf_face(data: const u8[:]) -> TtfFace {
     f.valid = f.head_off >= 0 && f.cmap_off >= 0 && f.num_glyphs > 0 && f.num_hmetrics > 0 &&
               f.num_hmetrics <= f.num_glyphs && f.hmtx_off >= 0 && (f.cmap4_off >= 0 || f.cmap12_off >= 0)
               && (f.cff_off >= 0 || (f.glyf_off >= 0 && f.loca_off >= 0));
+    if f.valid {
+        for cp in 32..127 {
+            let gid = ttf_glyph_id(f, data, cp);
+            f.ascii_gid[cp] = gid;
+            let idx = if gid < f.num_hmetrics { gid } else { f.num_hmetrics - 1 };
+            f.ascii_adv_u[cp] = be16(data, f.hmtx_off + idx * 4);
+        }
+        f.ascii_ready = true;
+    }
     return f;
 }
 
-// Map Unicode codepoint to Glyph ID via cmap Format 12 or Format 4.
+// Map Unicode codepoint to Glyph ID via O(1) ASCII cache or cmap Format 12 / Format 4.
 fn ttf_glyph_id(f: TtfFace, data: const u8[:], cp: i64) -> i64 {
     if !f.valid || cp < 0 { return 0; }
+    if f.ascii_ready && cp >= 32 && cp < 127 { return f.ascii_gid[cp]; }
     if f.cmap12_off >= 0 && f.cmap12_off + 16 <= data.len {
         let ngroups = be32(data, f.cmap12_off + 12);
         var lo = 0;

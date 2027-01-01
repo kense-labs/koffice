@@ -302,6 +302,41 @@ fn table_text(t: Tree, table: i64, text: u8[>..]&) -> bool {
     return true;
 }
 
+fn resolve_scheme_rgb(t: Tree, sf_node: i64, clr_scheme: const u32[6]) -> u32, bool {
+    if sf_node < 0 { return 0, false; }
+    let sc_node = child(t, sf_node, "schemeClr");
+    if sc_node < 0 { return 0, false; }
+    let sc_val = attr(t, sc_node, "val");
+    var base_rgb: u32 = 0xDCE6FB;
+    if sc_val[..] == "accent1" { base_rgb = clr_scheme[0]; }
+    else if sc_val[..] == "accent2" { base_rgb = clr_scheme[1]; }
+    else if sc_val[..] == "accent3" { base_rgb = clr_scheme[2]; }
+    else if sc_val[..] == "accent4" { base_rgb = clr_scheme[3]; }
+    else if sc_val[..] == "accent5" { base_rgb = clr_scheme[4]; }
+    else if sc_val[..] == "accent6" { base_rgb = clr_scheme[5]; }
+    else if sc_val[..] == "dk1" { base_rgb = 0x1E293B; }
+    else if sc_val[..] == "lt1" { base_rgb = 0xFFFFFF; }
+    else { return 0, false; }
+    var cr = ((base_rgb >> 16) & 0xFF) as i64;
+    var cg = ((base_rgb >> 8) & 0xFF) as i64;
+    var cb = (base_rgb & 0xFF) as i64;
+    let tint_n = child(t, sc_node, "tint");
+    if tint_n >= 0 {
+        let tv = clamp((number(t, tint_n, "val", 100000.0) / 1000.0) as i64, 0, 100);
+        cr = cr + ((255 - cr) * (100 - tv) + 50) / 100;
+        cg = cg + ((255 - cg) * (100 - tv) + 50) / 100;
+        cb = cb + ((255 - cb) * (100 - tv) + 50) / 100;
+    }
+    let shade_n = child(t, sc_node, "shade");
+    if shade_n >= 0 {
+        let sv = clamp((number(t, shade_n, "val", 100000.0) / 1000.0) as i64, 0, 100);
+        cr = (cr * sv + 50) / 100;
+        cg = (cg * sv + 50) / 100;
+        cb = (cb * sv + 50) / 100;
+    }
+    return ((clamp(cr, 0, 255) << 16) | (clamp(cg, 0, 255) << 8) | clamp(cb, 0, 255)) as u32, true;
+}
+
 fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapping, places: const Placeholder[:],
     deck: pptx::PresentationDeck&, slide: i64) -> bool {
     let tag = name(t,i);
@@ -367,40 +402,8 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
     if solid { deck.elements[at].fill_rgb = ((r << 16) | (g << 8) | blue) as u32; }
     else if kind == pptx::ELEM_SHAPE {
         let sf_sc = child(t, child(t, i, "spPr"), "solidFill");
-        let sc_node = if sf_sc >= 0 { child(t, sf_sc, "schemeClr") } else { -1 };
-        let sc_val = if sc_node >= 0 { attr(t, sc_node, "val") } else { str("") };
-        var base_rgb: u32 = 0xDCE6FB;
-        var matched = true;
-        if sc_val[..] == "accent1" { base_rgb = deck.master.clr_scheme[0]; }
-        else if sc_val[..] == "accent2" { base_rgb = deck.master.clr_scheme[1]; }
-        else if sc_val[..] == "accent3" { base_rgb = deck.master.clr_scheme[2]; }
-        else if sc_val[..] == "accent4" { base_rgb = deck.master.clr_scheme[3]; }
-        else if sc_val[..] == "accent5" { base_rgb = deck.master.clr_scheme[4]; }
-        else if sc_val[..] == "accent6" { base_rgb = deck.master.clr_scheme[5]; }
-        else if sc_val[..] == "dk1" { base_rgb = 0x1E293B; }
-        else if sc_val[..] == "lt1" { base_rgb = 0xFFFFFF; }
-        else { matched = false; }
-        if matched && sc_node >= 0 {
-            var cr = ((base_rgb >> 16) & 0xFF) as i64;
-            var cg = ((base_rgb >> 8) & 0xFF) as i64;
-            var cb = (base_rgb & 0xFF) as i64;
-            let tint_n = child(t, sc_node, "tint");
-            if tint_n >= 0 {
-                let tv = clamp((number(t, tint_n, "val", 100000.0) / 1000.0) as i64, 0, 100);
-                cr = cr + ((255 - cr) * (100 - tv) + 50) / 100;
-                cg = cg + ((255 - cg) * (100 - tv) + 50) / 100;
-                cb = cb + ((255 - cb) * (100 - tv) + 50) / 100;
-            }
-            let shade_n = child(t, sc_node, "shade");
-            if shade_n >= 0 {
-                let sv = clamp((number(t, shade_n, "val", 100000.0) / 1000.0) as i64, 0, 100);
-                cr = (cr * sv + 50) / 100;
-                cg = (cg * sv + 50) / 100;
-                cb = (cb * sv + 50) / 100;
-            }
-            base_rgb = ((clamp(cr, 0, 255) << 16) | (clamp(cg, 0, 255) << 8) | clamp(cb, 0, 255)) as u32;
-        }
-        deck.elements[at].fill_rgb = base_rgb;
+        let sc_rgb, sc_ok = resolve_scheme_rgb(t, sf_sc, deck.master.clr_scheme);
+        deck.elements[at].fill_rgb = if sc_ok { sc_rgb } else { 0xDCE6FB };
     }
     let prst_node = child(t, i, "prstGeom", true);
     if prst_node >= 0 {
@@ -462,6 +465,12 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
                 if lok {
                     deck.elements[at].stroke_set = true;
                     deck.elements[at].stroke_rgb = ((lr << 16) | (lg << 8) | lb) as u32;
+                } else {
+                    let srgb, sok = resolve_scheme_rgb(t, lsf, deck.master.clr_scheme);
+                    if sok {
+                        deck.elements[at].stroke_set = true;
+                        deck.elements[at].stroke_rgb = srgb;
+                    }
                 }
             }
         }
