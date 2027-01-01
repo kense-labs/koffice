@@ -248,6 +248,7 @@ root struct WriterDocument {
     date_str: u8[..32] = "2026-12-25",
     track_changes: bool = false,
     normal_style_known: bool = true,
+    theme_colors: u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47],
     section: SectionSpec = SectionSpec { .. },
     blocks: DocBlock[>..] = [],
     text_pool: u8[>..] = [],

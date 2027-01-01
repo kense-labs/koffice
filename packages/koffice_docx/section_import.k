@@ -431,17 +431,39 @@ fn apply_word_theme_mod(rgb: u32, tint_hex: const u8[:], shade_hex: const u8[:])
     return ((clamp(cr, 0, 255) << 16) | (clamp(cg, 0, 255) << 8) | clamp(cb, 0, 255)) as u32;
 }
 
-fn resolve_word_theme_rgb(name: const u8[:]) -> u32, bool {
-    if name == "accent1" { return 0x4472C4, true; }
-    if name == "accent2" { return 0xED7D31, true; }
-    if name == "accent3" { return 0xA5A5A5, true; }
-    if name == "accent4" { return 0xFFC000, true; }
-    if name == "accent5" { return 0x5B9BD5, true; }
-    if name == "accent6" { return 0x70AD47, true; }
+fn read_word_theme_palette(theme_xml: const u8[:], pal: u32[10]&) {
+    if theme_xml.len == 0 || find(theme_xml, "clrScheme") < 0 { return; }
+    var spans: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(theme_xml, "clrScheme", 3, spans) || spans.len == 0 { return; }
+    let cs = theme_xml[spans[0].start..spans[0].end];
+    let tags: const u8[:][10] = ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6"];
+    var kids: xml_dom::Span[>..] = [];
+    var sub: xml_dom::Span[>..] = [];
+    for ti in 10 {
+        if !xml_dom::find_spans_at_depth(cs, tags[ti], 2, kids) || kids.len == 0 { continue; }
+        let slot = cs[kids[0].start..kids[0].end];
+        if xml_dom::find_spans_at_depth(slot, "srgbClr", 2, sub) && sub.len > 0 {
+            let rgb, ok = parse_doc_rgb(word_attr_any(slot[sub[0].start..sub[0].end], "val")[..]);
+            if ok { pal[ti] = rgb; }
+        } else if xml_dom::find_spans_at_depth(slot, "sysClr", 2, sub) && sub.len > 0 {
+            let rgb, ok = parse_doc_rgb(word_attr_any(slot[sub[0].start..sub[0].end], "lastClr")[..]);
+            if ok { pal[ti] = rgb; }
+        }
+    }
+}
+
+fn resolve_word_theme_rgb(name: const u8[:], pal: const u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47]) -> u32, bool {
+    if name == "accent1" { return pal[4], true; }
+    if name == "accent2" { return pal[5], true; }
+    if name == "accent3" { return pal[6], true; }
+    if name == "accent4" { return pal[7], true; }
+    if name == "accent5" { return pal[8], true; }
+    if name == "accent6" { return pal[9], true; }
     if name == "hyperlink" { return 0x0563C1, true; }
-    if name == "dark1" || name == "dk1" { return 0x000000, true; }
-    if name == "dark2" || name == "dk2" { return 0x44546A, true; }
-    if name == "light2" || name == "lt2" { return 0xE7E6E6, true; }
+    if name == "dark1" || name == "dk1" { return pal[1], true; }
+    if name == "dark2" || name == "dk2" { return pal[3], true; }
+    if name == "light1" || name == "lt1" { return pal[0], true; }
+    if name == "light2" || name == "lt2" { return pal[2], true; }
     return 0, false;
 }
 
@@ -581,7 +603,7 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
         let fv = word_attr_any(shd_el, "fill");
         var srgb, sok = parse_doc_rgb(fv[..]);
         if !sok {
-            srgb, sok = resolve_word_theme_rgb(word_attr_any(shd_el, "themeFill")[..]);
+            srgb, sok = resolve_word_theme_rgb(word_attr_any(shd_el, "themeFill")[..], doc.theme_colors);
             if sok {
                 srgb = apply_word_theme_mod(srgb, word_attr_any(shd_el, "themeFillTint")[..], word_attr_any(shd_el, "themeFillShade")[..]);
             }
@@ -869,7 +891,7 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                     let shd_c = tcpr[kids[0].start..kids[0].end];
                     var rgb, ok = parse_doc_rgb(word_attr_any(shd_c, "fill")[..]);
                     if !ok {
-                        rgb, ok = resolve_word_theme_rgb(word_attr_any(shd_c, "themeFill")[..]);
+                        rgb, ok = resolve_word_theme_rgb(word_attr_any(shd_c, "themeFill")[..], doc.theme_colors);
                         if ok {
                             let th_t = word_attr_any(shd_c, "themeFillTint");
                             let th_t_fb = word_attr_any(shd_c, "themeTint");
@@ -941,7 +963,7 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                     let clr_c = rpr[kids[0].start..kids[0].end];
                     var rgb, ok = parse_doc_rgb(word_attr_any(clr_c, "val")[..]);
                     if !ok {
-                        rgb, ok = resolve_word_theme_rgb(word_attr_any(clr_c, "themeColor")[..]);
+                        rgb, ok = resolve_word_theme_rgb(word_attr_any(clr_c, "themeColor")[..], doc.theme_colors);
                         if ok {
                             rgb = apply_word_theme_mod(rgb, word_attr_any(clr_c, "themeTint")[..], word_attr_any(clr_c, "themeShade")[..]);
                         }

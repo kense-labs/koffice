@@ -489,10 +489,11 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                         let denom = if cf.threshold > 0.0 { cf.threshold } else { 100.0 };
                         let frac = clamp(cval / denom, 0.0, 1.0);
                         if cf.kind == xlsx::CF_DATA_BAR {
-                            let bw = trunc(((col.size - 6) as f64) * frac) as i64;
+                            let mag_frac = clamp(abs(cval) / denom, 0.0, 1.0);
+                            let bw = trunc(((col.size - 6) as f64) * mag_frac) as i64;
                             let bh = min(row.pos + row.size - 3, bottom - 2) - (row.pos + 3);
                             if bw >= 2 && bh >= 4 {
-                                let bar_c = raster::hex(cf.fill_rgb);
+                                let bar_c = if cval < 0.0 { raster::hex(0xEF4444) } else { raster::hex(cf.fill_rgb) };
                                 let end_c = raster::rgba(bar_c.r, bar_c.g, bar_c.b, 95);
                                 raster::fill_rect_gradient(c, col.pos + 3, row.pos + 3, bw, bh, bar_c, end_c, false);
                                 raster::stroke_rect(c, col.pos + 3, row.pos + 3, bw, bh, 1, bar_c);

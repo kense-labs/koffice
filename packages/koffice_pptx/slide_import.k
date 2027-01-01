@@ -419,9 +419,13 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
     deck.elements[at].rotation_deg = pptx::normalize_deg(b.rotation + map.rotation);
     if solid { deck.elements[at].fill_rgb = ((r << 16) | (g << 8) | blue) as u32; }
     else if kind == pptx::ELEM_SHAPE {
-        let sf_sc = child(t, child(t, i, "spPr"), "solidFill");
-        let sc_rgb, sc_ok = resolve_scheme_rgb(t, sf_sc, deck.master.clr_scheme);
-        deck.elements[at].fill_rgb = if sc_ok { sc_rgb } else { 0xDCE6FB };
+        if child(t, props, "noFill") >= 0 {
+            deck.elements[at].fill_alpha = 0;
+        } else {
+            let sf_sc = child(t, child(t, i, "spPr"), "solidFill");
+            let sc_rgb, sc_ok = resolve_scheme_rgb(t, sf_sc, deck.master.clr_scheme);
+            deck.elements[at].fill_rgb = if sc_ok { sc_rgb } else { 0xDCE6FB };
+        }
     }
     let sf_alpha = child(t, props, "solidFill");
     if sf_alpha >= 0 {
