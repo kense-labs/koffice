@@ -152,9 +152,39 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
         if el.kind == pptx::ELEM_LINE && ex >= x && ey >= y {
             var lp = raster::Path2D { .. };
             let lc = raster::hex(el.fill_rgb);
-            raster::path_move_to(lp, ex as f64, ey as f64);
-            raster::path_line_to(lp, (ex + bw) as f64, (ey + bh) as f64);
-            raster::stroke_path_styled(c, lp, max(1.5, (w as f64) / 480.0), lc, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0);
+            let x0 = ex as f64;
+            let y0 = ey as f64;
+            let x1 = (ex + bw) as f64;
+            let y1 = (ey + bh) as f64;
+            let sw_l = max(1.5, (w as f64) / 480.0);
+            let d_on = if el.shape_geom == 3 { 6.0 } else { 0.0 };
+            let d_off = if el.shape_geom == 3 { 4.0 } else { 0.0 };
+            raster::path_move_to(lp, x0, y0);
+            raster::path_line_to(lp, x1, y1);
+            raster::stroke_path_styled(c, lp, sw_l, lc, raster::CAP_ROUND, raster::JOIN_ROUND, d_on, d_off);
+            let dx = x1 - x0;
+            let dy = y1 - y0;
+            let seg_len = sqrt(dx * dx + dy * dy);
+            if (el.shape_geom == 1 || el.shape_geom == 2) && seg_len > 6.0 {
+                let ux = dx / seg_len;
+                let uy = dy / seg_len;
+                let head = max(5.0, min(14.0, sw_l * 4.5));
+                let wing = head * 0.45;
+                var ah = raster::Path2D { .. };
+                raster::path_move_to(ah, x1, y1);
+                raster::path_line_to(ah, x1 - ux * head - uy * wing, y1 - uy * head + ux * wing);
+                raster::path_line_to(ah, x1 - ux * head + uy * wing, y1 - uy * head - ux * wing);
+                raster::path_close(ah);
+                raster::fill_path(c, ah, lc, raster::FILL_NONZERO);
+                if el.shape_geom == 2 {
+                    var ah2 = raster::Path2D { .. };
+                    raster::path_move_to(ah2, x0, y0);
+                    raster::path_line_to(ah2, x0 + ux * head - uy * wing, y0 + uy * head + ux * wing);
+                    raster::path_line_to(ah2, x0 + ux * head + uy * wing, y0 + uy * head - ux * wing);
+                    raster::path_close(ah2);
+                    raster::fill_path(c, ah2, lc, raster::FILL_NONZERO);
+                }
+            }
             continue;
         }
         if el.kind != pptx::ELEM_TEXT && ex >= x && ey >= y {

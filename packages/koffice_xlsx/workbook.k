@@ -160,8 +160,9 @@ struct GridCellStyle {
     underline: bool = false,
     font_size_pt: i64 = 0,
     num_fmt_id: i64 = 0,
-    border_mask: i64 = 0, // bit 0=top, 1=right, 2=bottom, 3=left
+    border_mask: i64 = 0, // bit 0=top, 1=right, 2=bottom, 3=left, 4=diagUp, 5=diagDown
     border_rgb: u32 = 0xC8CDD0,
+    border_style: i64 = 0, // 0=thin, 1=medium/thick, 2=double, 3=dashed/dotted
 }
 
 struct StyledCell {

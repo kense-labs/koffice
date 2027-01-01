@@ -202,6 +202,7 @@ struct FillSpec {
 struct BorderSpec {
     mask: i64 = 0,
     rgb: u32 = 0xC8CDD0,
+    style: i64 = 0,
 }
 
 struct CustomNumFmt {
@@ -228,7 +229,8 @@ fn style_differs(a: xlsx::GridCellStyle, b: xlsx::GridCellStyle) -> bool {
            a.text_set != b.text_set || a.text_rgb != b.text_rgb ||
            a.bold != b.bold || a.italic != b.italic || a.underline != b.underline ||
            a.font_size_pt != b.font_size_pt || a.num_fmt_id != b.num_fmt_id ||
-           a.border_mask != b.border_mask || a.border_rgb != b.border_rgb;
+           a.border_mask != b.border_mask || a.border_rgb != b.border_rgb ||
+           a.border_style != b.border_style;
 }
 
 fn elem_unsigned(elem: const u8[:], key: const u8[:], fallback: i64) -> i64 {
@@ -335,6 +337,9 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
                         let st = ooxml::element_attr(side, "style");
                         if st.len > 0 && st[..] != "none" {
                             bd.mask = bd.mask | (1 << si);
+                            if st[..] == "double" { bd.style = 2; }
+                            else if (st[..] == "thick" || st[..] == "medium") && bd.style == 0 { bd.style = 1; }
+                            else if (st[..] == "dashed" || st[..] == "dotted" || st[..] == "dashDot" || st[..] == "mediumDashed") && bd.style == 0 { bd.style = 3; }
                             var clr: xml_dom::Span[>..] = [];
                             if xml_dom::find_spans_at_depth(side, "color", 2, clr) && clr.len > 0 {
                                 let cv = ooxml::element_attr(side[clr[0].start..clr[0].end], "rgb");
@@ -342,6 +347,17 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
                                 if ok { bd.rgb = rgb; }
                             }
                         }
+                    }
+                }
+                let dup = ooxml::element_attr(elem, "diagonalUp");
+                let ddn = ooxml::element_attr(elem, "diagonalDown");
+                if (dup[..] == "1" || dup[..] == "true" || ddn[..] == "1" || ddn[..] == "true") &&
+                    xml_dom::find_spans_at_depth(elem, "diagonal", 2, kids) && kids.len > 0 {
+                    let diag = elem[kids[0].start..kids[0].end];
+                    let dst = ooxml::element_attr(diag, "style");
+                    if dst.len > 0 && dst[..] != "none" {
+                        if dup[..] == "1" || dup[..] == "true" { bd.mask = bd.mask | 16; }
+                        if ddn[..] == "1" || ddn[..] == "true" { bd.mask = bd.mask | 32; }
                     }
                 }
                 borders.push(bd);
@@ -390,6 +406,7 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
         if bi >= 0 && bi < borders.len && apply_b[..] != "0" && apply_b[..] != "false" {
             st.border_mask = borders[bi].mask;
             st.border_rgb = borders[bi].rgb;
+            st.border_style = borders[bi].style;
         }
         out.push(st);
     }

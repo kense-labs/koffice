@@ -344,9 +344,14 @@ fn document_selection(c: const raster::Canvas&, text: const u8[:], size: i64, an
 
 fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64, size: i64, ink: raster::Rgba,
                      highlight_set: bool, highlight_rgb: u32,
-                     x: i64, y: i64, left: i64, top: i64, right: i64, bottom: i64) -> i64 {
+                     x: i64, y: i64, left: i64, top: i64, right: i64, bottom: i64,
+                     double_underline: bool = false, vert_align: i64 = 0) -> i64 {
+    let eff_size = if vert_align == 1 || vert_align == 2 { max(6, (size * 68 + 50) / 100) } else { size };
+    let eff_y = if vert_align == 1 { y - max(1, size / 6) }
+                else if vert_align == 2 { y + size - eff_size + max(1, size / 6) }
+                else { y };
     if highlight_set {
-        let adv_est = raster::measure_canvas_text(c, txt, size, face);
+        let adv_est = raster::measure_canvas_text(c, txt, eff_size, face);
         let hx0 = max(left, x);
         let hx1 = min(right, x + adv_est);
         let hy0 = max(top, y);
@@ -355,17 +360,24 @@ fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64
             raster::fill_rect(c, hx0, hy0, hx1 - hx0, hy1 - hy0, raster::hex(highlight_rgb));
         }
     }
-    let advance = raster::draw_text_clipped(c, x, y, txt, size, ink, left, top, right, bottom,
+    let advance = raster::draw_text_clipped(c, x, eff_y, txt, eff_size, ink, left, top, right, bottom,
         (flags & 1) != 0, (flags & 2) != 0,face);
     let width = min(advance, right - x);
-    let thickness = max(1, (size + 8) / 16);
+    let thickness = max(1, (eff_size + 8) / 16);
     if (flags & 4) != 0 {
-        let underline = y + size + max(1, size / 7);
+        let underline = eff_y + eff_size + max(1, eff_size / 7);
         raster::fill_rect(c, x, max(top, underline), width,
             min(bottom, underline + thickness) - max(top, underline), ink);
+        if double_underline {
+            let u2 = underline + max(2, thickness + 1);
+            if u2 < bottom {
+                raster::fill_rect(c, x, max(top, u2), width,
+                    min(bottom, u2 + thickness) - max(top, u2), ink);
+            }
+        }
     }
     if (flags & 8) != 0 {
-        let strike = y + size * 7 / 10;
+        let strike = eff_y + eff_size * 7 / 10;
         raster::fill_rect(c, x, max(top, strike), width,
             min(bottom, strike + thickness) - max(top, strike), ink);
     }
@@ -440,6 +452,8 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
     var run_ink = ink;
     var hl_set = false;
     var hl_rgb: u32 = 0xFFF066;
+    var dbl_u = false;
+    var v_align = 0;
     var x = left;
     for stop in stops {
         let offset = line.first + stop;
@@ -448,6 +462,8 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         var next_ink = ink;
         var next_hl_set = false;
         var next_hl_rgb: u32 = 0xFFF066;
+        var next_dbl_u = false;
+        var next_v_align = 0;
         while lo < doc.spans.len && doc.spans[lo].paragraph == line.paragraph {
             let span = doc.spans[lo];
             if span.first > offset { break; }
@@ -457,12 +473,15 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
                 if span.rgb_set && !(dark && span.rgb == 0) { next_ink = raster::hex(span.rgb); }
                 next_hl_set = span.highlight_set;
                 next_hl_rgb = span.highlight_rgb;
+                next_dbl_u = span.double_underline;
+                next_v_align = span.vert_align;
                 break;
             }
             lo++;
         }
         let same_ink = (next_ink.r == run_ink.r && next_ink.g == run_ink.g && next_ink.b == run_ink.b);
-        if style == flags && face == next_face && same_ink && next_hl_set == hl_set && next_hl_rgb == hl_rgb && stop < txt.len { continue; }
+        if style == flags && face == next_face && same_ink && next_hl_set == hl_set && next_hl_rgb == hl_rgb &&
+            next_dbl_u == dbl_u && next_v_align == v_align && stop < txt.len { continue; }
         if stop > begin {
             var seg = txt[begin..stop];
             // ECMA-376 §17.3.3.31 visual parity: trim single unpreserved boundary space between CJK styled runs.
@@ -473,7 +492,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
                 seg = seg[1..];
             }
             if seg.len > 0 {
-                x += draw_document_run(c, seg, flags, face, size, run_ink, hl_set, hl_rgb, x, y, left, top, right, bottom);
+                x += draw_document_run(c, seg, flags, face, size, run_ink, hl_set, hl_rgb, x, y, left, top, right, bottom, dbl_u, v_align);
             }
         }
         flags = style;
@@ -481,6 +500,8 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         run_ink = next_ink;
         hl_set = next_hl_set;
         hl_rgb = next_hl_rgb;
+        dbl_u = next_dbl_u;
+        v_align = next_v_align;
         begin = stop;
     }
 }

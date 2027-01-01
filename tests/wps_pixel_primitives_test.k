@@ -177,4 +177,14 @@ fn test_cjk_kinsoku_and_formula_intellisense() {
     ];
     assert(raster::ttf_kern_px(kf, kbytes[..], 10, 20, 20) == -4);
     assert(raster::ttf_kern_px(kf, kbytes[..], 10, 21, 20) == 0);
+
+    // Writer double underline & superscript/subscript run rendering
+    var rc = raster::Canvas { dpr: 1, .. };
+    assert(raster::init(rc, 160, 60, raster::hex(0xFFFFFF)));
+    let _ = koffice_surface::draw_document_run(rc, "H", 4, -1, 16, raster::hex(0x111827), false, 0, 10, 16, 0, 0, 160, 60, true, 0);
+    let _ = koffice_surface::draw_document_run(rc, "2", 0, -1, 16, raster::hex(0x111827), false, 0, 26, 16, 0, 0, 160, 60, false, 2);
+    let _ = koffice_surface::draw_document_run(rc, "+", 0, -1, 16, raster::hex(0x111827), false, 0, 42, 16, 0, 0, 160, 60, false, 1);
+    // Double underline draws at y=16+16+2=34 and y=34+2=36
+    assert(raster::get_pixel(rc, 12, 34).r < 100);
+    assert(raster::get_pixel(rc, 12, 36).r < 100);
 }

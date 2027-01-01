@@ -21,6 +21,8 @@ struct Span {
     rgb: u32 = 0,
     highlight_set: bool = false,
     highlight_rgb: u32 = 0xFFF066,
+    double_underline: bool = false,
+    vert_align: i64 = 0, // 0=baseline, 1=superscript, 2=subscript
 }
 
 struct Run {
@@ -40,6 +42,8 @@ struct Run {
     rgb: u32 = 0,
     highlight_set: bool = false,
     highlight_rgb: u32 = 0xFFF066,
+    double_underline: bool = false,
+    vert_align: i64 = 0,
 }
 
 fn run_hex_nibble(ch: u8) -> i64 {
@@ -237,12 +241,25 @@ fn scan(src: const u8[:], runs: Run[>..]&, text: u8[>..]&, inherited: const u8[:
                     let hrgb, ok = parse_run_rgb(fv[..]);
                     if ok && hrgb != 0xFFFFFF { run.highlight_set = true; run.highlight_rgb = hrgb; }
                 }
+                if tag == "vertAlign" {
+                    let key = word_val_key(attrs, scope[..]);
+                    if key.len > 0 {
+                        let vv = xml_dom::get_attr(attrs, key[..]);
+                        if vv[..] == "superscript" { run.vert_align = 1; }
+                        else if vv[..] == "subscript" { run.vert_align = 2; }
+                    }
+                }
                 let bit = flag(str("w:",tag)[..]);
                 if bit != 0 {
                     if (run.seen & bit) != 0 { run.duplicate = true; }
                     run.seen |= bit;
                     let key = word_val_key(attrs,scope[..]);
-                    if key.len == 0 || enabled_value(attrs,key[..]) { run.flags |= bit; }
+                    if key.len == 0 || enabled_value(attrs,key[..]) {
+                        run.flags |= bit;
+                        if tag == "u" && key.len > 0 && xml_dom::get_attr(attrs, key[..])[..] == "double" {
+                            run.double_underline = true;
+                        }
+                    }
                 }
             }
             if opening {
@@ -272,11 +289,12 @@ fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
     for p, i in paragraphs {
         if !scan(src[p.start..p.end],runs,text,bindings[..]) { out.clear(); return false; }
         for run in runs {
-            if run.flags == 0 && run.family.len == 0 && !run.rgb_set && !run.highlight_set { continue; }
+            if run.flags == 0 && run.family.len == 0 && !run.rgb_set && !run.highlight_set && run.vert_align == 0 { continue; }
             let last = out.len - 1;
             if last >= 0 && out[last].paragraph == i+1 && out[last].flags == run.flags && out[last].family[..] == run.family[..] &&
                 out[last].rgb_set == run.rgb_set && out[last].rgb == run.rgb &&
                 out[last].highlight_set == run.highlight_set && out[last].highlight_rgb == run.highlight_rgb &&
+                out[last].double_underline == run.double_underline && out[last].vert_align == run.vert_align &&
                 out[last].first + out[last].count == run.first {
                 out[last].count += run.last-run.first;
             } else {
@@ -285,6 +303,7 @@ fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
                     flags: run.flags, family: run.family,
                     rgb_set: run.rgb_set, rgb: run.rgb,
                     highlight_set: run.highlight_set, highlight_rgb: run.highlight_rgb,
+                    double_underline: run.double_underline, vert_align: run.vert_align,
                 });
             }
         }

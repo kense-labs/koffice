@@ -4,6 +4,7 @@ namespace koffice_surface;
 import std;
 import text.unicode;
 import koffice_raster;
+import koffice_raster.shadow;
 import kgpui;
 import koffice_markdown;
 import koffice_grapheme;
@@ -91,8 +92,8 @@ fn prompt_field_render(c: raster::Canvas&, p: MarkdownPrompt, x: i64, y: i64, w:
     let pen = raster::measure_canvas_text(c,text[..end],14);
     let origin = x+6-prompt_scroll(pen,w-14);
     let right = x+w-4;
-    raster::fill_rect(c,x,y,w,32,pal.bg);
-    raster::stroke_rect(c,x,y,w,32,1,if active { pal.blue } else { pal.line_strong });
+    raster::fill_rounded_rect(c,x,y,w,32,5,pal.bg);
+    raster::stroke_rounded_rect(c,x,y,w,32,5,1,if active { pal.blue } else { pal.line_strong });
     if active && (lo < hi || f.composing) {
         let a = max(x+4,origin+raster::measure_canvas_text(c,text[..lo],14));
         let b = min(right,origin+raster::measure_canvas_text(c,text[..(if f.composing { end } else { hi })],14));
@@ -107,8 +108,9 @@ fn prompt_field_render(c: raster::Canvas&, p: MarkdownPrompt, x: i64, y: i64, w:
 
 fn md_prompt_render(c: raster::Canvas&, width: i64, height: i64, p: MarkdownPrompt, pal: kgpui_theme::Palette, en: bool) {
     let x,y,w = md_prompt_frame(width,height);
+    raster::box_shadow(c,x,y,w,218,0,6,18,raster::rgba(15,23,42,if pal.dark { 96 } else { 32 }));
     raster::fill_rounded_rect(c,x,y,w,218,10,pal.panel);
-    raster::stroke_rect(c,x,y,w,218,1,pal.line_strong);
+    raster::stroke_rounded_rect(c,x,y,w,218,10,1,pal.line_strong);
     let title = if p.kind[..] == "image" { if en { "Insert image" } else { "插入图片" } }
         else { if en { "Link" } else { "链接" } };
     raster::draw_text(c,x+18,y+15,title,16,pal.ink);

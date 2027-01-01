@@ -508,7 +508,7 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         raster::fill_rect(c, mx + 1, my + 1, mw - 1, mh_clip, bg);
     }
 
-    // 3. Paint explicit cell borders (crisp contrast over faint gridlines).
+    // 3. Paint explicit cell borders (thin / medium-thick / accounting double / dashed + diagonals).
     for row in rows {
         for col in cols {
             let st = xlsx::grid_cell_style(model, model.active_sheet, row.index, col.index);
@@ -517,10 +517,45 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                 raster::hex(0x94A3B8)
             } else { raster::hex(st.border_rgb) };
             let y1 = min(row.pos + row.size, bottom);
-            if (st.border_mask & 1) != 0 { raster::fill_rect(c, col.pos, row.pos, col.size + 1, 1, bc); }
-            if (st.border_mask & 2) != 0 { raster::fill_rect(c, col.pos + col.size, row.pos, 1, max(0, y1 - row.pos + 1), bc); }
-            if (st.border_mask & 4) != 0 && y1 <= bottom { raster::fill_rect(c, col.pos, y1, col.size + 1, 1, bc); }
-            if (st.border_mask & 8) != 0 { raster::fill_rect(c, col.pos, row.pos, 1, max(0, y1 - row.pos + 1), bc); }
+            let h_span = max(0, y1 - row.pos + 1);
+            let thick = if st.border_style == 1 { 2 } else { 1 };
+            if st.border_style == 3 {
+                if (st.border_mask & 1) != 0 {
+                    var dx = col.pos; while dx <= col.pos + col.size { raster::fill_rect(c, dx, row.pos, min(4, col.pos + col.size - dx + 1), 1, bc); dx += 7; }
+                }
+                if (st.border_mask & 4) != 0 && y1 <= bottom {
+                    var dx = col.pos; while dx <= col.pos + col.size { raster::fill_rect(c, dx, y1, min(4, col.pos + col.size - dx + 1), 1, bc); dx += 7; }
+                }
+                if (st.border_mask & 2) != 0 {
+                    var dy = row.pos; while dy < y1 { raster::fill_rect(c, col.pos + col.size, dy, 1, min(4, y1 - dy), bc); dy += 7; }
+                }
+                if (st.border_mask & 8) != 0 {
+                    var dy = row.pos; while dy < y1 { raster::fill_rect(c, col.pos, dy, 1, min(4, y1 - dy), bc); dy += 7; }
+                }
+            } else {
+                if (st.border_mask & 1) != 0 {
+                    raster::fill_rect(c, col.pos, row.pos, col.size + 1, thick, bc);
+                    if st.border_style == 2 && row.pos + 2 < y1 { raster::fill_rect(c, col.pos, row.pos + 2, col.size + 1, 1, bc); }
+                }
+                if (st.border_mask & 2) != 0 {
+                    raster::fill_rect(c, col.pos + col.size - (thick - 1), row.pos, thick, h_span, bc);
+                    if st.border_style == 2 && col.size > 3 { raster::fill_rect(c, col.pos + col.size - 2, row.pos, 1, h_span, bc); }
+                }
+                if (st.border_mask & 4) != 0 && y1 <= bottom {
+                    raster::fill_rect(c, col.pos, y1 - (thick - 1), col.size + 1, thick, bc);
+                    if st.border_style == 2 && y1 - 2 > row.pos { raster::fill_rect(c, col.pos, y1 - 2, col.size + 1, 1, bc); }
+                }
+                if (st.border_mask & 8) != 0 {
+                    raster::fill_rect(c, col.pos, row.pos, thick, h_span, bc);
+                    if st.border_style == 2 && col.size > 3 { raster::fill_rect(c, col.pos + 2, row.pos, 1, h_span, bc); }
+                }
+            }
+            if (st.border_mask & 16) != 0 && y1 > row.pos + 2 && col.size > 2 {
+                raster::draw_line(c, col.pos + 1, y1 - 1, col.pos + col.size - 1, row.pos + 1, bc);
+            }
+            if (st.border_mask & 32) != 0 && y1 > row.pos + 2 && col.size > 2 {
+                raster::draw_line(c, col.pos + 1, row.pos + 1, col.pos + col.size - 1, y1 - 1, bc);
+            }
         }
     }
 
