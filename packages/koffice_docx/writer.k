@@ -135,6 +135,7 @@ struct DocBlock {
     border_bottom_set: bool = false,
     border_bottom_rgb: u32 = 0xCBD5E1,
     border_bottom_double: bool = false,
+    border_bottom_px: i64 = 1,
     border_top_set: bool = false,
     border_top_rgb: u32 = 0xCBD5E1,
     border_right_set: bool = false,

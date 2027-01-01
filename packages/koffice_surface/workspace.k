@@ -452,7 +452,7 @@ fn read_xlsx(book: const opc::Book&, sheet: xlsx::SpreadsheetModel&, calc: formu
         let src = opc::read(book, part);
         if src.len == 0 || !xlsx_io::read_cells(src, calc, i, sst, false, true, manual) ||
            !xlsx_io::read_dimensions(src,sheet,i,styles[..]) ||
-           !xlsx_io::read_sheet_visuals(src,sheet,i,cell_styles[..]) { return false; }
+           !xlsx_io::read_sheet_visuals(src,sheet,i,cell_styles[..],theme_pal) { return false; }
         xlsx_io::read_sheet_extras(book, part, src, sheet, i, dxfs[..]);
         var extent = 0;
         for n in sheet.measured_cells..calc.cells.len { extent = max(extent,calc.cells[n].col+1); }

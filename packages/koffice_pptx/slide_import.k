@@ -476,12 +476,24 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
                         if !first_ok { c1 = packed; first_ok = true; }
                         c2 = packed;
                     }
+                } else if name(t, k) == "gs" {
+                    let srgb, sok = resolve_scheme_rgb(t, k, deck.master.clr_scheme);
+                    if sok {
+                        if !first_ok { c1 = srgb; first_ok = true; }
+                        c2 = srgb;
+                    }
                 }
             }
             if first_ok {
                 deck.elements[at].fill_rgb = c1;
                 deck.elements[at].fill_rgb2 = c2;
                 deck.elements[at].fill_gradient = (c1 != c2);
+                let lin_n = child(t, gf, "lin");
+                if lin_n >= 0 {
+                    let deg = ((number(t, lin_n, "ang", 5400000.0) / 60000.0) as i64) % 180;
+                    let norm_deg = if deg < 0 { deg + 180 } else { deg };
+                    if norm_deg < 45 || norm_deg > 135 { deck.elements[at].fill_grad_horiz = true; }
+                }
             }
         }
     }

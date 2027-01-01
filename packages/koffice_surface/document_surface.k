@@ -1078,9 +1078,10 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 if bby >= top && bby + 3 < bottom {
                     let bbc = raster::hex(b.border_bottom_rgb);
                     let red_hdr = b.border_bottom_rgb == 0xFF0000 || b.border_bottom_rgb == 0xCC0000 || b.border_bottom_rgb == 0xC00000;
-                    raster::fill_rect(c, g.left, bby, right - g.left, if red_hdr { 2 } else { 1 }, bbc);
+                    let b_thick = max(b.border_bottom_px, if red_hdr { 2 } else { 1 });
+                    raster::fill_rect(c, g.left, bby, right - g.left, b_thick, bbc);
                     if b.border_bottom_double {
-                        raster::fill_rect(c, g.left, bby + (if red_hdr { 4 } else { 3 }), right - g.left, 1, bbc);
+                        raster::fill_rect(c, g.left, bby + b_thick + 2, right - g.left, 1, bbc);
                     }
                 }
             }

@@ -657,6 +657,9 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
                 let bc = word_attr_any(be, "color");
                 let brgb, bok = parse_doc_rgb(bc[..]);
                 if bok { doc.blocks[index].border_bottom_rgb = brgb; }
+                let bsz_s = word_attr_any(be, "sz");
+                let bsz, bsz_ok = parse_int(trim(bsz_s[..]));
+                if bsz_ok && bsz > 0 { doc.blocks[index].border_bottom_px = clamp((bsz + 3) / 6, 1, 6); }
             }
         }
     }

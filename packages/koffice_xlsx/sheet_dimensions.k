@@ -499,17 +499,17 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&,
 }
 
 fn read_sheet_visuals(src: const u8[:], model: xlsx::SpreadsheetModel&, sheet: i64,
-    styles: const xlsx::GridCellStyle[:]) -> bool {
+    styles: const xlsx::GridCellStyle[:],
+    theme_pal: const u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47]) -> bool {
     if styles.len > 0 { model.default_style = styles[0]; }
-    // Parse <sheetPr><tabColor rgb="..."/></sheetPr> for WPS/Excel colored sheet tabs
+    // Parse <sheetPr><tabColor rgb|theme|indexed="..."/></sheetPr> for WPS/Excel colored sheet tabs
     if find(src, "tabColor") >= 0 {
         var spsp: xml_dom::Span[>..] = [];
         if xml_dom::find_spans_at_depth(src, "sheetPr", 2, spsp) && spsp.len > 0 {
             let spr = src[spsp[0].start..spsp[0].end];
             var tcsp: xml_dom::Span[>..] = [];
             if xml_dom::find_spans_at_depth(spr, "tabColor", 2, tcsp) && tcsp.len > 0 {
-                let cv = ooxml::element_attr(spr[tcsp[0].start..tcsp[0].end], "rgb");
-                let trgb, tok = parse_argb_rgb(cv[..]);
+                let trgb, tok = resolve_xlsx_color(spr[tcsp[0].start..tcsp[0].end], theme_pal);
                 if tok {
                     model.tab_colors.push(xlsx::SheetTabColor { sheet: sheet, rgb: trgb });
                 }

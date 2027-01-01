@@ -99,6 +99,7 @@ struct SlideElement {
     fill_rgb: u32 = 0xF5F5F5,
     fill_alpha: i64 = 255,
     fill_gradient: bool = false,
+    fill_grad_horiz: bool = false,
     fill_rgb2: u32 = 0xFFFFFF,
     stroke_set: bool = false,
     stroke_rgb: u32 = 0x94A3B8,

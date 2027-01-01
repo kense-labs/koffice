@@ -357,7 +357,7 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 if el.has_shadow && w >= 300 {
                     raster::box_shadow_clipped(c, ex, ey, bw, bh, 0, 4, 12, raster::rgba(15, 23, 42, 40), x, y, x + w, y + h);
                 }
-                raster::fill_rect_gradient(c, ex, ey, bw, bh, fill_c, raster::hex(el.fill_rgb2), true);
+                raster::fill_rect_gradient(c, ex, ey, bw, bh, fill_c, raster::hex(el.fill_rgb2), !el.fill_grad_horiz);
                 if do_stroke { raster::stroke_rect(c, ex, ey, bw, bh, sw_i, sc_rgb); }
             } else {
                 if draw_fill && el.has_shadow && w >= 300 {
