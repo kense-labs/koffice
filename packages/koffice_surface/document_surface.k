@@ -1080,7 +1080,16 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             if b.border_top_set && line.first == 0 && right > g.left + 8 {
                 let bty = by - 2;
                 if bty >= top && bty < bottom {
-                    raster::fill_rect(c, g.left, bty, right - g.left, 1, raster::hex(b.border_top_rgb));
+                    let btc = raster::hex(b.border_top_rgb);
+                    if b.border_top_dashed {
+                        var dx = g.left;
+                        while dx < right {
+                            raster::fill_rect(c, dx, bty, min(6, right - dx), 1, btc);
+                            dx += 10;
+                        }
+                    } else {
+                        raster::fill_rect(c, g.left, bty, right - g.left, 1, btc);
+                    }
                 }
             }
             // Paragraph bottom border (<w:pBdr><w:bottom>, e.g. GB/T 9704 red-header divider or resume rule)
@@ -1090,9 +1099,17 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     let bbc = raster::hex(b.border_bottom_rgb);
                     let red_hdr = b.border_bottom_rgb == 0xFF0000 || b.border_bottom_rgb == 0xCC0000 || b.border_bottom_rgb == 0xC00000;
                     let b_thick = max(b.border_bottom_px, if red_hdr { 2 } else { 1 });
-                    raster::fill_rect(c, g.left, bby, right - g.left, b_thick, bbc);
-                    if b.border_bottom_double {
-                        raster::fill_rect(c, g.left, bby + b_thick + 2, right - g.left, 1, bbc);
+                    if b.border_bottom_dashed {
+                        var dx = g.left;
+                        while dx < right {
+                            raster::fill_rect(c, dx, bby, min(6, right - dx), b_thick, bbc);
+                            dx += 10;
+                        }
+                    } else {
+                        raster::fill_rect(c, g.left, bby, right - g.left, b_thick, bbc);
+                        if b.border_bottom_double {
+                            raster::fill_rect(c, g.left, bby + b_thick + 2, right - g.left, 1, bbc);
+                        }
                     }
                 }
             }

@@ -572,7 +572,50 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
         if starts_with(target[..],"ppt/charts/") {
             read_columns(opc::read(book,target[..]),deck,at);
         }
-    } else if kind != pptx::ELEM_TABLE {
+    } else if kind == pptx::ELEM_TABLE {
+        let tbl_n = child(t, i, "tbl", true);
+        if tbl_n >= 0 {
+            let tg = child(t, tbl_n, "tblGrid");
+            if tg >= 0 {
+                var gc = tg + 1;
+                var ci = 0;
+                while gc < t.nodes[tg].next && ci < 12 {
+                    if name(t, gc) == "gridCol" {
+                        let gw = (number(t, gc, "w", 0.0) / EMU) as i64;
+                        if gw > 0 {
+                            deck.elements[at].tbl_col_weights[ci] = gw;
+                            deck.elements[at].tbl_col_sum += gw;
+                        }
+                        ci++;
+                    }
+                    gc = t.nodes[gc].next;
+                }
+            }
+            var tr = tbl_n + 1;
+            var r_idx = 0;
+            while tr < t.nodes[tbl_n].next {
+                if name(t, tr) == "tr" {
+                    var tc = tr + 1;
+                    var ci = 0;
+                    while tc < t.nodes[tr].next && ci < 12 {
+                        if name(t, tc) == "tc" {
+                            let ppr_c = child(t, tc, "pPr", true);
+                            if ppr_c >= 0 {
+                                let al_c = attr(t, ppr_c, "algn");
+                                if al_c[..] == "ctr" { deck.elements[at].tbl_col_align[ci] = 1; }
+                                else if al_c[..] == "r" { deck.elements[at].tbl_col_align[ci] = 2; }
+                            }
+                            ci++;
+                        }
+                        tc = t.nodes[tc].next;
+                    }
+                    r_idx++;
+                    if r_idx >= 2 { break; }
+                }
+                tr = t.nodes[tr].next;
+            }
+        }
+    } else {
         let tx_body = child(t, i, "txBody");
         let body_pr = child(t, tx_body, "bodyPr");
         let v_anc = attr(t, body_pr, "anchor");

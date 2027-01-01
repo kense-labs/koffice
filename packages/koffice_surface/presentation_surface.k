@@ -180,15 +180,35 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 var cols_n = 1;
                 for ch in row_s { if ch == '\t' { cols_n++; } }
                 let cw = max(1, bw / cols_n);
+                var col_x: i64[13] = [0; 13];
+                col_x[0] = ex;
+                var acc_x = ex;
+                for ci in min(cols_n, 12) {
+                    let w_ci = if el.tbl_col_sum > 0 && el.tbl_col_weights[ci] > 0 {
+                        max(1, (bw * el.tbl_col_weights[ci] + el.tbl_col_sum / 2) / el.tbl_col_sum)
+                    } else { cw };
+                    acc_x += w_ci;
+                    col_x[ci + 1] = min(ex + bw, acc_x);
+                }
                 var c_i = 0;
                 var c_start = 0;
                 for cp in row_s.len + 1 {
                     if cp < row_s.len && row_s[cp] != '\t' { continue; }
-                    let cx = ex + c_i * cw;
-                    let cell_w = if c_i + 1 == cols_n { max(1, ex + bw - cx) } else { cw };
+                    let cx = if c_i < 12 { col_x[c_i] } else { ex + c_i * cw };
+                    let cell_w = if c_i + 1 == cols_n { max(1, ex + bw - cx) }
+                                 else if c_i < 12 { max(1, col_x[c_i + 1] - cx) }
+                                 else { cw };
                     raster::stroke_rect(c, cx, ry, cell_w, rh, 1, raster::hex(0xCBD5E1));
                     let ink = if r_i == 0 { if hdr_dark { raster::hex(0xFFFFFF) } else { raster::hex(0x1E293B) } } else { raster::hex(0x1E293B) };
-                    raster::draw_text_clipped(c, cx + 4, ry + max(1, (rh - fsz) / 2), row_s[c_start..cp],
+                    let cell_s = row_s[c_start..cp];
+                    let col_al = if c_i < 12 { el.tbl_col_align[c_i] } else { 0 };
+                    var tx_t = cx + 4;
+                    if col_al == 1 || col_al == 2 {
+                        let tw_t = raster::measure_canvas_text(c, cell_s, fsz);
+                        let avail_t = max(0, cell_w - 8);
+                        tx_t = cx + 4 + (if col_al == 1 { max(0, (avail_t - tw_t) / 2) } else { max(0, avail_t - tw_t) });
+                    }
+                    raster::draw_text_clipped(c, tx_t, ry + max(1, (rh - fsz) / 2), cell_s,
                         fsz, ink, cx + 2, ry + 1, cx + cell_w - 2, ry + rh - 1, r_i == 0, false);
                     c_i++;
                     c_start = cp + 1;

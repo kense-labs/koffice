@@ -412,6 +412,28 @@ fn apply_cond_formats(model: const xlsx::SpreadsheetModel&, calc: const formula:
     }
 }
 
+fn cf_range_bounds(calc: const formula::Workbook&, sheet: i64, r0: i64, c0: i64, r1: i64, c1: i64) -> f64, f64, bool {
+    var min_v = 0.0;
+    var max_v = 0.0;
+    var found = false;
+    var scanned = 0;
+    for r in r0..r1 + 1 {
+        for col in c0..c1 + 1 {
+            if scanned >= 256 { return min_v, max_v, found; }
+            scanned++;
+            let idx = formula::find_cell(calc, sheet, r, col);
+            if idx < 0 || calc.cells[idx].cached.kind != formula::VAL_NUMBER { continue; }
+            let v = calc.cells[idx].cached.num;
+            if !found { min_v = v; max_v = v; found = true; }
+            else {
+                if v < min_v { min_v = v; }
+                if v > max_v { max_v = v; }
+            }
+        }
+    }
+    return min_v, max_v, found;
+}
+
 fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpui_theme::Palette,
     spec: SpreadsheetSurfaceSpec, model: const xlsx::SpreadsheetModel&, calc: const formula::Workbook&) {
     let top = lo.workspace.y + kgpui_theme::FORMULA_BAR_HEIGHT;
@@ -487,9 +509,16 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                         if cf.sheet != model.active_sheet { continue; }
                         if row.index < cf.r0 || row.index > cf.r1 || col.index < cf.c0 || col.index > cf.c1 { continue; }
                         let denom = if cf.threshold > 0.0 { cf.threshold } else { 100.0 };
-                        let frac = clamp(cval / denom, 0.0, 1.0);
+                        let r_min, r_max, r_ok = cf_range_bounds(calc, model.active_sheet, cf.r0, cf.c0, cf.r1, cf.c1);
+                        let frac = if r_ok && r_max > r_min {
+                            clamp((cval - r_min) / (r_max - r_min), 0.0, 1.0)
+                        } else {
+                            clamp(cval / denom, 0.0, 1.0)
+                        };
                         if cf.kind == xlsx::CF_DATA_BAR {
-                            let mag_frac = clamp(abs(cval) / denom, 0.0, 1.0);
+                            let max_abs = max(abs(r_min), abs(r_max));
+                            let bar_denom = if r_ok && r_max > r_min && max_abs > 0.0 { max_abs } else { denom };
+                            let mag_frac = clamp(abs(cval) / bar_denom, 0.0, 1.0);
                             let bw = trunc(((col.size - 6) as f64) * mag_frac) as i64;
                             let bh = min(row.pos + row.size - 3, bottom - 2) - (row.pos + 3);
                             if bw >= 2 && bh >= 4 {
