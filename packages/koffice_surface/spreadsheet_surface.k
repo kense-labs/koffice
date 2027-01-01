@@ -500,12 +500,22 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                             }
                             break;
                         } else if cf.kind == xlsx::CF_COLOR_SCALE {
-                            let pos_i = clamp(trunc(frac * 100.0 + 0.5) as i64, 0, 100);
-                            let base_c = if pal.dark { raster::hex(0x1f2937) } else { raster::hex(0xFFFBEB) };
-                            let hi_c = raster::hex(cf.fill_rgb);
-                            let cr = raster::lerp_channel(base_c.r, hi_c.r, pos_i, 100);
-                            let cg = raster::lerp_channel(base_c.g, hi_c.g, pos_i, 100);
-                            let cb = raster::lerp_channel(base_c.b, hi_c.b, pos_i, 100);
+                            let lo_c = if pal.dark { raster::hex(0x7F1D1D) } else { raster::hex(0xF8696B) };
+                            let mid_c = if pal.dark { raster::hex(0x713F12) } else { raster::hex(0xFFEB84) };
+                            let hi_c = if pal.dark { raster::hex(0x14532D) } else { raster::hex(0x63BE7B) };
+                            var c0 = lo_c;
+                            var c1 = mid_c;
+                            var seg_p = 0;
+                            if frac < 0.5 {
+                                seg_p = clamp(trunc(frac * 200.0 + 0.5) as i64, 0, 100);
+                            } else {
+                                c0 = mid_c;
+                                c1 = hi_c;
+                                seg_p = clamp(trunc((frac - 0.5) * 200.0 + 0.5) as i64, 0, 100);
+                            }
+                            let cr = raster::lerp_channel(c0.r, c1.r, seg_p, 100);
+                            let cg = raster::lerp_channel(c0.g, c1.g, seg_p, 100);
+                            let cb = raster::lerp_channel(c0.b, c1.b, seg_p, 100);
                             let fy = row.pos + 1;
                             let fh = min(row.pos + row.size, bottom) - fy;
                             if fh > 0 && col.size > 1 {

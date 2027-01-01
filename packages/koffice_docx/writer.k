@@ -154,6 +154,8 @@ struct DocTableMeta {
     row_heights: i64[32] = [0; 32],
     row_height_sum: i64 = 0,
     hide_inside_v: bool = false,
+    width_pct: i64 = 100,
+    tbl_align: i64 = 0, // 0=left, 1=center, 2=right
 }
 
 struct DocTableCell {

@@ -446,6 +446,11 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
         else if prst[..] == "star5" { deck.elements[at].shape_geom = 6; }
         else if prst[..] == "homePlate" || prst[..] == "pentagon" || prst[..] == "chevron" { deck.elements[at].shape_geom = 7; }
         else if prst[..] == "wedgeRoundRectCallout" || prst[..] == "wedgeRectCallout" || prst[..] == "callout1" || prst[..] == "callout2" { deck.elements[at].shape_geom = 8; }
+        else if prst[..] == "leftArrow" { deck.elements[at].shape_geom = 9; }
+        else if prst[..] == "upArrow" { deck.elements[at].shape_geom = 10; }
+        else if prst[..] == "downArrow" { deck.elements[at].shape_geom = 11; }
+        else if prst[..] == "hexagon" { deck.elements[at].shape_geom = 12; }
+        else if prst[..] == "parallelogram" || prst[..] == "flowChartInputOutput" { deck.elements[at].shape_geom = 13; }
     }
     if kind == pptx::ELEM_LINE {
         let ln_node = child(t, i, "ln", true);

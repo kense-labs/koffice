@@ -895,7 +895,10 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             draw_math_block(c, txt, size, block_ink, g.left, by, top, right, bottom);
         } else if table && b.table_id >= 0 && b.table_id < doc.tables.len {
             let meta = doc.tables[b.table_id];
-            let tw = max(1, right - g.left);
+            let full_tw = max(1, right - g.left);
+            let tw = max(min(full_tw, 48), (full_tw * clamp(meta.width_pct, 20, 100)) / 100);
+            let t_left = g.left + (if meta.tbl_align == 1 { (full_tw - tw) / 2 } else if meta.tbl_align == 2 { full_tw - tw } else { 0 });
+            let t_right = t_left + tw;
             let rows_n = max(1, meta.rows);
             let cols_n = max(1, meta.cols);
             let row_h = max(20, bh / rows_n);
@@ -916,13 +919,13 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             let use_weights = meta.col_weight_sum > 0 && cols_n <= 16;
             var w_acc = 0;
             for ci in min(cols_n, 16) + 1 {
-                if ci == cols_n { col_x[ci] = g.left + tw; }
+                if ci == cols_n { col_x[ci] = t_right; }
                 else if use_weights {
-                    col_x[ci] = g.left + (tw * w_acc) / meta.col_weight_sum;
+                    col_x[ci] = t_left + (tw * w_acc) / meta.col_weight_sum;
                     let cw_i = if meta.col_weights[ci] > 0 { meta.col_weights[ci] } else { max(1, meta.col_weight_sum / cols_n) };
                     w_acc += cw_i;
                 } else {
-                    col_x[ci] = g.left + ci * cw;
+                    col_x[ci] = t_left + ci * cw;
                 }
             }
             let bdr_clr = raster::hex(meta.border_rgb);
@@ -935,9 +938,9 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 let rh = if span_r == rows_n { max(row_h, by + bh - ry) }
                          else if span_r <= 32 { max(18, row_y[span_r] - ry) }
                          else { (span_r - cell.row) * row_h };
-                let cx = if cell.col < 16 { col_x[cell.col] } else { g.left + cell.col * cw };
+                let cx = if cell.col < 16 { col_x[cell.col] } else { t_left + cell.col * cw };
                 let span_end = min(cols_n, cell.col + max(1, cell.col_span));
-                let cell_w = if span_end == cols_n { max(1, right - cx) }
+                let cell_w = if span_end == cols_n { max(1, t_right - cx) }
                              else if span_end <= 16 { max(1, col_x[span_end] - cx) }
                              else { (span_end - cell.col) * cw };
                 let cy0 = max(top, ry);
@@ -1009,11 +1012,12 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 }
             }
             // Crisp top, header-divider & bottom outer table borders
-            raster::fill_rect(c, g.left, by, tw, 2, out_clr);
-            if rows_n >= 2 && by + row_h < bottom {
-                raster::fill_rect(c, g.left, by + row_h, tw, 1, out_clr);
+            raster::fill_rect(c, t_left, by, tw, 2, out_clr);
+            let hdr_div_y = if use_rh && rows_n >= 2 { row_y[1] } else { by + row_h };
+            if rows_n >= 2 && hdr_div_y < bottom {
+                raster::fill_rect(c, t_left, hdr_div_y, tw, 1, out_clr);
             }
-            raster::fill_rect(c, g.left, by + bh - 1, tw, 2, out_clr);
+            raster::fill_rect(c, t_left, by + bh - 1, tw, 2, out_clr);
         } else if table {
             let tw = right - g.left;
             // Render structured tab/newline delimited tables as real grid cells.

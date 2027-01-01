@@ -352,7 +352,73 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(tail, x0 + w_f * 0.36, y0 + bh_f - 1.0);
                 raster::path_line_to(tail, x0 + w_f * 0.14, y0 + (bh as f64));
                 raster::path_close(tail);
-                raster::fill_path(c, tail, fill_c, raster::FILL_NONZERO);
+                if draw_fill { raster::fill_path(c, tail, fill_c, raster::FILL_NONZERO); }
+            } else if el.shape_geom == 9 && bw >= 12 && bh >= 8 {
+                var ap = raster::Path2D { .. };
+                let x0 = ex as f64; let y0 = ey as f64;
+                let w_f = bw as f64; let h_f = bh as f64;
+                raster::path_move_to(ap, x0, y0 + h_f * 0.5);
+                raster::path_line_to(ap, x0 + w_f * 0.38, y0);
+                raster::path_line_to(ap, x0 + w_f * 0.38, y0 + h_f * 0.28);
+                raster::path_line_to(ap, x0 + w_f, y0 + h_f * 0.28);
+                raster::path_line_to(ap, x0 + w_f, y0 + h_f * 0.72);
+                raster::path_line_to(ap, x0 + w_f * 0.38, y0 + h_f * 0.72);
+                raster::path_line_to(ap, x0 + w_f * 0.38, y0 + h_f);
+                raster::path_close(ap);
+                if draw_fill { raster::fill_path(c, ap, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, ap, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
+            } else if el.shape_geom == 10 && bw >= 8 && bh >= 12 {
+                var ap = raster::Path2D { .. };
+                let x0 = ex as f64; let y0 = ey as f64;
+                let w_f = bw as f64; let h_f = bh as f64;
+                raster::path_move_to(ap, x0 + w_f * 0.5, y0);
+                raster::path_line_to(ap, x0 + w_f, y0 + h_f * 0.38);
+                raster::path_line_to(ap, x0 + w_f * 0.72, y0 + h_f * 0.38);
+                raster::path_line_to(ap, x0 + w_f * 0.72, y0 + h_f);
+                raster::path_line_to(ap, x0 + w_f * 0.28, y0 + h_f);
+                raster::path_line_to(ap, x0 + w_f * 0.28, y0 + h_f * 0.38);
+                raster::path_line_to(ap, x0, y0 + h_f * 0.38);
+                raster::path_close(ap);
+                if draw_fill { raster::fill_path(c, ap, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, ap, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
+            } else if el.shape_geom == 11 && bw >= 8 && bh >= 12 {
+                var ap = raster::Path2D { .. };
+                let x0 = ex as f64; let y0 = ey as f64;
+                let w_f = bw as f64; let h_f = bh as f64;
+                raster::path_move_to(ap, x0 + w_f * 0.28, y0);
+                raster::path_line_to(ap, x0 + w_f * 0.72, y0);
+                raster::path_line_to(ap, x0 + w_f * 0.72, y0 + h_f * 0.62);
+                raster::path_line_to(ap, x0 + w_f, y0 + h_f * 0.62);
+                raster::path_line_to(ap, x0 + w_f * 0.5, y0 + h_f);
+                raster::path_line_to(ap, x0, y0 + h_f * 0.62);
+                raster::path_line_to(ap, x0 + w_f * 0.28, y0 + h_f * 0.62);
+                raster::path_close(ap);
+                if draw_fill { raster::fill_path(c, ap, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, ap, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
+            } else if el.shape_geom == 12 && bw >= 12 && bh >= 10 {
+                var hp = raster::Path2D { .. };
+                let x0 = ex as f64; let y0 = ey as f64;
+                let w_f = bw as f64; let h_f = bh as f64;
+                raster::path_move_to(hp, x0 + w_f * 0.25, y0);
+                raster::path_line_to(hp, x0 + w_f * 0.75, y0);
+                raster::path_line_to(hp, x0 + w_f, y0 + h_f * 0.5);
+                raster::path_line_to(hp, x0 + w_f * 0.75, y0 + h_f);
+                raster::path_line_to(hp, x0 + w_f * 0.25, y0 + h_f);
+                raster::path_line_to(hp, x0, y0 + h_f * 0.5);
+                raster::path_close(hp);
+                if draw_fill { raster::fill_path(c, hp, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, hp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
+            } else if el.shape_geom == 13 && bw >= 12 && bh >= 8 {
+                var pp = raster::Path2D { .. };
+                let x0 = ex as f64; let y0 = ey as f64;
+                let w_f = bw as f64; let h_f = bh as f64;
+                raster::path_move_to(pp, x0 + w_f * 0.2, y0);
+                raster::path_line_to(pp, x0 + w_f, y0);
+                raster::path_line_to(pp, x0 + w_f * 0.8, y0 + h_f);
+                raster::path_line_to(pp, x0, y0 + h_f);
+                raster::path_close(pp);
+                if draw_fill { raster::fill_path(c, pp, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, pp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.fill_gradient {
                 if el.has_shadow && w >= 300 {
                     raster::box_shadow_clipped(c, ex, ey, bw, bh, 0, 4, 12, raster::rgba(15, 23, 42, 40), x, y, x + w, y + h);

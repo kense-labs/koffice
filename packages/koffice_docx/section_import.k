@@ -826,6 +826,20 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
     var kids: xml_dom::Span[>..] = [];
     if xml_dom::find_spans_at_depth(tbl_xml, "tblPr", 2, tprs) && tprs.len > 0 {
         let tpr = tbl_xml[tprs[0].start..tprs[0].end];
+        if xml_dom::find_spans_at_depth(tpr, "tblW", 2, kids) && kids.len > 0 {
+            let tw_el = tpr[kids[0].start..kids[0].end];
+            let tw_type = word_attr_any(tw_el, "type");
+            let tw_v, tw_ok = parse_int(trim(word_attr_any(tw_el, "w")[..]));
+            if tw_ok && tw_v > 0 {
+                if tw_type[..] == "pct" { meta.width_pct = clamp((tw_v + 25) / 50, 20, 100); }
+                else if tw_type[..] == "dxa" { meta.width_pct = clamp((tw_v * 100 + 4513) / 9026, 20, 100); }
+            }
+        }
+        if xml_dom::find_spans_at_depth(tpr, "jc", 2, kids) && kids.len > 0 {
+            let jv = word_attr_any(tpr[kids[0].start..kids[0].end], "val");
+            if jv[..] == "center" { meta.tbl_align = 1; }
+            else if jv[..] == "right" || jv[..] == "end" { meta.tbl_align = 2; }
+        }
         if xml_dom::find_spans_at_depth(tpr, "tblBorders", 2, bdrs) && bdrs.len > 0 {
             let bdr = tpr[bdrs[0].start..bdrs[0].end];
             if xml_dom::find_spans_at_depth(bdr, "top", 2, kids) && kids.len > 0 {
