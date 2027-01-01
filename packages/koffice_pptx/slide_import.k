@@ -218,7 +218,42 @@ fn inherited(places: const Placeholder[:], ph: Placeholder) -> Box {
     return by_type;
 }
 
-fn run_style(t: Tree, props: i64, base: pptx::SlideTextRun, end: i64) -> pptx::SlideTextRun {
+fn resolve_scheme_rgb(t: Tree, sf_node: i64, clr_scheme: const u32[6]) -> u32, bool {
+    if sf_node < 0 { return 0, false; }
+    let sc_node = child(t, sf_node, "schemeClr");
+    if sc_node < 0 { return 0, false; }
+    let sc_val = attr(t, sc_node, "val");
+    var base_rgb: u32 = 0xDCE6FB;
+    if sc_val[..] == "accent1" { base_rgb = clr_scheme[0]; }
+    else if sc_val[..] == "accent2" { base_rgb = clr_scheme[1]; }
+    else if sc_val[..] == "accent3" { base_rgb = clr_scheme[2]; }
+    else if sc_val[..] == "accent4" { base_rgb = clr_scheme[3]; }
+    else if sc_val[..] == "accent5" { base_rgb = clr_scheme[4]; }
+    else if sc_val[..] == "accent6" { base_rgb = clr_scheme[5]; }
+    else if sc_val[..] == "dk1" { base_rgb = 0x1E293B; }
+    else if sc_val[..] == "lt1" { base_rgb = 0xFFFFFF; }
+    else { return 0, false; }
+    var cr = ((base_rgb >> 16) & 0xFF) as i64;
+    var cg = ((base_rgb >> 8) & 0xFF) as i64;
+    var cb = (base_rgb & 0xFF) as i64;
+    let tint_n = child(t, sc_node, "tint");
+    if tint_n >= 0 {
+        let tv = clamp((number(t, tint_n, "val", 100000.0) / 1000.0) as i64, 0, 100);
+        cr = cr + ((255 - cr) * (100 - tv) + 50) / 100;
+        cg = cg + ((255 - cg) * (100 - tv) + 50) / 100;
+        cb = cb + ((255 - cb) * (100 - tv) + 50) / 100;
+    }
+    let shade_n = child(t, sc_node, "shade");
+    if shade_n >= 0 {
+        let sv = clamp((number(t, shade_n, "val", 100000.0) / 1000.0) as i64, 0, 100);
+        cr = (cr * sv + 50) / 100;
+        cg = (cg * sv + 50) / 100;
+        cb = (cb * sv + 50) / 100;
+    }
+    return ((clamp(cr, 0, 255) << 16) | (clamp(cg, 0, 255) << 8) | clamp(cb, 0, 255)) as u32, true;
+}
+
+fn run_style(t: Tree, props: i64, base: pptx::SlideTextRun, end: i64, clr_scheme: const u32[6]) -> pptx::SlideTextRun {
     var style = base;
     style.end = end;
     if props < 0 { return style; }
@@ -229,13 +264,19 @@ fn run_style(t: Tree, props: i64, base: pptx::SlideTextRun, end: i64) -> pptx::S
     let italic = attr(t,props,"i");
     style.bold = bold[..] == "1" || bold[..] == "true";
     style.italic = italic[..] == "1" || italic[..] == "true";
-    let color = attr(t,child(t,child(t,props,"solidFill"),"srgbClr"),"val");
+    let sf = child(t,props,"solidFill");
+    let color = attr(t,child(t,sf,"srgbClr"),"val");
     let r,g,b,solid = ooxml_issues::parse_rgb_hex(color[..]);
-    style.rgb = if solid { ((r << 16) | (g << 8) | b) as u32 } else { 0x172033 };
+    if solid { style.rgb = ((r << 16) | (g << 8) | b) as u32; }
+    else {
+        let sc_rgb, sc_ok = resolve_scheme_rgb(t, sf, clr_scheme);
+        style.rgb = if sc_ok { sc_rgb } else { 0x172033 };
+    }
     return style;
 }
 
-fn shape_text(t: Tree, body: i64, text: u8[>..]&, runs: pptx::SlideTextRun[>..]&) -> bool {
+fn shape_text(t: Tree, body: i64, text: u8[>..]&, runs: pptx::SlideTextRun[>..]&,
+              clr_scheme: const u32[6] = [0x2563EB, 0xEA580C, 0x64748B, 0xEAB308, 0x0EA5E9, 0x16A34A]) -> bool {
     if body < 0 { return true; }
     var count = 0;
     var i = body + 1;
@@ -265,7 +306,7 @@ fn shape_text(t: Tree, body: i64, text: u8[>..]&, runs: pptx::SlideTextRun[>..]&
                     if line.len > 0 {
                         text.append(line[..]);
                         let rp = child(t,j,"rPr");
-                        let style = run_style(t,if rp >= 0 { rp } else { defaults },base,text.len);
+                        let style = run_style(t,if rp >= 0 { rp } else { defaults },base,text.len,clr_scheme);
                         if runs.len == 0 { base = style; }
                         runs.push(style);
                     }
@@ -302,41 +343,6 @@ fn table_text(t: Tree, table: i64, text: u8[>..]&) -> bool {
     return true;
 }
 
-fn resolve_scheme_rgb(t: Tree, sf_node: i64, clr_scheme: const u32[6]) -> u32, bool {
-    if sf_node < 0 { return 0, false; }
-    let sc_node = child(t, sf_node, "schemeClr");
-    if sc_node < 0 { return 0, false; }
-    let sc_val = attr(t, sc_node, "val");
-    var base_rgb: u32 = 0xDCE6FB;
-    if sc_val[..] == "accent1" { base_rgb = clr_scheme[0]; }
-    else if sc_val[..] == "accent2" { base_rgb = clr_scheme[1]; }
-    else if sc_val[..] == "accent3" { base_rgb = clr_scheme[2]; }
-    else if sc_val[..] == "accent4" { base_rgb = clr_scheme[3]; }
-    else if sc_val[..] == "accent5" { base_rgb = clr_scheme[4]; }
-    else if sc_val[..] == "accent6" { base_rgb = clr_scheme[5]; }
-    else if sc_val[..] == "dk1" { base_rgb = 0x1E293B; }
-    else if sc_val[..] == "lt1" { base_rgb = 0xFFFFFF; }
-    else { return 0, false; }
-    var cr = ((base_rgb >> 16) & 0xFF) as i64;
-    var cg = ((base_rgb >> 8) & 0xFF) as i64;
-    var cb = (base_rgb & 0xFF) as i64;
-    let tint_n = child(t, sc_node, "tint");
-    if tint_n >= 0 {
-        let tv = clamp((number(t, tint_n, "val", 100000.0) / 1000.0) as i64, 0, 100);
-        cr = cr + ((255 - cr) * (100 - tv) + 50) / 100;
-        cg = cg + ((255 - cg) * (100 - tv) + 50) / 100;
-        cb = cb + ((255 - cb) * (100 - tv) + 50) / 100;
-    }
-    let shade_n = child(t, sc_node, "shade");
-    if shade_n >= 0 {
-        let sv = clamp((number(t, shade_n, "val", 100000.0) / 1000.0) as i64, 0, 100);
-        cr = (cr * sv + 50) / 100;
-        cg = (cg * sv + 50) / 100;
-        cb = (cb * sv + 50) / 100;
-    }
-    return ((clamp(cr, 0, 255) << 16) | (clamp(cg, 0, 255) << 8) | clamp(cb, 0, 255)) as u32, true;
-}
-
 fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapping, places: const Placeholder[:],
     deck: pptx::PresentationDeck&, slide: i64) -> bool {
     let tag = name(t,i);
@@ -367,7 +373,7 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
             if !table_text(t,table,text) { return false; }
         } else if child(t,i,"chart",true) >= 0 { kind = pptx::ELEM_CHART; }
     } else {
-        if !shape_text(t,child(t,i,"txBody"),text,runs) { return false; }
+        if !shape_text(t,child(t,i,"txBody"),text,runs,deck.master.clr_scheme) { return false; }
         let geom = attr(t,child(t,props,"prstGeom"),"prst");
         let tx = attr(t,child(t,i,"cNvSpPr",true),"txBox");
         let ph_type = attr(t,ph,"type");

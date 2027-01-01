@@ -722,6 +722,10 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
             raster::draw_text(c,stage+12,ph+58,if spec.english { "Notes" } else { "演讲者备注" },13,pal.accent);
             let g = SlideGeometry { notes_left: stage, notes_top: ph+52, notes_width: w, notes_height: spec.height-ph-52, .. };
             draw_notes(c,deck.slides[active].notes[..],g,spec,pal);
+            // Presenter slide progress indicator along bottom edge
+            let prog_w = max(4, (w * (active + 1)) / max(1, deck.slides.len));
+            raster::fill_rect(c, stage, spec.height - 3, w, 3, pal.line);
+            raster::fill_rect(c, stage, spec.height - 3, prog_w, 3, pal.accent);
         }
         // Translucent bottom-left floating slideshow control bar
         let pill_w = 216;

@@ -746,6 +746,7 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
     var cell_txt: u8[>..] = [];
     for rspan, ri in rows {
         let rxml = tbl_xml[rspan.start..rspan.end];
+        if ri == 0 && find(rxml, "tblHeader") >= 0 { meta.repeat_header = true; }
         var tcs: xml_dom::Span[>..] = [];
         if !xml_dom::find_spans_at_depth(rxml, "tc", 2, tcs) { continue; }
         var col = 0;
@@ -813,7 +814,8 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
     let h = max(36, rows.len * 32 + 6);
     doc.blocks.push(DocBlock {
         kind: BLK_TABLE, heading_level: -1, height_px: h, space_before_px: 6, space_after_px: 10,
-        keep_together: rows.len <= 12, table_id: tid, ..
+        keep_together: rows.len <= 12, table_id: tid,
+        repeat_header_height: if meta.repeat_header { 32 } else { 0 }, ..
     });
     return doc.blocks.len - 1;
 }

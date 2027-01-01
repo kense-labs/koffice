@@ -501,6 +501,15 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
             fill_path(c, dot, s.color, FILL_NONZERO);
         }
     }
+    if spec.series.len >= 2 && spec.height >= 120 {
+        let leg_y = spec.y + spec.height - 13;
+        var leg_x = spec.x + 14;
+        for s in spec.series {
+            if leg_x + 28 >= spec.x + spec.width - 8 { break; }
+            fill_rounded_rect(c, leg_x, leg_y, 8, 8, 2, s.color);
+            leg_x += 24;
+        }
+    }
     return true;
 }
 
