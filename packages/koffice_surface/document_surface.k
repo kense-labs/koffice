@@ -805,7 +805,12 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 }
                 raster::stroke_rect(c, cx, ry, cell_w, rh, 1, bdr_clr);
                 let ctxt = doc.text_pool[cell.text_off..cell.text_off + cell.text_len];
-                let cink = if cell.text_set { raster::hex(cell.text_rgb) } else { pal.page_ink };
+                var cink = if cell.text_set { raster::hex(cell.text_rgb) } else { pal.page_ink };
+                if !cell.text_set && cell.fill_set {
+                    let fc = raster::hex(cell.fill_rgb);
+                    let fluma = ((fc.r as i64) * 299 + (fc.g as i64) * 587 + (fc.b as i64) * 114) / 1000;
+                    if fluma < 105 { cink = raster::rgb(255, 255, 255); }
+                }
                 raster::draw_text_clipped(c, cx + 8, ry + max(2, (rh - cell_sz) / 2 - 1), ctxt,
                     cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
                 if spec.table_focus_id == b.table_id && spec.table_focus_row == cell.row && spec.table_focus_col == cell.col {

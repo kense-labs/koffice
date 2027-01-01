@@ -5,6 +5,7 @@ import std;
 import math;
 import .canvas;
 import .vector_paths;
+import .text_raster;
 
 const CHART_BAR: i64 = 0;
 const CHART_LINE: i64 = 1;
@@ -12,6 +13,7 @@ const CHART_PIE: i64 = 2;
 const CHART_STACKED_BAR: i64 = 3;
 const CHART_AREA: i64 = 4;
 const CHART_SCATTER: i64 = 5;
+const CHART_DONUT: i64 = 6;
 
 struct SeriesSlice {
     start: i64 = 0,
@@ -111,7 +113,7 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
         lx += 18;
     }
 
-    if spec.kind == CHART_PIE {
+    if spec.kind == CHART_PIE || spec.kind == CHART_DONUT {
         let s0 = spec.series[0];
         let vals = spec.values[s0.start..s0.start + s0.len];
         var total: f64 = 0.0;
@@ -133,6 +135,31 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
             fill_path(c, wedge, chart_palette(vi), FILL_NONZERO);
             stroke_path(c, wedge, 1.0, spec.bg);
             ang += sweep;
+        }
+        if spec.kind == CHART_DONUT && r >= 16.0 {
+            var hole = Path2D { .. };
+            path_circle(hole, cx, cy, r * 0.54, 32);
+            fill_path(c, hole, spec.bg, FILL_NONZERO);
+        }
+        // Crisp centered percentage labels on sufficiently wide wedges
+        if r >= 42.0 {
+            var lang: f64 = -1.5707963267948966;
+            let lr = if spec.kind == CHART_DONUT { r * 0.77 } else { r * 0.62 };
+            for v in vals {
+                if !is_finite(v) || v <= 0.0 { continue; }
+                let sweep = two_pi * v / total;
+                if sweep >= 0.48 {
+                    let mid = lang + sweep * 0.5;
+                    let pct = clamp(trunc(v * 100.0 / total + 0.5) as i64, 1, 100);
+                    let lbl = str(pct, "%");
+                    let lw = measure_canvas_text(c, lbl[..], 10);
+                    let lx = trunc(cx + lr * cos(mid)) as i64 - lw / 2;
+                    let ly = trunc(cy + lr * sin(mid)) as i64 - 5;
+                    draw_text_clipped(c, lx, ly, lbl[..], 10, rgb(255, 255, 255),
+                        plot_x, plot_y, plot_x + plot_w, plot_y + plot_h, true, false);
+                }
+                lang += sweep;
+            }
         }
         return true;
     }

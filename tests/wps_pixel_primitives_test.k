@@ -91,6 +91,11 @@ fn test_chevron_and_stacked_area_charts() {
     let sc1: f64[4] = [4.0, 9.0, 14.0, 21.0];
     raster::chart_add_series(scspec, raster::hex(0x9333ea), sc1[..]);
     assert(raster::render_chart(c, scspec));
+
+    var dspec = raster::ChartSpec { kind: raster::CHART_DONUT, x: 10, y: 10, width: 140, height: 120, .. };
+    let ds1: f64[3] = [45.0, 35.0, 20.0];
+    raster::chart_add_series(dspec, raster::hex(0x2563eb), ds1[..]);
+    assert(raster::render_chart(c, dspec));
 }
 
 fn test_cjk_kinsoku_and_formula_intellisense() {

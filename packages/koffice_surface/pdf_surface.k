@@ -919,12 +919,14 @@ fn render_pdf_surface(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::
         }
         if spec.rail_tab == PDF_RAIL_OUTLINES {
             let hdr = if spec.english { "Bookmarks / Outlines" } else { "目录大纲" };
-            raster::draw_text(c, 44, 44, hdr, 11, pal.muted);
+            raster::draw_text(c, 44, 46, hdr, 12, pal.ink);
+            raster::button_text(c, rail.width - 28, 40, 24, 24, "×", 14, pal.muted);
+            raster::fill_rect(c, 36, 66, rail.width - 37, 1, pal.line);
             if doc.outlines.len == 0 {
                 let empty_msg = if spec.english { "No bookmarks" } else { "此文档无书签目录" };
-                raster::draw_text(c, 44, 72, empty_msg, 11, pal.muted);
+                raster::draw_text(c, 44, 78, empty_msg, 11, pal.muted);
             } else {
-                var oy = 52;
+                var oy = 74;
                 for item in doc.outlines {
                     if oy + 24 > spec.height - PDF_STATUS_H { break; }
                     let act = item.page_index == doc.active_page;
@@ -939,12 +941,14 @@ fn render_pdf_surface(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::
             }
         } else if spec.rail_tab == PDF_RAIL_ANNOTS {
             let hdr = if spec.english { "Annotations" } else { "批注列表" };
-            raster::draw_text(c, 44, 44, hdr, 11, pal.muted);
+            raster::draw_text(c, 44, 46, hdr, 12, pal.ink);
+            raster::button_text(c, rail.width - 28, 40, 24, 24, "×", 14, pal.muted);
+            raster::fill_rect(c, 36, 66, rail.width - 37, 1, pal.line);
             if doc.annotations.len == 0 {
                 let empty_msg = if spec.english { "No annotations" } else { "暂无批注" };
-                raster::draw_text(c, 44, 72, empty_msg, 11, pal.muted);
+                raster::draw_text(c, 44, 78, empty_msg, 11, pal.muted);
             } else {
-                var ay = 52;
+                var ay = 74;
                 for a in doc.annotations {
                     if ay + 26 > spec.height - PDF_STATUS_H { break; }
                     let act = a.page_index == doc.active_page;
