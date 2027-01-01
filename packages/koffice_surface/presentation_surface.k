@@ -484,22 +484,35 @@ fn slide_handle_hit(spec: PresentationSurfaceSpec, deck: const pptx::Presentatio
     return -1;
 }
 
+fn draw_snap_guide(c: raster::Canvas&, x0: i64, y0: i64, x1: i64, y1: i64) {
+    var gp = raster::Path2D { .. };
+    raster::path_move_to(gp, x0 as f64, y0 as f64);
+    raster::path_line_to(gp, x1 as f64, y1 as f64);
+    raster::stroke_path_styled(c, gp, 1.0, raster::rgba(210, 71, 38, 170), raster::CAP_BUTT, raster::JOIN_MITER, 4.0, 3.0);
+}
+
 fn draw_element_handles(c: raster::Canvas&, sx: i64, sy: i64, sw: i64, sh: i64,
                         deck: const pptx::PresentationDeck&, el_idx: i64, pal: kgpui_theme::Palette) {
     if el_idx < 0 || el_idx >= deck.elements.len { return; }
     if deck.elements[el_idx].slide_index != deck.active_slide { return; }
     let ex, ey, ew, eh = slide_element_screen_rect(sx, sy, sw, sh, deck, el_idx);
     raster::stroke_rect(c, ex - 1, ey - 1, ew + 2, eh + 2, 1, pal.accent);
-    // Center alignment snap guides (vertical & horizontal) when element center nears stage center.
+    // Smart Alignment Snap Guides (dashed crimson lines vs stage center & sibling elements).
     let cx = ex + ew / 2;
     let cy = ey + eh / 2;
     let stage_cx = sx + sw / 2;
     let stage_cy = sy + sh / 2;
-    if abs(cx - stage_cx) <= 4 {
-        raster::fill_rect(c, stage_cx, sy, 1, sh, raster::rgba(210, 71, 38, 120));
-    }
-    if abs(cy - stage_cy) <= 4 {
-        raster::fill_rect(c, sx, stage_cy, sw, 1, raster::rgba(210, 71, 38, 120));
+    if abs(cx - stage_cx) <= 4 { draw_snap_guide(c, stage_cx, sy, stage_cx, sy + sh); }
+    if abs(cy - stage_cy) <= 4 { draw_snap_guide(c, sx, stage_cy, sx + sw, stage_cy); }
+    for oi in deck.elements.len {
+        if oi == el_idx || deck.elements[oi].slide_index != deck.active_slide { continue; }
+        let ox, oy, ow, oh = slide_element_screen_rect(sx, sy, sw, sh, deck, oi);
+        let ocx = ox + ow / 2;
+        let ocy = oy + oh / 2;
+        if abs(ex - ox) <= 3 { draw_snap_guide(c, ox, min(ey, oy), ox, max(ey + eh, oy + oh)); }
+        else if abs(cx - ocx) <= 3 { draw_snap_guide(c, ocx, min(ey, oy), ocx, max(ey + eh, oy + oh)); }
+        if abs(ey - oy) <= 3 { draw_snap_guide(c, min(ex, ox), oy, max(ex + ew, ox + ow), oy); }
+        else if abs(cy - ocy) <= 3 { draw_snap_guide(c, min(ex, ox), ocy, max(ex + ew, ox + ow), ocy); }
     }
     // Top rotation handle (stem + circular grip 16px above top-center)
     if ey > sy + 18 {
@@ -507,11 +520,12 @@ fn draw_element_handles(c: raster::Canvas&, sx: i64, sy: i64, sw: i64, sh: i64,
         raster::fill_rounded_rect(c, ex + ew / 2 - 4, ey - 20, 9, 9, 4, raster::rgb(255, 255, 255));
         raster::stroke_rounded_rect(c, ex + ew / 2 - 4, ey - 20, 9, 9, 4, 1, pal.accent);
     }
+    // WPS-style anti-aliased circular 8-point resize handles
     let hx: i64[8] = [ex, ex + ew / 2, ex + ew, ex + ew, ex + ew, ex + ew / 2, ex, ex];
     let hy: i64[8] = [ey, ey, ey, ey + eh / 2, ey + eh, ey + eh, ey + eh, ey + eh / 2];
     for i in 8 {
-        raster::fill_rect(c, hx[i] - 3, hy[i] - 3, 7, 7, raster::rgb(255, 255, 255));
-        raster::stroke_rect(c, hx[i] - 3, hy[i] - 3, 7, 7, 1, pal.accent);
+        raster::fill_rounded_rect(c, hx[i] - 4, hy[i] - 4, 9, 9, 4, raster::rgb(255, 255, 255));
+        raster::stroke_rounded_rect(c, hx[i] - 4, hy[i] - 4, 9, 9, 4, 1, pal.accent);
     }
 }
 

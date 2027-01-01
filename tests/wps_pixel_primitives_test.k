@@ -1,5 +1,6 @@
 import std;
 import koffice_raster;
+import koffice_surface;
 
 fn test_stroke_rounded_rect_symmetry_and_hollow_center() {
     for i in 2 {
@@ -85,4 +86,23 @@ fn test_chevron_and_stacked_area_charts() {
     var aspec = raster::ChartSpec { kind: raster::CHART_AREA, x: 40, y: 10, width: 160, height: 110, .. };
     raster::chart_add_series(aspec, raster::hex(0xea580c), s1[..]);
     assert(raster::render_chart(c, aspec));
+
+    var scspec = raster::ChartSpec { kind: raster::CHART_SCATTER, x: 40, y: 10, width: 160, height: 110, .. };
+    let sc1: f64[4] = [4.0, 9.0, 14.0, 21.0];
+    raster::chart_add_series(scspec, raster::hex(0x9333ea), sc1[..]);
+    assert(raster::render_chart(c, scspec));
+}
+
+fn test_cjk_kinsoku_and_formula_intellisense() {
+    assert(koffice_surface::is_kinsoku_no_start("。"));
+    assert(koffice_surface::is_kinsoku_no_start("，"));
+    assert(koffice_surface::is_kinsoku_no_start("）"));
+    assert(!koffice_surface::is_kinsoku_no_start("中"));
+    assert(koffice_surface::is_kinsoku_no_end("（"));
+    assert(koffice_surface::is_kinsoku_no_end("“"));
+    assert(!koffice_surface::is_kinsoku_no_end("。"));
+
+    assert(koffice_surface::formula_tooltip_hint("=SUM(A1:A5)") == "SUM(number1, [number2], ...)");
+    assert(koffice_surface::formula_tooltip_hint("=vlookup(A1,B1:C9,2,0)") == "VLOOKUP(lookup_value, table_array, col_index, [range_lookup])");
+    assert(koffice_surface::formula_tooltip_hint("plain text") == "");
 }

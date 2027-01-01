@@ -163,6 +163,30 @@ fn document_wrap(c: const raster::Canvas&, text: const u8[:], paragraph: i64, wi
     return wrap_styled(c,text,paragraph,width,size,lines,empty[..]);
 }
 
+// WPS/GB-T CJK Kinsoku Shori (中文标点避头尾规则):
+// Characters forbidden at the start of a wrapped line (避头标点).
+fn is_kinsoku_no_start(g: const u8[:]) -> bool {
+    if g.len == 1 {
+        let c = g[0];
+        return c == ',' || c == '.' || c == ';' || c == ':' || c == '?' || c == '!' ||
+               c == ')' || c == ']' || c == '}';
+    }
+    return g == "，" || g == "。" || g == "、" || g == "；" || g == "：" ||
+           g == "？" || g == "！" || g == "”" || g == "’" || g == "）" ||
+           g == "】" || g == "》" || g == "〉" || g == "」" || g == "』" ||
+           g == "…" || g == "—";
+}
+
+// Characters forbidden at the end of a wrapped line (避尾标点).
+fn is_kinsoku_no_end(g: const u8[:]) -> bool {
+    if g.len == 1 {
+        let c = g[0];
+        return c == '(' || c == '[' || c == '{';
+    }
+    return g == "“" || g == "‘" || g == "（" || g == "【" || g == "《" ||
+           g == "〈" || g == "「" || g == "『";
+}
+
 fn wrap_styled(c: const raster::Canvas&, text: const u8[:], paragraph: i64, width: i64,
                size: i64, lines: DocumentLine[>..]&, spans: const docx_format::Span[:]) -> bool {
     var stops: i64[>..] = [];
@@ -186,7 +210,7 @@ fn wrap_styled(c: const raster::Canvas&, text: const u8[:], paragraph: i64, widt
         }
         let advance = raster::measure_canvas_text(c,text[a..b],size,word_fonts::face_at(spans,paragraph,a));
         if pen + advance > width && i > start {
-            // Wrap at the previous word boundary, falling back to a single
+            // Wrap at the previous valid word/Kinsoku boundary, falling back to a single
             // grapheme for an oversized token or a very narrow column.
             let end = if best > start { best } else { i };
             lines.push(DocumentLine { paragraph: paragraph, first: stops[start],
@@ -198,8 +222,12 @@ fn wrap_styled(c: const raster::Canvas&, text: const u8[:], paragraph: i64, widt
             continue;
         }
         pen += advance;
+        let cur_g = text[a..b];
         i++;
-        if ch == ' ' || ch == '\t' || ch == '-' || ch >= 0xe3 { best = i; }
+        if (ch == ' ' || ch == '\t' || ch == '-' || ch >= 0xe3) && !is_kinsoku_no_end(cur_g) {
+            let next_ok = if i + 1 < stops.len { !is_kinsoku_no_start(text[stops[i]..stops[i + 1]]) } else { true };
+            if next_ok { best = i; }
+        }
     }
     if lines.len >= layout::MAX_BLOCKS { return false; }
     lines.push(DocumentLine { paragraph: paragraph, first: stops[start], count: text.len - stops[start], .. });

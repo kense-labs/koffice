@@ -11,6 +11,7 @@ const CHART_LINE: i64 = 1;
 const CHART_PIE: i64 = 2;
 const CHART_STACKED_BAR: i64 = 3;
 const CHART_AREA: i64 = 4;
+const CHART_SCATTER: i64 = 5;
 
 struct SeriesSlice {
     start: i64 = 0,
@@ -209,6 +210,52 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
                 let bh = max(1, (y1 - y0) as i64);
                 fill_rect(c, bx as i64, y0 as i64, bw_i, bh, s.color);
                 acc += v;
+            }
+        }
+        return true;
+    }
+
+    if spec.kind == CHART_SCATTER {
+        var dot = Path2D { .. };
+        var trend = Path2D { .. };
+        for s in spec.series {
+            var n_pts: f64 = 0.0;
+            var sum_x: f64 = 0.0;
+            var sum_y: f64 = 0.0;
+            var sum_xx: f64 = 0.0;
+            var sum_xy: f64 = 0.0;
+            for ci in s.len {
+                let v = spec.values[s.start + ci];
+                if !is_finite(v) { continue; }
+                let px = (plot_x as f64) + (if max_cats == 1 { (plot_w as f64) * 0.5 }
+                         else { ((ci as f64) + 0.5) * (plot_w as f64) / (max_cats as f64) });
+                let py = (plot_y as f64) + ((max_v - v) / span_v) * (plot_h as f64);
+                path_clear(dot);
+                path_circle(dot, px, py, 4.2, 14);
+                fill_path(c, dot, spec.bg, FILL_NONZERO);
+                path_clear(dot);
+                path_circle(dot, px, py, 3.0, 14);
+                fill_path(c, dot, s.color, FILL_NONZERO);
+                n_pts += 1.0;
+                sum_x += px;
+                sum_y += py;
+                sum_xx += px * px;
+                sum_xy += px * py;
+            }
+            // Least-squares linear regression dashed trendline
+            let denom = n_pts * sum_xx - sum_x * sum_x;
+            if n_pts >= 2.0 && abs(denom) > 0.001 {
+                let slope = (n_pts * sum_xy - sum_x * sum_y) / denom;
+                let intercept = (sum_y - slope * sum_x) / n_pts;
+                let x0 = (plot_x as f64) + 4.0;
+                let x1 = (plot_x + plot_w) as f64 - 4.0;
+                let y0 = clamp(slope * x0 + intercept, plot_y as f64, (plot_y + plot_h) as f64);
+                let y1 = clamp(slope * x1 + intercept, plot_y as f64, (plot_y + plot_h) as f64);
+                path_clear(trend);
+                path_move_to(trend, x0, y0);
+                path_line_to(trend, x1, y1);
+                stroke_path_styled(c, trend, 1.5, rgba(s.color.r, s.color.g, s.color.b, 180),
+                    CAP_BUTT, JOIN_MITER, 5.0, 3.0);
             }
         }
         return true;

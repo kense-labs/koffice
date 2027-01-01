@@ -87,6 +87,30 @@ fn draw_cell_entry(c: raster::Canvas&, input: CellInput, ink: raster::Rgba,
     raster::fill_rect(c,max(x,left+before),y,1,min(bottom-y,font+2),ink);
 }
 
+fn formula_tooltip_hint(src: const u8[:]) -> const u8[:] {
+    if src.len < 2 || src[0] != '=' { return ""; }
+    var end = 1;
+    while end < src.len && ((src[end] >= 'A' && src[end] <= 'Z') || (src[end] >= 'a' && src[end] <= 'z')) {
+        end++;
+    }
+    if end <= 1 { return ""; }
+    let fn_name = src[1..end];
+    if fn_name == "SUM" || fn_name == "sum" { return "SUM(number1, [number2], ...)"; }
+    if fn_name == "AVERAGE" || fn_name == "average" { return "AVERAGE(number1, [number2], ...)"; }
+    if fn_name == "IF" || fn_name == "if" { return "IF(logical_test, value_if_true, [value_if_false])"; }
+    if fn_name == "VLOOKUP" || fn_name == "vlookup" { return "VLOOKUP(lookup_value, table_array, col_index, [range_lookup])"; }
+    if fn_name == "XLOOKUP" || fn_name == "xlookup" { return "XLOOKUP(lookup_value, lookup_array, return_array, [if_not_found])"; }
+    if fn_name == "SUMIF" || fn_name == "sumif" { return "SUMIF(range, criteria, [sum_range])"; }
+    if fn_name == "COUNTIF" || fn_name == "countif" { return "COUNTIF(range, criteria)"; }
+    if fn_name == "COUNT" || fn_name == "count" { return "COUNT(value1, [value2], ...)"; }
+    if fn_name == "MAX" || fn_name == "max" { return "MAX(number1, [number2], ...)"; }
+    if fn_name == "MIN" || fn_name == "min" { return "MIN(number1, [number2], ...)"; }
+    if fn_name == "INDEX" || fn_name == "index" { return "INDEX(array, row_num, [column_num])"; }
+    if fn_name == "MATCH" || fn_name == "match" { return "MATCH(lookup_value, lookup_array, [match_type])"; }
+    if fn_name == "ROUND" || fn_name == "round" { return "ROUND(number, num_digits)"; }
+    return "";
+}
+
 fn draw_sheet_formula(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpui_theme::Palette,
     address: const u8[:], calc: const formula::Workbook&, idx: i64, input: CellInput) {
     let y = lo.workspace.y;
@@ -106,6 +130,15 @@ fn draw_sheet_formula(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: k
         raster::draw_text(c, name_w + 6, y + 6, "✕", 11, pal.red);
         raster::draw_text(c, name_w + 22, y + 6, "✓", 12, pal.accent);
         draw_cell_entry(c,input,pal.ink,name_w+45,y+5,w-4,y+h,12);
+        let hint = formula_tooltip_hint(input.text[..]);
+        if hint.len > 0 && w >= 400 {
+            let tw = min(w - name_w - 56, raster::measure_canvas_text(c, hint, 11) + 18);
+            let tx = name_w + 45;
+            let ty = y + h + 2;
+            raster::fill_rounded_rect(c, tx, ty, tw, 22, 5, pal.panel);
+            raster::stroke_rounded_rect(c, tx, ty, tw, 22, 5, 1, pal.accent);
+            raster::draw_text_clipped(c, tx + 8, ty + 5, hint, 11, pal.accent, tx + 4, ty, tx + tw - 4, ty + 22);
+        }
         return;
     }
     raster::draw_text(c, name_w + 12, y + 7, "fx", 14, pal.muted);
