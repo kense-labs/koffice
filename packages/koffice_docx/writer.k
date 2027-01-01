@@ -47,6 +47,7 @@ const BLK_HEADING: i64 = 1;
 const BLK_TABLE: i64 = 2;
 const BLK_PAGE_BREAK: i64 = 3;
 const BLK_IMAGE: i64 = 4;
+const BLK_MATH: i64 = 5;
 
 struct SectionSpec {
     size_preset: i64 = PAGE_A4,
@@ -165,6 +166,8 @@ struct DocImage {
     height_px: i64 = 0,
     raw_off: i64 = 0,
     raw_len: i64 = 0,
+    floating: bool = false,
+    wrap_side: i64 = 0, // 0=inline, 1=left, 2=right
 }
 
 struct FieldItem {

@@ -342,6 +342,49 @@ fn document_selection(c: const raster::Canvas&, text: const u8[:], size: i64, an
     return a,b;
 }
 
+// Render OMML / Writer math block (stacked fractions `num/den` and AA vector `sqrt(...)`).
+fn draw_math_block(c: raster::Canvas&, txt: const u8[:], size: i64, ink: raster::Rgba,
+                   left: i64, y: i64, top: i64, right: i64, bottom: i64) {
+    if txt.len == 0 || right <= left + 8 { return; }
+    let slash = find(txt, "/");
+    if slash > 0 && slash + 1 < txt.len {
+        let num = trim(txt[..slash]);
+        let den = trim(txt[slash + 1..]);
+        let sub_sz = max(8, (size * 78 + 50) / 100);
+        let nw = raster::measure_canvas_text(c, num, sub_sz);
+        let dw = raster::measure_canvas_text(c, den, sub_sz);
+        let bar_w = max(12, max(nw, dw) + 8);
+        let cx = left + max(0, (right - left) / 2);
+        let bar_y = y + sub_sz + 3;
+        raster::draw_text_clipped(c, cx - nw / 2, y, num, sub_sz, ink, left, top, right, bottom, false, true);
+        if bar_y >= top && bar_y < bottom {
+            raster::fill_rect(c, cx - bar_w / 2, bar_y, bar_w, 1, ink);
+        }
+        raster::draw_text_clipped(c, cx - dw / 2, bar_y + 3, den, sub_sz, ink, left, top, right, bottom, false, true);
+        return;
+    }
+    if starts_with(txt, "sqrt(") && txt.len > 6 && txt[txt.len - 1] == ')' {
+        let inner = txt[5..txt.len - 1];
+        let iw = raster::measure_canvas_text(c, inner, size);
+        let total_w = iw + 16;
+        let sx = left + max(0, (right - left - total_w) / 2);
+        let sy = y + 2;
+        if sy >= top && sy + size < bottom {
+            var rad = raster::Path2D { .. };
+            raster::path_move_to(rad, (sx as f64), (sy + size * 6 / 10) as f64);
+            raster::path_line_to(rad, (sx + 4) as f64, (sy + size) as f64);
+            raster::path_line_to(rad, (sx + 10) as f64, sy as f64);
+            raster::path_line_to(rad, (sx + total_w) as f64, sy as f64);
+            raster::stroke_path_styled(c, rad, 1.3, ink, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0);
+        }
+        raster::draw_text_clipped(c, sx + 13, sy + 2, inner, size, ink, left, top, right, bottom, false, true);
+        return;
+    }
+    let mw = raster::measure_canvas_text(c, txt, size);
+    let mx = left + max(0, (right - left - mw) / 2);
+    raster::draw_text_clipped(c, mx, y, txt, size, ink, left, top, right, bottom, false, true);
+}
+
 fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64, size: i64, ink: raster::Rgba,
                      highlight_set: bool, highlight_rgb: u32,
                      x: i64, y: i64, left: i64, top: i64, right: i64, bottom: i64,
@@ -833,11 +876,19 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             if b.align == 1 { ix = g.left + max(0, (right - g.left - iw) / 2); }
             else if b.align == 2 { ix = max(g.left, right - iw); }
             if ok_img {
+                if img.floating {
+                    raster::box_shadow_clipped(c, ix, by, iw, ih, 0, 3, 10, raster::rgba(15, 23, 42, 22), g.left - 8, top, right + 8, bottom);
+                }
                 let _ = raster::blit_image_scaled(c, decoded, ix, by, iw, ih);
+                if img.floating {
+                    raster::stroke_rect(c, ix, by, iw, ih, 1, pal.line);
+                }
             } else {
                 raster::fill_rect(c, ix, max(top, by), iw, max(0, min(bottom, by + ih) - max(top, by)), pal.panel_soft);
                 raster::stroke_rect(c, ix, by, iw, ih, 1, pal.line_strong);
             }
+        } else if b.kind == writer::BLK_MATH {
+            draw_math_block(c, txt, size, block_ink, g.left, by, top, right, bottom);
         } else if table && b.table_id >= 0 && b.table_id < doc.tables.len {
             let meta = doc.tables[b.table_id];
             let tw = max(1, right - g.left);

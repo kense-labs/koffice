@@ -365,7 +365,19 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
     deck.elements[at].group_id = map.group;
     deck.elements[at].rotation_deg = pptx::normalize_deg(b.rotation + map.rotation);
     if solid { deck.elements[at].fill_rgb = ((r << 16) | (g << 8) | blue) as u32; }
-    else if kind == pptx::ELEM_SHAPE { deck.elements[at].fill_rgb = 0xDCE6FB; }
+    else if kind == pptx::ELEM_SHAPE {
+        let sf_sc = child(t, child(t, i, "spPr"), "solidFill");
+        let sc_val = if sf_sc >= 0 { attr(t, child(t, sf_sc, "schemeClr"), "val") } else { str("") };
+        if sc_val[..] == "accent1" { deck.elements[at].fill_rgb = deck.master.clr_scheme[0]; }
+        else if sc_val[..] == "accent2" { deck.elements[at].fill_rgb = deck.master.clr_scheme[1]; }
+        else if sc_val[..] == "accent3" { deck.elements[at].fill_rgb = deck.master.clr_scheme[2]; }
+        else if sc_val[..] == "accent4" { deck.elements[at].fill_rgb = deck.master.clr_scheme[3]; }
+        else if sc_val[..] == "accent5" { deck.elements[at].fill_rgb = deck.master.clr_scheme[4]; }
+        else if sc_val[..] == "accent6" { deck.elements[at].fill_rgb = deck.master.clr_scheme[5]; }
+        else if sc_val[..] == "dk1" { deck.elements[at].fill_rgb = 0x1E293B; }
+        else if sc_val[..] == "lt1" { deck.elements[at].fill_rgb = 0xFFFFFF; }
+        else { deck.elements[at].fill_rgb = 0xDCE6FB; }
+    }
     let prst_node = child(t, i, "prstGeom", true);
     if prst_node >= 0 {
         let prst = attr_local_node(t, prst_node, "prst");

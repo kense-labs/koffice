@@ -852,10 +852,17 @@ fn try_import_para_image(book: const opc::Book&, para_xml: const u8[:], doc: Wri
     let img_id = doc.images.len;
     let off = doc.media_pool.len;
     doc.media_pool.append(raw);
-    doc.images.push(DocImage { width_px: w_px, height_px: h_px, raw_off: off, raw_len: raw.len });
+    let is_float = find(para_xml, "anchor") >= 0;
+    var wside = 0;
+    var eff_align = align;
+    if is_float {
+        if find(para_xml, ">right<") >= 0 { wside = 2; eff_align = 2; }
+        else if find(para_xml, ">left<") >= 0 { wside = 1; eff_align = 0; }
+    }
+    doc.images.push(DocImage { width_px: w_px, height_px: h_px, raw_off: off, raw_len: raw.len, floating: is_float, wrap_side: wside });
     doc.blocks.push(DocBlock {
         kind: BLK_IMAGE, heading_level: -1, height_px: h_px, space_before_px: 8, space_after_px: 10,
-        align: align, keep_together: true, image_id: img_id, ..
+        align: eff_align, keep_together: true, image_id: img_id, ..
     });
     return doc.blocks.len - 1;
 }

@@ -675,9 +675,21 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
         let progress = clamp(deck.play_progress,0,100);
         let effect = if active >= 0 && active < deck.slides.len { deck.slides[active].transition } else { pptx::TRANS_NONE };
         let dx = if effect == pptx::TRANS_PUSH { sw * (100-progress) / 100 } else { 0 };
-        slide_card(c, deck, active, sx+dx, sy, sw, sh, pal);
-        if effect == pptx::TRANS_FADE && progress < 100 {
-            raster::fill_rect(c,sx,sy,sw,sh,raster::rgba(0,0,0,((100-progress)*255/100) as u8));
+        if effect == pptx::TRANS_ZOOM && progress < 100 {
+            let z_pct = max(20, progress);
+            let zw = max(16, (sw * z_pct) / 100);
+            let zh = max(12, (sh * z_pct) / 100);
+            slide_card(c, deck, active, sx + (sw - zw) / 2, sy + (sh - zh) / 2, zw, zh, pal);
+        } else {
+            slide_card(c, deck, active, sx+dx, sy, sw, sh, pal);
+            if effect == pptx::TRANS_WIPE && progress < 100 {
+                let reveal_w = (sw * progress) / 100;
+                if reveal_w < sw {
+                    raster::fill_rect(c, sx + reveal_w, sy, sw - reveal_w, sh, raster::rgb(12, 14, 18));
+                }
+            } else if effect == pptx::TRANS_FADE && progress < 100 {
+                raster::fill_rect(c,sx,sy,sw,sh,raster::rgba(0,0,0,((100-progress)*255/100) as u8));
+            }
         }
         if presenter && active >= 0 && active < deck.slides.len {
             let w = spec.width-stage;

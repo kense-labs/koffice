@@ -289,12 +289,37 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
             if !hit { raster::fill_rect(c,x,y+12,w,1,pal.line_strong); }
             y+=32;
         } else if blk.kind == markdown::BLOCK_CODE {
-            let code_end = md_lines(c,s,x+12,y+10,x+w-12,bottom,pal.ink,-1,-1,false,-1,-1,true);
+            let hdr_h = 20;
+            let code_end = md_lines(c,s,x+12,y+hdr_h+8,x+w-12,bottom,pal.ink,-1,-1,false,-1,-1,true);
             if !hit && y < bottom {
-                let ch = min(bottom - y, max(36, code_end - y + 4));
+                let ch = min(bottom - y, max(44, code_end - y + 4));
                 raster::fill_rounded_rect(c, x, y, w, ch, 6, pal.panel_soft);
                 raster::stroke_rounded_rect(c, x, y, w, ch, 6, 1, pal.line);
-                let _ = md_lines(c,s,x+12,y+10,x+w-12,min(bottom, y + ch - 4),pal.ink,-1,-1,pal.dark,-1,-1,false);
+                if y + hdr_h < bottom {
+                    let dot_y = y + 7;
+                    raster::fill_rounded_rect(c, x + 10, dot_y, 6, 6, 3, raster::rgba(239, 68, 68, 175));
+                    raster::fill_rounded_rect(c, x + 20, dot_y, 6, 6, 3, raster::rgba(245, 158, 11, 175));
+                    raster::fill_rounded_rect(c, x + 30, dot_y, 6, 6, 3, raster::rgba(34, 197, 94, 175));
+                    raster::fill_rect(c, x + 1, y + hdr_h, max(0, w - 2), 1, pal.line);
+                }
+                let comment_c = if pal.dark { raster::hex(0x6A9955) } else { raster::hex(0x15803D) };
+                let kw_c = if pal.dark { raster::hex(0x93C5FD) } else { raster::hex(0x1D4ED8) };
+                var cy_c = y + hdr_h + 8;
+                var l_start = 0;
+                for ci_c in s.len + 1 {
+                    if ci_c < s.len && s[ci_c] != '\n' { continue; }
+                    if cy_c + 18 >= min(bottom, y + ch) { break; }
+                    let ln_s = s[l_start..ci_c];
+                    let tr_s = trim(ln_s);
+                    let line_ink = if starts_with(tr_s, "//") || starts_with(tr_s, "#") { comment_c }
+                                   else if starts_with(tr_s, "fn ") || starts_with(tr_s, "let ") || starts_with(tr_s, "var ") ||
+                                           starts_with(tr_s, "def ") || starts_with(tr_s, "class ") || starts_with(tr_s, "return") ||
+                                           starts_with(tr_s, "struct ") || starts_with(tr_s, "import ") { kw_c }
+                                   else { pal.ink };
+                    let _ = raster::draw_text_clipped(c, x + 12, cy_c, ln_s, 14, line_ink, x + 10, cy_c - 2, x + w - 10, min(bottom, y + ch - 2));
+                    cy_c += 22;
+                    l_start = ci_c + 1;
+                }
             }
             y = code_end + 16;
         } else {

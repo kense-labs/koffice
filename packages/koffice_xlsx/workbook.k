@@ -144,6 +144,18 @@ struct SheetTableBand {
     totals_row: bool = false,
 }
 
+struct SheetSparkline {
+    sheet: i64 = 0,
+    row: i64 = 0,
+    col: i64 = 0,
+    r0: i64 = 0,
+    c0: i64 = 0,
+    r1: i64 = 0,
+    c1: i64 = 0,
+    is_bar: bool = false,
+    rgb: u32 = 0x2563EB,
+}
+
 struct PrintSetup {
     landscape: bool = false,
     fit_to_width: i64 = 1,
@@ -235,6 +247,7 @@ root struct SpreadsheetModel {
     tab_colors: SheetTabColor[>..] = [],
     page_breaks: SheetPageBreak[>..] = [],
     table_bands: SheetTableBand[>..] = [],
+    sparklines: SheetSparkline[>..] = [],
     print_setup: PrintSetup = PrintSetup { .. },
 }
 

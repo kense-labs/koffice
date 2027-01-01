@@ -915,4 +915,45 @@ fn read_sheet_extras(book: const opc::Book&, sheet_part: const u8[:], src: const
             }
         }
     }
+    // 7. In-cell Sparklines (<x14:sparklineGroups>)
+    if find(src, "sparkline") >= 0 {
+        let is_bar = find(src, "type=\"column\"") >= 0;
+        var p_sp = xml::parser_new(src);
+        var in_sp = false;
+        var in_f = false;
+        var in_sq = false;
+        var sp_f: u8[>..] = [];
+        var sp_sq: u8[>..] = [];
+        loop {
+            let tok = xml::next_token(p_sp);
+            if tok.kind == xml::TOK_ERR || tok.kind == xml::TOK_EOF { break; }
+            if tok.kind == xml::TOK_START_ELEM {
+                let tag = xml_dom::local_name(src[tok.name_start..tok.name_start + tok.name_len]);
+                if tag == "sparkline" { in_sp = true; sp_f.clear(); sp_sq.clear(); }
+                else if in_sp && tag == "f" { in_f = true; }
+                else if in_sp && tag == "sqref" { in_sq = true; }
+            } else if tok.kind == xml::TOK_END_ELEM {
+                let tag = xml_dom::local_name(src[tok.name_start..tok.name_start + tok.name_len]);
+                if tag == "f" { in_f = false; }
+                else if tag == "sqref" { in_sq = false; }
+                else if tag == "sparkline" && in_sp {
+                    in_sp = false;
+                    let bang = find(sp_f[..], "!");
+                    let rng = if bang >= 0 && bang + 1 < sp_f.len { sp_f[bang + 1..] } else { sp_f[..] };
+                    let sr0, sc0, sr1, sc1, rok = parse_a1_range(trim(rng));
+                    let dr, dc, dok = formula::parse_a1(trim(sp_sq[..]));
+                    if rok && dok {
+                        model.sparklines.push(xlsx::SheetSparkline {
+                            sheet: sheet, row: dr, col: dc,
+                            r0: sr0, c0: sc0, r1: sr1, c1: sc1,
+                            is_bar: is_bar, ..
+                        });
+                    }
+                }
+            } else if tok.kind == xml::TOK_TEXT {
+                if in_f { let _ = xml::unescape(src[tok.data_start..tok.data_start + tok.data_len], sp_f); }
+                else if in_sq { let _ = xml::unescape(src[tok.data_start..tok.data_start + tok.data_len], sp_sq); }
+            }
+        }
+    }
 }

@@ -781,6 +781,30 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
     }
 
     // 5a. Formula error cells: iconic WPS/Excel green top-left error-checking corner triangle (#16A34A).
+    // 5a0. In-cell Sparkline micro-charts (<x14:sparklineGroups>).
+    for sp in model.sparklines {
+        if sp.sheet != model.active_sheet { continue; }
+        let ri_s = grid_band_at(rows[..], sp.row);
+        let ci_s = grid_band_at(cols[..], sp.col);
+        if ri_s < 0 || ci_s < 0 { continue; }
+        let rb_s = rows[ri_s];
+        let cb_s = cols[ci_s];
+        let sh_s = min(rb_s.pos + rb_s.size, bottom) - rb_s.pos - 6;
+        if sh_s < 6 || cb_s.size < 16 { continue; }
+        var svals: f64[>..] = [];
+        for rr in sp.r0..sp.r1 + 1 {
+            for cc in sp.c0..sp.c1 + 1 {
+                if svals.len >= 64 { break; }
+                let ci_v = formula::find_cell(calc, model.active_sheet, rr, cc);
+                if ci_v >= 0 && calc.cells[ci_v].cached.kind == formula::VAL_NUMBER {
+                    svals.push(calc.cells[ci_v].cached.num);
+                }
+            }
+        }
+        if svals.len >= 2 {
+            let _ = raster::render_sparkline(c, cb_s.pos + 3, rb_s.pos + 3, cb_s.size - 6, sh_s, svals[..], raster::hex(sp.rgb), sp.is_bar);
+        }
+    }
     for cell in calc.cells {
         if cell.sheet != model.active_sheet || cell.cached.kind != formula::VAL_ERROR { continue; }
         let ri_e = grid_band_at(rows[..], cell.row);
