@@ -875,7 +875,14 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     raster::draw_text_clipped(c, mx, by, b.list_prefix[..], size, block_ink, g.left, top, line_left, bottom);
                 }
             }
-            draw_document_line(c, doc, line, txt, size, block_ink, b.bold, pal.dark, line_left, by, top, right, bottom, b.align == 3);
+            if line.first == 0 && (txt == "---" || txt == "___" || txt == "***") && right > g.left + 16 {
+                let hr_y = by + max(4, bh / 2);
+                if hr_y >= top && hr_y < bottom {
+                    raster::fill_rect(c, g.left, hr_y, right - g.left, 1, pal.line_strong);
+                }
+            } else {
+                draw_document_line(c, doc, line, txt, size, block_ink, b.bold, pal.dark, line_left, by, top, right, bottom, b.align == 3);
+            }
             if doc.section.line_num_mode != writer::LINE_NUM_NONE && g.left - px >= 28 {
                 let lsz = clamp((10 * z + 50) / 100, 7, 16);
                 let lnum = str(pl.block_id + 1);

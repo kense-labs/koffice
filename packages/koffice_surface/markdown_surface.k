@@ -200,6 +200,7 @@ fn md_table(c: raster::Canvas&, data: const u8[:], base: i64, x: i64, top: i64, 
         }
         if cell.col == 0 {
             if cell.row == 0 { raster::fill_rect(c,x,y,w,48,if pal.dark {raster::hex(0x1d1f27)} else {raster::hex(0xf7f7f7)}); }
+            else if cell.row % 2 == 0 { raster::fill_rect(c,x,y,w,48,if pal.dark {raster::hex(0x191b22)} else {raster::hex(0xfafafa)}); }
             raster::stroke_rect(c,x,y,w,49,1,pal.line_strong);
         } else { raster::fill_rect(c,x0,y,1,48,pal.line); }
         if point.anchor >= 0 && point.caret >= 0 && point.anchor != point.caret {

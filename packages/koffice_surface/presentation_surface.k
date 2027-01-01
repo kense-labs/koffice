@@ -222,6 +222,13 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             }
         }
     }
+    if deck.slides.len > 1 && w >= 300 && h >= 160 && idx >= 0 {
+        let dark_slide = ((bg.r as i64) * 299 + (bg.g as i64) * 587 + (bg.b as i64) * 114) / 1000 < 128;
+        let num_c = if dark_slide { raster::rgba(241, 245, 249, 150) } else { raster::rgba(100, 116, 139, 180) };
+        let pg_s = str(idx + 1);
+        let pg_w = raster::measure_canvas_text(c, pg_s[..], 11);
+        raster::draw_text_clipped(c, x + w - pg_w - 14, y + h - 20, pg_s[..], 11, num_c, x, y, x + w - 4, y + h - 2);
+    }
 }
 
 fn slide_font_px(size: f64, page_width: i64) -> i64 {
