@@ -165,7 +165,9 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 let row_s = txt[r_start..pos];
                 let ry = ey + r_i * row_h;
                 let rh = if r_i + 1 == rows_n { max(1, ey + bh - ry) } else { row_h };
-                if r_i == 0 { raster::fill_rect(c, ex, ry, bw, rh, raster::hex(0x2E74B5)); }
+                let hdr_c = raster::hex(deck.master.clr_scheme[0]);
+                let hdr_dark = ((hdr_c.r as i64) * 299 + (hdr_c.g as i64) * 587 + (hdr_c.b as i64) * 114) / 1000 < 140;
+                if r_i == 0 { raster::fill_rect(c, ex, ry, bw, rh, hdr_c); }
                 else if r_i % 2 == 0 { raster::fill_rect(c, ex, ry, bw, rh, raster::hex(0xF1F5F9)); }
                 else { raster::fill_rect(c, ex, ry, bw, rh, raster::hex(0xFFFFFF)); }
                 var cols_n = 1;
@@ -178,7 +180,7 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                     let cx = ex + c_i * cw;
                     let cell_w = if c_i + 1 == cols_n { max(1, ex + bw - cx) } else { cw };
                     raster::stroke_rect(c, cx, ry, cell_w, rh, 1, raster::hex(0xCBD5E1));
-                    let ink = if r_i == 0 { raster::hex(0xFFFFFF) } else { raster::hex(0x1E293B) };
+                    let ink = if r_i == 0 { if hdr_dark { raster::hex(0xFFFFFF) } else { raster::hex(0x1E293B) } } else { raster::hex(0x1E293B) };
                     raster::draw_text_clipped(c, cx + 4, ry + max(1, (rh - fsz) / 2), row_s[c_start..cp],
                         fsz, ink, cx + 2, ry + 1, cx + cell_w - 2, ry + rh - 1, r_i == 0, false);
                     c_i++;

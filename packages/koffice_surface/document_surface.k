@@ -520,6 +520,10 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
                 style = span.flags | base_flags;
                 next_face = word_fonts::face(span.family[..]);
                 if span.rgb_set && !(dark && span.rgb == 0) { next_ink = raster::hex(span.rgb); }
+                else if span.is_link {
+                    next_ink = if dark { raster::hex(0x60A5FA) } else { raster::hex(0x2563EB) };
+                    style = style | 4;
+                }
                 next_hl_set = span.highlight_set;
                 next_hl_rgb = span.highlight_rgb;
                 next_dbl_u = span.double_underline;

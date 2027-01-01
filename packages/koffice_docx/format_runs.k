@@ -23,6 +23,7 @@ struct Span {
     highlight_rgb: u32 = 0xFFF066,
     double_underline: bool = false,
     wavy_underline: bool = false,
+    is_link: bool = false,
     vert_align: i64 = 0, // 0=baseline, 1=superscript, 2=subscript
 }
 
@@ -298,7 +299,8 @@ fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
             if last >= 0 && out[last].paragraph == i+1 && out[last].flags == run.flags && out[last].family[..] == run.family[..] &&
                 out[last].rgb_set == run.rgb_set && out[last].rgb == run.rgb &&
                 out[last].highlight_set == run.highlight_set && out[last].highlight_rgb == run.highlight_rgb &&
-                out[last].double_underline == run.double_underline && out[last].wavy_underline == run.wavy_underline && out[last].vert_align == run.vert_align &&
+                out[last].double_underline == run.double_underline && out[last].wavy_underline == run.wavy_underline &&
+                out[last].vert_align == run.vert_align &&
                 out[last].first + out[last].count == run.first {
                 out[last].count += run.last-run.first;
             } else {
@@ -307,7 +309,8 @@ fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
                     flags: run.flags, family: run.family,
                     rgb_set: run.rgb_set, rgb: run.rgb,
                     highlight_set: run.highlight_set, highlight_rgb: run.highlight_rgb,
-                    double_underline: run.double_underline, wavy_underline: run.wavy_underline, vert_align: run.vert_align,
+                    double_underline: run.double_underline, wavy_underline: run.wavy_underline,
+                    is_link: run.link >= 0, vert_align: run.vert_align,
                 });
             }
         }

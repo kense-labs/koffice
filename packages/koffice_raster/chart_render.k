@@ -507,6 +507,12 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
             path_clear(dot);
             path_circle(dot, px, py, 2.7, 14);
             fill_path(c, dot, s.color, FILL_NONZERO);
+            if spec.show_values && (py as i64) >= plot_y + 12 {
+                let lbl = str(trunc(v + (if v >= 0.0 { 0.5 } else { -0.5 })) as i64);
+                let lw = measure_canvas_text(c, lbl[..], 9);
+                draw_text_clipped(c, (px as i64) - lw / 2, max(plot_y, (py as i64) - 14), lbl[..], 9, rgb(71, 85, 105),
+                    plot_x, plot_y, plot_x + plot_w, plot_y + plot_h);
+            }
         }
     }
     return true;
