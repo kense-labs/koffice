@@ -416,6 +416,20 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
             }
         }
     }
+    if kind == pptx::ELEM_SHAPE {
+        let ln_s = child(t, i, "ln", true);
+        if ln_s >= 0 && child(t, ln_s, "noFill") < 0 {
+            let lsf = child(t, ln_s, "solidFill");
+            if lsf >= 0 {
+                let lc_v = attr(t, child(t, lsf, "srgbClr"), "val");
+                let lr, lg, lb, lok = ooxml_issues::parse_rgb_hex(lc_v[..]);
+                if lok {
+                    deck.elements[at].stroke_set = true;
+                    deck.elements[at].stroke_rgb = ((lr << 16) | (lg << 8) | lb) as u32;
+                }
+            }
+        }
+    }
     if kind == pptx::ELEM_IMAGE {
         let blip = child(t, i, "blip", true);
         let rid = attr_local_node(t, blip, "embed");

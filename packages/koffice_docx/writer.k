@@ -131,6 +131,9 @@ struct DocBlock {
     shading_rgb: u32 = 0xFFFFFF,
     border_left_set: bool = false,
     border_left_rgb: u32 = 0x2E74B5,
+    border_bottom_set: bool = false,
+    border_bottom_rgb: u32 = 0xCBD5E1,
+    border_bottom_double: bool = false,
 }
 
 struct DocTableMeta {

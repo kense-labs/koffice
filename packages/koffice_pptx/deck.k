@@ -94,6 +94,8 @@ struct SlideElement {
     fill_rgb: u32 = 0xF5F5F5,
     fill_gradient: bool = false,
     fill_rgb2: u32 = 0xFFFFFF,
+    stroke_set: bool = false,
+    stroke_rgb: u32 = 0x94A3B8,
     align: i64 = 0, // 0=left, 1=center, 2=right
     media_off: i64 = 0,
     media_len: i64 = 0,

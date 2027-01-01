@@ -551,6 +551,19 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
                 if lok { doc.blocks[index].border_left_rgb = lrgb; }
             }
         }
+        if xml_dom::find_spans_at_depth(bdr, "bottom", 2, lkids) && lkids.len > 0 {
+            let be = bdr[lkids[0].start..lkids[0].end];
+            let bv = word_attr_any(be, "val");
+            if bv.len > 0 && bv[..] != "none" && bv[..] != "nil" {
+                doc.blocks[index].border_bottom_set = true;
+                if bv[..] == "double" || bv[..] == "thickThinSmallGap" || bv[..] == "thinThickSmallGap" {
+                    doc.blocks[index].border_bottom_double = true;
+                }
+                let bc = word_attr_any(be, "color");
+                let brgb, bok = parse_doc_rgb(bc[..]);
+                if bok { doc.blocks[index].border_bottom_rgb = brgb; }
+            }
+        }
     }
     let _ = has_list;
 }
