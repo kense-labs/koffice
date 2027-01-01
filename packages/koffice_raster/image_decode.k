@@ -16,6 +16,32 @@ root struct Image {
     pixels: u8[>..] = [], // tightly packed RGBA8 (width * height * 4)
 }
 
+fn crop_image(img: Image&, l_pm: i64, t_pm: i64, r_pm: i64, b_pm: i64) {
+    if img.width < 2 || img.height < 2 { return; }
+    if img.pixels.len < img.width * img.height * 4 { return; }
+    let cl = clamp(l_pm, 0, 900);
+    let ct = clamp(t_pm, 0, 900);
+    let cr = clamp(r_pm, 0, 900);
+    let cb = clamp(b_pm, 0, 900);
+    if cl == 0 && ct == 0 && cr == 0 && cb == 0 { return; }
+    let x0 = (img.width * cl + 500) / 1000;
+    let y0 = (img.height * ct + 500) / 1000;
+    let x1 = img.width - (img.width * cr + 500) / 1000;
+    let y1 = img.height - (img.height * cb + 500) / 1000;
+    if x1 <= x0 || y1 <= y0 { return; }
+    let nw = x1 - x0;
+    let nh = y1 - y0;
+    var dst: u8[>..] = [];
+    for py in y0..y1 {
+        let row_off = (py * img.width + x0) * 4;
+        dst.append(img.pixels[row_off..row_off + nw * 4]);
+    }
+    img.width = nw;
+    img.height = nh;
+    img.pixels.clear();
+    img.pixels.append(dst[..]);
+}
+
 fn mask_image_shape(img: Image&, shape_geom: i64) {
     if (shape_geom != 1 && shape_geom != 2) || img.width < 4 || img.height < 4 { return; }
     if img.pixels.len < img.width * img.height * 4 { return; }

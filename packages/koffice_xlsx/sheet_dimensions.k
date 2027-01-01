@@ -217,6 +217,7 @@ struct BorderSpec {
 struct CustomNumFmt {
     id: i64 = 0,
     mapped: i64 = 0,
+    neg_red: bool = false,
 }
 
 fn classify_num_fmt_code(code: const u8[:]) -> i64 {
@@ -243,7 +244,7 @@ fn style_differs(a: xlsx::GridCellStyle, b: xlsx::GridCellStyle) -> bool {
     return a.fill_set != b.fill_set || a.fill_rgb != b.fill_rgb ||
            a.text_set != b.text_set || a.text_rgb != b.text_rgb ||
            a.bold != b.bold || a.italic != b.italic || a.underline != b.underline || a.strike != b.strike ||
-           a.font_size_pt != b.font_size_pt || a.num_fmt_id != b.num_fmt_id ||
+           a.font_size_pt != b.font_size_pt || a.num_fmt_id != b.num_fmt_id || a.neg_red != b.neg_red ||
            a.border_mask != b.border_mask || a.border_rgb != b.border_rgb ||
            a.border_style != b.border_style;
 }
@@ -350,8 +351,9 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&,
                 let id = elem_unsigned(elem, "numFmtId", 0);
                 let code = ooxml::element_attr(elem, "formatCode");
                 let mapped = classify_num_fmt_code(code[..]);
-                if id > 0 && mapped > 0 {
-                    custom_fmts.push(CustomNumFmt { id: id, mapped: mapped });
+                let nred = find(code[..], "[Red]") >= 0 || find(code[..], "[red]") >= 0;
+                if id > 0 && (mapped > 0 || nred) {
+                    custom_fmts.push(CustomNumFmt { id: id, mapped: mapped, neg_red: nred });
                 }
             }
         }
@@ -499,7 +501,11 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&,
         if nf > 0 && apply_nf[..] != "0" && apply_nf[..] != "false" {
             var resolved = nf;
             for cf in custom_fmts {
-                if cf.id == nf { resolved = cf.mapped; break; }
+                if cf.id == nf {
+                    if cf.mapped > 0 { resolved = cf.mapped; }
+                    if cf.neg_red { st.neg_red = true; }
+                    break;
+                }
             }
             st.num_fmt_id = resolved;
         }

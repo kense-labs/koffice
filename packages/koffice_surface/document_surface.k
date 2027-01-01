@@ -1020,19 +1020,22 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                                     else if cell.v_align == 2 { ry + max(2, rh - line_h_c * 2 - cpad_y) }
                                     else { ry + max(2, (rh - line_h_c * 2) / 2) };
                         raster::draw_text_clipped(c, cx + cpad_x, ty0_c, ctxt[..split_at],
-                            cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
+                            cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, cell.italic);
                         raster::draw_text_clipped(c, cx + cpad_x, ty0_c + line_h_c, ctxt[split_at..],
-                            cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
+                            cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, cell.italic);
                     } else {
                         raster::draw_text_clipped(c, tx_c, ty_c, ctxt,
-                            cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
+                            cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, cell.italic);
                     }
                 } else {
                     if cell.align == 1 || cell.align == 2 {
                         tx_c = cx + cpad_x + (if cell.align == 1 { max(0, (avail_c - tw_c) / 2) } else { max(0, avail_c - tw_c) });
                     }
                     raster::draw_text_clipped(c, tx_c, ty_c, ctxt,
-                        cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
+                        cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, cell.italic);
+                    if cell.underline && tw_c > 0 && ty_c + cell_sz + 1 < cy1 {
+                        raster::fill_rect(c, tx_c, ty_c + cell_sz + 1, min(tw_c, max(0, cx + cell_w - 3 - tx_c)), 1, cink);
+                    }
                 }
                 if spec.table_focus_id == b.table_id && spec.table_focus_row == cell.row && spec.table_focus_col == cell.col {
                     raster::stroke_rect(c, cx + 1, cy0 + 1, max(1, cell_w - 2), max(1, cy1 - cy0 - 2), 2, pal.blue);

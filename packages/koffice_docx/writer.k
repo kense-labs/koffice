@@ -182,6 +182,8 @@ struct DocTableCell {
     text_set: bool = false,
     text_rgb: u32 = 0x171717,
     bold: bool = false,
+    italic: bool = false,
+    underline: bool = false,
     text_off: i64 = 0,
     text_len: i64 = 0,
 }

@@ -121,6 +121,10 @@ struct SlideElement {
     tbl_col_align: i64[12] = [0; 12], // 0=left, 1=center, 2=right
     media_off: i64 = 0,
     media_len: i64 = 0,
+    crop_l: i64 = 0, // per-mille 0..900
+    crop_t: i64 = 0,
+    crop_r: i64 = 0,
+    crop_b: i64 = 0,
     run_start: i64 = 0,
     run_end: i64 = 0,
     text: u8[..256] = "",

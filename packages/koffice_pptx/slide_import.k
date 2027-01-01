@@ -566,6 +566,17 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
                 deck.media_pool.append(raw);
             }
         }
+        let srect = child(t, i, "srcRect", true);
+        if srect >= 0 {
+            let cl = (number(t, srect, "l", 0.0) / 100.0 + 0.5) as i64;
+            let ct = (number(t, srect, "t", 0.0) / 100.0 + 0.5) as i64;
+            let cr = (number(t, srect, "r", 0.0) / 100.0 + 0.5) as i64;
+            let cb = (number(t, srect, "b", 0.0) / 100.0 + 0.5) as i64;
+            if cl > 0 { deck.elements[at].crop_l = clamp(cl, 0, 900); }
+            if ct > 0 { deck.elements[at].crop_t = clamp(ct, 0, 900); }
+            if cr > 0 { deck.elements[at].crop_r = clamp(cr, 0, 900); }
+            if cb > 0 { deck.elements[at].crop_b = clamp(cb, 0, 900); }
+        }
     } else if kind == pptx::ELEM_CHART {
         let rid = attr_local_node(t,child(t,i,"chart",true),"id");
         let target = related_by_id(book,part,rid[..]);

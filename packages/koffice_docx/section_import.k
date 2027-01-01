@@ -1125,6 +1125,14 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                     let bv = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
                     if bv[..] != "0" && bv[..] != "false" { cell.bold = true; }
                 }
+                if xml_dom::find_spans_at_depth(rpr, "i", 2, kids) && kids.len > 0 {
+                    let iv = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
+                    if iv[..] != "0" && iv[..] != "false" { cell.italic = true; }
+                }
+                if xml_dom::find_spans_at_depth(rpr, "u", 2, kids) && kids.len > 0 {
+                    let uv = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
+                    if uv[..] != "none" && uv[..] != "0" && uv[..] != "false" { cell.underline = true; }
+                }
                 if xml_dom::find_spans_at_depth(rpr, "color", 2, kids) && kids.len > 0 {
                     let clr_c = rpr[kids[0].start..kids[0].end];
                     var rgb, ok = parse_doc_rgb(word_attr_any(clr_c, "val")[..]);
