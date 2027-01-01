@@ -545,7 +545,7 @@ recursive fn project(book: const opc::Book&, part: const u8[:], t: Tree, root: i
     return true;
 }
 
-fn read_bg_rgb(t: Tree, csld: i64) -> u32, u32, bool, bool {
+fn read_bg_rgb(t: Tree, csld: i64, clr_scheme: const u32[6]) -> u32, u32, bool, bool {
     let bg = child(t, csld, "bg");
     if bg < 0 { return 0xFFFFFF, 0xFFFFFF, false, false; }
     let pr = child(t, bg, "bgPr");
@@ -558,6 +558,8 @@ fn read_bg_rgb(t: Tree, csld: i64) -> u32, u32, bool, bool {
             let packed = ((r << 16) | (g << 8) | b) as u32;
             return packed, packed, false, true;
         }
+        let srgb, sok = resolve_scheme_rgb(t, solid, clr_scheme);
+        if sok { return srgb, srgb, false, true; }
     }
     let grad = child(t, pr, "gradFill");
     if grad >= 0 {
@@ -573,6 +575,12 @@ fn read_bg_rgb(t: Tree, csld: i64) -> u32, u32, bool, bool {
                     if !first_ok { c1 = packed; first_ok = true; }
                     c2 = packed;
                 }
+            } else if name(t, k) == "gs" {
+                let srgb, sok = resolve_scheme_rgb(t, k, clr_scheme);
+                if sok {
+                    if !first_ok { c1 = srgb; first_ok = true; }
+                    c2 = srgb;
+                }
             }
         }
         if first_ok { return c1, c2, c1 != c2, true; }
@@ -580,13 +588,13 @@ fn read_bg_rgb(t: Tree, csld: i64) -> u32, u32, bool, bool {
     return 0xFFFFFF, 0xFFFFFF, false, false;
 }
 
-fn read_part_bg(book: const opc::Book&, part: const u8[:]) -> u32, u32, bool, bool {
+fn read_part_bg(book: const opc::Book&, part: const u8[:], clr_scheme: const u32[6]) -> u32, u32, bool, bool {
     if part.len == 0 || opc::index(book, part) < 0 { return 0xFFFFFF, 0xFFFFFF, false, false; }
     let src = opc::read(book, part);
     var nodes: Node[>..] = [];
     if !index_xml(src, nodes) { return 0xFFFFFF, 0xFFFFFF, false, false; }
     let t = Tree { src: src, nodes: nodes[..] };
-    return read_bg_rgb(t, child(t, 0, "cSld"));
+    return read_bg_rgb(t, child(t, 0, "cSld"), clr_scheme);
 }
 
 fn load(book: const opc::Book&, deck: pptx::PresentationDeck&) -> bool {
@@ -645,9 +653,9 @@ fn load(book: const opc::Book&, deck: pptx::PresentationDeck&) -> bool {
             let push = child(t,transition,"push");
             if push >= 0 && attr(t,push,"dir")[..] == "l" { deck.slides[slide].transition = pptx::TRANS_PUSH; }
         }
-        var bg_rgb, bg_rgb2, bg_grad, has_bg = read_bg_rgb(t, csld);
-        if !has_bg { bg_rgb, bg_rgb2, bg_grad, has_bg = read_part_bg(book, layout[..]); }
-        if !has_bg { bg_rgb, bg_rgb2, bg_grad, has_bg = read_part_bg(book, master[..]); }
+        var bg_rgb, bg_rgb2, bg_grad, has_bg = read_bg_rgb(t, csld, deck.master.clr_scheme);
+        if !has_bg { bg_rgb, bg_rgb2, bg_grad, has_bg = read_part_bg(book, layout[..], deck.master.clr_scheme); }
+        if !has_bg { bg_rgb, bg_rgb2, bg_grad, has_bg = read_part_bg(book, master[..], deck.master.clr_scheme); }
         if has_bg {
             deck.slides[slide].bg_override = true;
             deck.slides[slide].bg_rgb = bg_rgb;

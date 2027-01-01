@@ -683,6 +683,10 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
                 let lbl = if a.text.len > 0 { a.text[..] } else { "APPROVED" };
                 raster::button_text(c, ax + 4, ay + 2, max(1, aw - 8), max(1, ah - 4), lbl, clamp(ah / 2, 10, 18), sc, true);
             } else {
+                if a.kind == pdf::TOOL_FREETEXT {
+                    let note_bg = if pal.dark { raster::rgba(38, 43, 52, 230) } else { raster::rgba(255, 251, 235, 224) };
+                    raster::fill_rounded_rect(c, ax, ay, aw, ah, 4, note_bg);
+                }
                 raster::stroke_rounded_rect(c, ax, ay, aw, ah, 4, 2, raster::hex(a.color_rgb));
             }
             if a.kind == pdf::TOOL_FREETEXT {

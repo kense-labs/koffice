@@ -789,7 +789,8 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         var raw_max: f64 = 0.0;
         for v in vals { if v > raw_max { raw_max = v; } }
         let nice_max, nice_steps = raster::nice_chart_scale(raw_max);
-        let y_axis_w = if ch.kind == raster::CHART_PIE { 0 } else { 52 };
+        let is_radial = ch.kind == raster::CHART_PIE || ch.kind == raster::CHART_DONUT || ch.kind == raster::CHART_RADAR;
+        let y_axis_w = if is_radial { 0 } else { 52 };
         var cspec = raster::ChartSpec {
             kind: ch.kind,
             x: cx + 6 + y_axis_w, y: cy + title_h,
@@ -806,7 +807,7 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         let plot_y = cspec.y + 16;
         let plot_h = max(16, cspec.height - 42);
         raster::fill_rect(c, cspec.x + 2, cspec.y + cspec.height - 16, max(1, cspec.width - 4), 14, cspec.bg);
-        if ch.kind != raster::CHART_PIE && y_axis_w > 0 {
+        if !is_radial && y_axis_w > 0 {
             let steps = clamp(nice_steps, 2, 10);
             for gi in (steps + 1) {
                 let tick_v = nice_max * ((steps - gi) as f64) / (steps as f64);
