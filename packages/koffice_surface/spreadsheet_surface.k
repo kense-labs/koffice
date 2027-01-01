@@ -1070,12 +1070,20 @@ fn draw_sheet_footer(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kg
         let name = calc.sheet_names[start..pos];
         let active = si == model.active_sheet;
         let tab_w = min(tab_right - tab_x, slot_w);
+        var has_tab_c = false;
+        var tab_c = pal.accent;
+        for tc in model.tab_colors {
+            if tc.sheet == si { has_tab_c = true; tab_c = raster::hex(tc.rgb); break; }
+        }
         if active {
             raster::fill_rect(c, tab_x, tab_y + 1, tab_w, tab_h - 1, if pal.dark { raster::hex(0x181f25) } else { raster::hex(0xffffff) });
-            raster::fill_rect(c, tab_x + 8, tab_y + tab_h - 2, tab_w - 16, 2, pal.accent);
+            raster::fill_rect(c, tab_x + 8, tab_y + tab_h - 2, tab_w - 16, 2, tab_c);
+        } else if has_tab_c {
+            raster::fill_rect(c, tab_x + 1, tab_y + 1, max(0, tab_w - 1), tab_h - 1, raster::rgba(tab_c.r, tab_c.g, tab_c.b, 34));
+            raster::fill_rect(c, tab_x + 1, tab_y + tab_h - 3, max(0, tab_w - 1), 3, tab_c);
         }
         raster::fill_rect(c, tab_x, tab_y + 1, 1, tab_h - 1, edge);
-        raster::button_text(c,tab_x+4,tab_y+1,tab_w-8,tab_h-1,name,11,if active { pal.accent } else { pal.ink },active);
+        raster::button_text(c,tab_x+4,tab_y+1,tab_w-8,tab_h-1,name,11,if active { tab_c } else { pal.ink },active);
         tab_x += tab_w;
         start = pos + 1;
         si++;

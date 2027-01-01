@@ -597,24 +597,60 @@ fn import_headers_footers(book: const opc::Book&, dxml: const u8[:], section: Se
     var kids: xml_dom::Span[>..] = [];
     var txt: u8[>..] = [];
     if xml_dom::find_spans_at_depth(sect, "headerReference", 2, kids) && kids.len > 0 {
-        let rid = word_attr_any(sect[kids[0].start..kids[0].end], "id");
-        let part = resolve_word_rel(book, rid[..]);
-        if part.len > 0 {
+        for hk in kids {
+            let hnode = sect[hk.start..hk.end];
+            let htype = word_attr_any(hnode, "type");
+            let rid = word_attr_any(hnode, "id");
+            let part = resolve_word_rel(book, rid[..]);
+            if part.len == 0 { continue; }
             let hxml = opc::read(book, part[..]);
-            if hxml.len > 0 && xml_dom::extract_t_text(hxml, txt) && txt.len > 0 {
-                section.header_default.clear();
-                section.header_default.append(txt[..min(txt.len, 128)]);
+            if hxml.len == 0 { continue; }
+            if section.watermark.len == 0 && find(hxml, "textpath") >= 0 {
+                var wp = xml::parser_new(hxml);
+                loop {
+                    let wt = xml::next_token(wp);
+                    if wt.kind == xml::TOK_ERR || wt.kind == xml::TOK_EOF { break; }
+                    if (wt.kind == xml::TOK_START_ELEM || wt.kind == xml::TOK_SELF_CLOSE) &&
+                        xml_dom::local_name(hxml[wt.name_start..wt.name_start + wt.name_len]) == "textpath" {
+                        let wattrs = hxml[wt.data_start..wt.data_start + wt.data_len];
+                        var wpos = 0; var wk: u8[>..] = []; var wv: u8[>..] = [];
+                        while xml::next_attr(wattrs, wpos, wk, wv) {
+                            if xml_dom::local_name(wk[..]) == "string" && wv.len > 0 {
+                                section.watermark.append(wv[..min(wv.len, 64)]);
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+            if xml_dom::extract_t_text(hxml, txt) && txt.len > 0 {
+                if htype[..] == "first" {
+                    section.header_first.clear();
+                    section.header_first.append(txt[..min(txt.len, 128)]);
+                } else if section.header_default.len == 0 {
+                    section.header_default.clear();
+                    section.header_default.append(txt[..min(txt.len, 128)]);
+                }
             }
         }
     }
     if xml_dom::find_spans_at_depth(sect, "footerReference", 2, kids) && kids.len > 0 {
-        let rid = word_attr_any(sect[kids[0].start..kids[0].end], "id");
-        let part = resolve_word_rel(book, rid[..]);
-        if part.len > 0 {
+        for fk in kids {
+            let fnode = sect[fk.start..fk.end];
+            let ftype = word_attr_any(fnode, "type");
+            let rid = word_attr_any(fnode, "id");
+            let part = resolve_word_rel(book, rid[..]);
+            if part.len == 0 { continue; }
             let fxml = opc::read(book, part[..]);
             if fxml.len > 0 && xml_dom::extract_t_text(fxml, txt) && txt.len > 0 {
-                section.footer_default.clear();
-                section.footer_default.append(txt[..min(txt.len, 128)]);
+                if ftype[..] == "first" {
+                    section.footer_first.clear();
+                    section.footer_first.append(txt[..min(txt.len, 128)]);
+                } else if section.footer_default.len == 0 {
+                    section.footer_default.clear();
+                    section.footer_default.append(txt[..min(txt.len, 128)]);
+                }
             }
         }
     }

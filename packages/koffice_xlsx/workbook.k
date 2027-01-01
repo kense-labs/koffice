@@ -123,6 +123,11 @@ struct CellComment {
     text: u8[..256] = "",
 }
 
+struct SheetTabColor {
+    sheet: i64 = 0,
+    rgb: u32 = 0x107C41,
+}
+
 struct PrintSetup {
     landscape: bool = false,
     fit_to_width: i64 = 1,
@@ -211,6 +216,7 @@ root struct SpreadsheetModel {
     chart_cats: ChartCatLabel[>..] = [],
     named_ranges: NamedRange[>..] = [],
     comments: CellComment[>..] = [],
+    tab_colors: SheetTabColor[>..] = [],
     print_setup: PrintSetup = PrintSetup { .. },
 }
 
