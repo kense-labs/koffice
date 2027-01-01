@@ -92,11 +92,17 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             }
             let points = deck.points[el.chart_start..el.chart_end];
             if el.chart_kind != 0 && bw >= 60 && bh >= 48 {
+                let has_title = el.text.len > 0 && bw >= 120 && bh >= 90;
+                let top_pad = if has_title { 24 } else { 4 };
+                if has_title {
+                    raster::button_text(c, ex, ey + 2, bw, 22, el.text[..], 13, raster::hex(0x1E293B));
+                }
                 var cspec = raster::ChartSpec {
                     kind: el.chart_kind,
-                    x: ex + 4, y: ey + 4, width: max(16, bw - 8), height: max(16, bh - 8),
+                    x: ex + 4, y: ey + top_pad, width: max(16, bw - 8), height: max(16, bh - top_pad - 4),
                     bg: raster::hex(0xFFFFFF),
-                    border: raster::hex(0xE2E8F0), ..
+                    border: raster::hex(0xE2E8F0),
+                    show_values: bw >= 140 && bh >= 100, ..
                 };
                 var cvals: f64[>..] = [];
                 for pt in points { cvals.push(pt.value); }
@@ -134,10 +140,11 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 let bar_w = max(1, slot - edge * 2);
                 let bar_h = abs(v - zero);
                 if v != zero {
+                    let bar_clr = raster::hex(deck.master.clr_scheme[0]);
                     if bar_w >= 6 && bar_h >= 6 {
-                        raster::fill_rounded_rect(c, left + edge, min(v, zero), bar_w, bar_h, 3, raster::hex(0x2563EB));
+                        raster::fill_rounded_rect(c, left + edge, min(v, zero), bar_w, bar_h, 3, bar_clr);
                     } else {
-                        raster::fill_rect(c, left + edge, min(v, zero), bar_w, bar_h, raster::hex(0x2563EB));
+                        raster::fill_rect(c, left + edge, min(v, zero), bar_w, bar_h, bar_clr);
                     }
                 }
                 if labels {

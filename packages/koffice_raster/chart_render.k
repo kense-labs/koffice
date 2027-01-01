@@ -368,6 +368,12 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
             let bw_i = max(1, bar_w as i64);
             if bh >= 4 && bw_i >= 4 { fill_rounded_rect(c, bx as i64, top_y as i64, bw_i, bh, 2, s0.color); }
             else { fill_rect(c, bx as i64, top_y as i64, bw_i, bh, s0.color); }
+            if spec.show_values && bw_i >= 12 && (top_y as i64) >= plot_y + 10 {
+                let lbl = str(trunc(v + (if v >= 0.0 { 0.5 } else { -0.5 })) as i64);
+                let lw = measure_canvas_text(c, lbl[..], 9);
+                draw_text_clipped(c, (bx as i64) + max(0, (bw_i - lw) / 2), max(plot_y, (top_y as i64) - 11), lbl[..], 9, rgb(71, 85, 105),
+                    plot_x, plot_y, plot_x + plot_w, plot_y + plot_h);
+            }
         }
         var line = Path2D { .. };
         var dot = Path2D { .. };
@@ -395,6 +401,12 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
                 path_clear(dot);
                 path_circle(dot, px, py, 2.6, 12);
                 fill_path(c, dot, s.color, FILL_NONZERO);
+                if spec.show_values && (py as i64) >= plot_y + 12 {
+                    let lbl = str(trunc(v + (if v >= 0.0 { 0.5 } else { -0.5 })) as i64);
+                    let lw = measure_canvas_text(c, lbl[..], 9);
+                    draw_text_clipped(c, (px as i64) - lw / 2, max(plot_y, (py as i64) - 14), lbl[..], 9, rgb(71, 85, 105),
+                        plot_x, plot_y, plot_x + plot_w, plot_y + plot_h);
+                }
             }
         }
         return true;
