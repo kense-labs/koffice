@@ -34,6 +34,20 @@ root struct Path2D {
     closed: bool[>..] = [],
 }
 
+fn path_rotate(p: Path2D&, cx: f64, cy: f64, deg: i64) {
+    let norm = deg % 360;
+    if norm == 0 { return; }
+    let rad = (norm as f64) * 3.141592653589793 / 180.0;
+    let ca = cos(rad);
+    let sa = sin(rad);
+    for i in p.xs.len {
+        let dx = p.xs[i] - cx;
+        let dy = p.ys[i] - cy;
+        p.xs[i] = cx + dx * ca - dy * sa;
+        p.ys[i] = cy + dx * sa + dy * ca;
+    }
+}
+
 // Provably bounded linear interpolation for RGBA channel bytes.
 fn lerp_channel(a: i64, b: i64, pos: i64, span: i64) -> i64
     requires valid: a >= 0 && a <= 255 && b >= 0 && b <= 255 && span >= 1 && pos >= 0 && pos <= span && span <= 4096

@@ -267,28 +267,38 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             let sw_i = max(1, trunc(sw_s + 0.5) as i64);
             let d_on_s = if el.stroke_dashed { 6.0 } else { 0.0 };
             let d_off_s = if el.stroke_dashed { 4.0 } else { 0.0 };
+            let rcx = (ex as f64) + (bw as f64) * 0.5;
+            let rcy = (ey as f64) + (bh as f64) * 0.5;
+            let rot_d = el.rotation_deg % 360;
             if el.shape_geom == 1 {
-                if draw_fill && w >= 300 {
-                    raster::box_shadow_clipped(c, ex, ey, bw, bh, 0, 3, 10, raster::rgba(15, 23, 42, if el.has_shadow { 42 } else { 24 }), x, y, x + w, y + h);
-                }
                 let rr_rad = max(3, min(bw, bh) / 5);
-                if draw_fill { raster::fill_rounded_rect(c, ex, ey, bw, bh, rr_rad, fill_c); }
-                if do_stroke {
-                    if el.stroke_dashed {
-                        var rp = raster::Path2D { .. };
-                        raster::path_rounded_rect(rp, ex as f64, ey as f64, bw as f64, bh as f64, rr_rad as f64);
-                        raster::stroke_path_styled(c, rp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s);
-                    } else {
-                        raster::stroke_rounded_rect(c, ex, ey, bw, bh, rr_rad, sw_i, sc_rgb);
+                if rot_d != 0 {
+                    var rp = raster::Path2D { .. };
+                    raster::path_rounded_rect(rp, ex as f64, ey as f64, bw as f64, bh as f64, rr_rad as f64);
+                    raster::path_rotate(rp, rcx, rcy, rot_d);
+                    if draw_fill { raster::fill_path(c, rp, fill_c, raster::FILL_NONZERO); }
+                    if do_stroke { raster::stroke_path_styled(c, rp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
+                } else {
+                    if draw_fill && w >= 300 {
+                        raster::box_shadow_clipped(c, ex, ey, bw, bh, 0, 3, 10, raster::rgba(15, 23, 42, if el.has_shadow { 42 } else { 24 }), x, y, x + w, y + h);
+                    }
+                    if draw_fill { raster::fill_rounded_rect(c, ex, ey, bw, bh, rr_rad, fill_c); }
+                    if do_stroke {
+                        if el.stroke_dashed {
+                            var rp = raster::Path2D { .. };
+                            raster::path_rounded_rect(rp, ex as f64, ey as f64, bw as f64, bh as f64, rr_rad as f64);
+                            raster::stroke_path_styled(c, rp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s);
+                        } else {
+                            raster::stroke_rounded_rect(c, ex, ey, bw, bh, rr_rad, sw_i, sc_rgb);
+                        }
                     }
                 }
             } else if el.shape_geom == 2 && bw >= 8 && bh >= 8 {
                 var ep = raster::Path2D { .. };
                 let rx = (bw as f64) * 0.5;
                 let ry = (bh as f64) * 0.5;
-                let cx = (ex as f64) + rx;
-                let cy = (ey as f64) + ry;
-                raster::path_ellipse(ep, cx, cy, rx, ry, 12);
+                raster::path_ellipse(ep, rcx, rcy, rx, ry, 12);
+                if rot_d != 0 { raster::path_rotate(ep, rcx, rcy, rot_d); }
                 if draw_fill { raster::fill_path(c, ep, fill_c, raster::FILL_NONZERO); }
                 if do_stroke { raster::stroke_path_styled(c, ep, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.shape_geom == 3 && bw >= 12 && bh >= 8 {
@@ -305,8 +315,9 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(ap, x0 + w_f * 0.62, y0 + h_f * 0.72);
                 raster::path_line_to(ap, x0, y0 + h_f * 0.72);
                 raster::path_close(ap);
-                raster::fill_path(c, ap, fill_c, raster::FILL_NONZERO);
-                if do_stroke { raster::stroke_path_styled(c, ap, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0); }
+                if rot_d != 0 { raster::path_rotate(ap, rcx, rcy, rot_d); }
+                if draw_fill { raster::fill_path(c, ap, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, ap, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.shape_geom == 4 && bw >= 8 && bh >= 8 {
                 var dp = raster::Path2D { .. };
                 let x0 = ex as f64; let y0 = ey as f64;
@@ -316,8 +327,9 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(dp, x0 + w_f * 0.5, y0 + h_f);
                 raster::path_line_to(dp, x0, y0 + h_f * 0.5);
                 raster::path_close(dp);
-                raster::fill_path(c, dp, fill_c, raster::FILL_NONZERO);
-                if do_stroke { raster::stroke_path_styled(c, dp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0); }
+                if rot_d != 0 { raster::path_rotate(dp, rcx, rcy, rot_d); }
+                if draw_fill { raster::fill_path(c, dp, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, dp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.shape_geom == 5 && bw >= 8 && bh >= 8 {
                 var tp = raster::Path2D { .. };
                 let x0 = ex as f64; let y0 = ey as f64;
@@ -326,26 +338,26 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(tp, x0 + w_f, y0 + h_f);
                 raster::path_line_to(tp, x0, y0 + h_f);
                 raster::path_close(tp);
-                raster::fill_path(c, tp, fill_c, raster::FILL_NONZERO);
-                if do_stroke { raster::stroke_path_styled(c, tp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0); }
+                if rot_d != 0 { raster::path_rotate(tp, rcx, rcy, rot_d); }
+                if draw_fill { raster::fill_path(c, tp, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, tp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.shape_geom == 6 && bw >= 12 && bh >= 12 {
                 // OOXML star5 (5-point star)
                 var sp = raster::Path2D { .. };
-                let cx = (ex as f64) + (bw as f64) * 0.5;
-                let cy = (ey as f64) + (bh as f64) * 0.5;
                 let rx = (bw as f64) * 0.5;
                 let ry = (bh as f64) * 0.5;
                 for si in 10 {
                     let ang = -1.57079632679 + (si as f64) * 0.62831853071;
                     let rr = if (si % 2) == 0 { 1.0 } else { 0.42 };
-                    let sx = cx + cos(ang) * rx * rr;
-                    let sy = cy + sin(ang) * ry * rr;
+                    let sx = rcx + cos(ang) * rx * rr;
+                    let sy = rcy + sin(ang) * ry * rr;
                     if si == 0 { raster::path_move_to(sp, sx, sy); }
                     else { raster::path_line_to(sp, sx, sy); }
                 }
                 raster::path_close(sp);
-                raster::fill_path(c, sp, fill_c, raster::FILL_NONZERO);
-                if do_stroke { raster::stroke_path_styled(c, sp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0); }
+                if rot_d != 0 { raster::path_rotate(sp, rcx, rcy, rot_d); }
+                if draw_fill { raster::fill_path(c, sp, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, sp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.shape_geom == 7 && bw >= 12 && bh >= 8 {
                 // OOXML homePlate / Pentagon banner
                 var hp = raster::Path2D { .. };
@@ -357,8 +369,9 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(hp, x0 + w_f * 0.78, y0 + h_f);
                 raster::path_line_to(hp, x0, y0 + h_f);
                 raster::path_close(hp);
-                raster::fill_path(c, hp, fill_c, raster::FILL_NONZERO);
-                if do_stroke { raster::stroke_path_styled(c, hp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0); }
+                if rot_d != 0 { raster::path_rotate(hp, rcx, rcy, rot_d); }
+                if draw_fill { raster::fill_path(c, hp, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, hp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.shape_geom == 8 && bw >= 16 && bh >= 16 {
                 // OOXML wedgeRoundRectCallout (speech bubble + tail)
                 let body_h = max(8, (bh * 78) / 100);
@@ -385,6 +398,7 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(ap, x0 + w_f * 0.38, y0 + h_f * 0.72);
                 raster::path_line_to(ap, x0 + w_f * 0.38, y0 + h_f);
                 raster::path_close(ap);
+                if rot_d != 0 { raster::path_rotate(ap, rcx, rcy, rot_d); }
                 if draw_fill { raster::fill_path(c, ap, fill_c, raster::FILL_NONZERO); }
                 if do_stroke { raster::stroke_path_styled(c, ap, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.shape_geom == 10 && bw >= 8 && bh >= 12 {
@@ -399,6 +413,7 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(ap, x0 + w_f * 0.28, y0 + h_f * 0.38);
                 raster::path_line_to(ap, x0, y0 + h_f * 0.38);
                 raster::path_close(ap);
+                if rot_d != 0 { raster::path_rotate(ap, rcx, rcy, rot_d); }
                 if draw_fill { raster::fill_path(c, ap, fill_c, raster::FILL_NONZERO); }
                 if do_stroke { raster::stroke_path_styled(c, ap, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.shape_geom == 11 && bw >= 8 && bh >= 12 {
@@ -413,6 +428,7 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(ap, x0, y0 + h_f * 0.62);
                 raster::path_line_to(ap, x0 + w_f * 0.28, y0 + h_f * 0.62);
                 raster::path_close(ap);
+                if rot_d != 0 { raster::path_rotate(ap, rcx, rcy, rot_d); }
                 if draw_fill { raster::fill_path(c, ap, fill_c, raster::FILL_NONZERO); }
                 if do_stroke { raster::stroke_path_styled(c, ap, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.shape_geom == 12 && bw >= 12 && bh >= 10 {
@@ -426,6 +442,7 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(hp, x0 + w_f * 0.25, y0 + h_f);
                 raster::path_line_to(hp, x0, y0 + h_f * 0.5);
                 raster::path_close(hp);
+                if rot_d != 0 { raster::path_rotate(hp, rcx, rcy, rot_d); }
                 if draw_fill { raster::fill_path(c, hp, fill_c, raster::FILL_NONZERO); }
                 if do_stroke { raster::stroke_path_styled(c, hp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
             } else if el.shape_geom == 13 && bw >= 12 && bh >= 8 {
@@ -437,8 +454,15 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_line_to(pp, x0 + w_f * 0.8, y0 + h_f);
                 raster::path_line_to(pp, x0, y0 + h_f);
                 raster::path_close(pp);
+                if rot_d != 0 { raster::path_rotate(pp, rcx, rcy, rot_d); }
                 if draw_fill { raster::fill_path(c, pp, fill_c, raster::FILL_NONZERO); }
                 if do_stroke { raster::stroke_path_styled(c, pp, sw_s, sc_rgb, raster::CAP_ROUND, raster::JOIN_ROUND, d_on_s, d_off_s); }
+            } else if rot_d != 0 {
+                var rp = raster::Path2D { .. };
+                raster::path_rounded_rect(rp, ex as f64, ey as f64, bw as f64, bh as f64, 0.0);
+                raster::path_rotate(rp, rcx, rcy, rot_d);
+                if draw_fill { raster::fill_path(c, rp, fill_c, raster::FILL_NONZERO); }
+                if do_stroke { raster::stroke_path_styled(c, rp, sw_s, sc_rgb, raster::CAP_BUTT, raster::JOIN_MITER, d_on_s, d_off_s); }
             } else if el.fill_gradient {
                 if el.has_shadow && w >= 300 {
                     raster::box_shadow_clipped(c, ex, ey, bw, bh, 0, 4, 12, raster::rgba(15, 23, 42, 40), x, y, x + w, y + h);

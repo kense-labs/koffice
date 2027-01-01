@@ -105,6 +105,9 @@ struct SheetChart {
     cat_start: i64 = 0,
     cat_count: i64 = 0,
     show_values: bool = false,
+    show_legend: bool = false,
+    ser_name_start: i64 = 0,
+    ser_name_count: i64 = 0,
     series_count: i64 = 0,
     series_starts: i64[8] = [0; 8],
     series_lens: i64[8] = [0; 8],
@@ -251,6 +254,7 @@ root struct SpreadsheetModel {
     charts: SheetChart[>..] = [],
     chart_vals: f64[>..] = [],
     chart_cats: ChartCatLabel[>..] = [],
+    chart_ser_names: ChartCatLabel[>..] = [],
     named_ranges: NamedRange[>..] = [],
     comments: CellComment[>..] = [],
     tab_colors: SheetTabColor[>..] = [],
@@ -394,6 +398,7 @@ fn model_init(m: SpreadsheetModel&, calc: formula::Workbook&) {
     m.charts.clear();
     m.chart_vals.clear();
     m.chart_cats.clear();
+    m.chart_ser_names.clear();
     m.named_ranges.clear();
     formula::add_sheet(calc, "Sheet1");
 }

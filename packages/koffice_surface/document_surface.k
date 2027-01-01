@@ -388,13 +388,23 @@ fn draw_math_block(c: raster::Canvas&, txt: const u8[:], size: i64, ink: raster:
 fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64, size: i64, ink: raster::Rgba,
                      highlight_set: bool, highlight_rgb: u32,
                      x: i64, y: i64, left: i64, top: i64, right: i64, bottom: i64,
-                     double_underline: bool = false, vert_align: i64 = 0, wavy_underline: bool = false) -> i64 {
-    let eff_size = if vert_align == 1 || vert_align == 2 { max(6, (size * 68 + 50) / 100) } else { size };
+                     double_underline: bool = false, vert_align: i64 = 0, wavy_underline: bool = false,
+                     caps_mode: i64 = 0) -> i64 {
+    var upper_buf: u8[>..] = [];
+    if caps_mode > 0 {
+        for ch in txt {
+            upper_buf.push(if ch >= 'a' && ch <= 'z' { (ch - 32) as u8 } else { ch });
+        }
+    }
+    let render_txt = if caps_mode > 0 { upper_buf[..] } else { txt };
+    let base_sz = if caps_mode == 2 { max(6, (size * 82 + 50) / 100) } else { size };
+    let eff_size = if vert_align == 1 || vert_align == 2 { max(6, (base_sz * 68 + 50) / 100) } else { base_sz };
     let eff_y = if vert_align == 1 { y - max(1, size / 6) }
                 else if vert_align == 2 { y + size - eff_size + max(1, size / 6) }
+                else if caps_mode == 2 { y + size - eff_size }
                 else { y };
     if highlight_set {
-        let adv_est = raster::measure_canvas_text(c, txt, eff_size, face);
+        let adv_est = raster::measure_canvas_text(c, render_txt, eff_size, face);
         let hx0 = max(left, x);
         let hx1 = min(right, x + adv_est);
         let hy0 = max(top, y);
@@ -403,7 +413,7 @@ fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64
             raster::fill_rect(c, hx0, hy0, hx1 - hx0, hy1 - hy0, raster::hex(highlight_rgb));
         }
     }
-    let advance = raster::draw_text_clipped(c, x, eff_y, txt, eff_size, ink, left, top, right, bottom,
+    let advance = raster::draw_text_clipped(c, x, eff_y, render_txt, eff_size, ink, left, top, right, bottom,
         (flags & 1) != 0, (flags & 2) != 0,face);
     let width = min(advance, right - x);
     let thickness = max(1, (eff_size + 8) / 16);
@@ -504,6 +514,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
     var wavy_u = false;
     var v_align = 0;
     var run_sz = 0;
+    var run_caps = 0;
     var x = left;
     for stop in stops {
         let offset = line.first + stop;
@@ -516,6 +527,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         var next_wavy_u = false;
         var next_v_align = 0;
         var next_sz = 0;
+        var next_caps = 0;
         while lo < doc.spans.len && doc.spans[lo].paragraph == line.paragraph {
             let span = doc.spans[lo];
             if span.first > offset { break; }
@@ -533,13 +545,14 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
                 next_wavy_u = span.wavy_underline;
                 next_v_align = span.vert_align;
                 next_sz = span.size_px;
+                next_caps = span.caps_mode;
                 break;
             }
             lo++;
         }
         let same_ink = (next_ink.r == run_ink.r && next_ink.g == run_ink.g && next_ink.b == run_ink.b);
         if style == flags && face == next_face && same_ink && next_hl_set == hl_set && next_hl_rgb == hl_rgb &&
-            next_dbl_u == dbl_u && next_wavy_u == wavy_u && next_v_align == v_align && next_sz == run_sz && stop < txt.len { continue; }
+            next_dbl_u == dbl_u && next_wavy_u == wavy_u && next_v_align == v_align && next_sz == run_sz && next_caps == run_caps && stop < txt.len { continue; }
         if stop > begin {
             var seg = txt[begin..stop];
             // ECMA-376 §17.3.3.31 visual parity: trim single unpreserved boundary space between CJK styled runs.
@@ -552,7 +565,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
             if seg.len > 0 {
                 let eff_sz = if run_sz > 0 { max(6, (run_sz * zoom + 50) / 100) } else { size };
                 let eff_ry = if run_sz > 0 { y + size - eff_sz } else { y };
-                x += draw_document_run(c, seg, flags, face, eff_sz, run_ink, hl_set, hl_rgb, x, eff_ry, left, top, right, bottom, dbl_u, v_align, wavy_u);
+                x += draw_document_run(c, seg, flags, face, eff_sz, run_ink, hl_set, hl_rgb, x, eff_ry, left, top, right, bottom, dbl_u, v_align, wavy_u, run_caps);
             }
         }
         flags = style;
@@ -564,6 +577,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         wavy_u = next_wavy_u;
         v_align = next_v_align;
         run_sz = next_sz;
+        run_caps = next_caps;
         begin = stop;
     }
 }

@@ -867,11 +867,34 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         }
         let nice_max, nice_steps = raster::nice_chart_scale(raw_max);
         let is_radial = ch.kind == raster::CHART_PIE || ch.kind == raster::CHART_DONUT || ch.kind == raster::CHART_RADAR;
+        let show_leg = ch.show_legend && (ch.ser_name_count > 0 || n_ser > 1) && clip_h >= 110;
+        let leg_h = if show_leg { 18 } else { 0 };
+        if show_leg {
+            let leg_n = max(1, min(8, if ch.ser_name_count > 0 { ch.ser_name_count } else { n_ser }));
+            var lx = cx + 14;
+            let ly = cy + title_h + 2;
+            for li in leg_n {
+                if lx + 24 >= cx + cw - 8 { break; }
+                let sw_c = if n_ser > 1 { raster::chart_palette(li) } else { raster::hex(0x2E74B5) };
+                raster::fill_rounded_rect(c, lx, ly + 2, 8, 8, 2, sw_c);
+                lx += 12;
+                text.clear();
+                if li < ch.ser_name_count && ch.ser_name_start + li < model.chart_ser_names.len {
+                    text.append(model.chart_ser_names[ch.ser_name_start + li].text[..]);
+                } else {
+                    format(text, "Series ", li + 1);
+                }
+                let ltw = raster::measure_canvas_text(c, text[..], 10);
+                raster::draw_text_clipped(c, lx, ly, text[..], 10, pal.muted,
+                    lx, ly - 1, cx + cw - 8, ly + 15);
+                lx += ltw + 14;
+            }
+        }
         let y_axis_w = if is_radial { 0 } else { 52 };
         var cspec = raster::ChartSpec {
             kind: ch.kind,
-            x: cx + 6 + y_axis_w, y: cy + title_h,
-            width: max(48, cw - 12 - y_axis_w), height: max(48, clip_h - title_h - cat_h - 4),
+            x: cx + 6 + y_axis_w, y: cy + title_h + leg_h,
+            width: max(48, cw - 12 - y_axis_w), height: max(48, clip_h - title_h - leg_h - cat_h - 4),
             y_max: nice_max, grid_steps: nice_steps,
             bg: if pal.dark { raster::hex(0x1f242d) } else { raster::hex(0xffffff) },
             border: if pal.dark { raster::hex(0x2d333b) } else { raster::hex(0xf1f5f9) },

@@ -26,6 +26,7 @@ struct Span {
     is_link: bool = false,
     vert_align: i64 = 0, // 0=baseline, 1=superscript, 2=subscript
     size_px: i64 = 0,    // 0=use paragraph block font size
+    caps_mode: i64 = 0,  // 0=normal, 1=allCaps, 2=smallCaps
 }
 
 struct Run {
@@ -49,6 +50,7 @@ struct Run {
     wavy_underline: bool = false,
     vert_align: i64 = 0,
     size_px: i64 = 0,
+    caps_mode: i64 = 0,
 }
 
 fn run_hex_nibble(ch: u8) -> i64 {
@@ -307,6 +309,12 @@ fn scan(src: const u8[:], runs: Run[>..]&, text: u8[>..]&, inherited: const u8[:
                         }
                     }
                 }
+                if tag == "caps" || tag == "smallCaps" {
+                    let key = word_val_key(attrs, scope[..]);
+                    if key.len == 0 || enabled_value(attrs, key[..]) {
+                        run.caps_mode = if tag == "caps" { 1 } else { 2 };
+                    }
+                }
                 if tag == "highlight" {
                     let key = word_val_key(attrs, scope[..]);
                     if key.len > 0 {
@@ -371,13 +379,13 @@ fn read(book: const opc::Book&, out: Span[>..]&,
     for p, i in paragraphs {
         if !scan(src[p.start..p.end],runs,text,bindings[..],theme_colors) { out.clear(); return false; }
         for run in runs {
-            if run.flags == 0 && run.family.len == 0 && !run.rgb_set && !run.highlight_set && run.vert_align == 0 && run.size_px == 0 { continue; }
+            if run.flags == 0 && run.family.len == 0 && !run.rgb_set && !run.highlight_set && run.vert_align == 0 && run.size_px == 0 && run.caps_mode == 0 { continue; }
             let last = out.len - 1;
             if last >= 0 && out[last].paragraph == i+1 && out[last].flags == run.flags && out[last].family[..] == run.family[..] &&
                 out[last].rgb_set == run.rgb_set && out[last].rgb == run.rgb &&
                 out[last].highlight_set == run.highlight_set && out[last].highlight_rgb == run.highlight_rgb &&
                 out[last].double_underline == run.double_underline && out[last].wavy_underline == run.wavy_underline &&
-                out[last].vert_align == run.vert_align && out[last].size_px == run.size_px &&
+                out[last].vert_align == run.vert_align && out[last].size_px == run.size_px && out[last].caps_mode == run.caps_mode &&
                 out[last].first + out[last].count == run.first {
                 out[last].count += run.last-run.first;
             } else {
@@ -387,7 +395,7 @@ fn read(book: const opc::Book&, out: Span[>..]&,
                     rgb_set: run.rgb_set, rgb: run.rgb,
                     highlight_set: run.highlight_set, highlight_rgb: run.highlight_rgb,
                     double_underline: run.double_underline, wavy_underline: run.wavy_underline,
-                    is_link: run.link >= 0, vert_align: run.vert_align, size_px: run.size_px,
+                    is_link: run.link >= 0, vert_align: run.vert_align, size_px: run.size_px, caps_mode: run.caps_mode,
                 });
             }
         }

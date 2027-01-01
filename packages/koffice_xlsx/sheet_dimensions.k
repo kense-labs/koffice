@@ -737,8 +737,10 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
         let _ = xml_dom::extract_t_text(chart_xml[t_spans[0].start..t_spans[0].end], txt);
         if txt.len > 0 { ch.title.append(txt[..min(txt.len, 64)]); }
     }
-    // Extract category labels from first <c:strCache> and numeric values from up to 8 <c:numCache> series
+    // Extract series names (<c:ser><c:tx>), category labels (<c:cat><c:strCache>), and up to 8 numeric series
     var p = xml::parser_new(chart_xml);
+    var in_ser = false;
+    var in_tx = false;
     var in_str_cache = false;
     var in_num_cache = false;
     var in_v = false;
@@ -747,22 +749,30 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
     var cur_v: u8[>..] = [];
     ch.cat_start = model.chart_cats.len;
     ch.val_start = model.chart_vals.len;
+    ch.ser_name_start = model.chart_ser_names.len;
     loop {
         let tok = xml::next_token(p);
         if tok.kind == xml::TOK_ERR || tok.kind == xml::TOK_EOF { break; }
         let tag = xml_dom::local_name(chart_xml[tok.name_start..tok.name_start + tok.name_len]);
         if tok.kind == xml::TOK_START_ELEM {
-            if tag == "strCache" && ch.cat_count == 0 { in_str_cache = true; }
+            if tag == "ser" { in_ser = true; }
+            else if tag == "tx" && in_ser { in_tx = true; }
+            else if tag == "strCache" && !in_tx && ch.cat_count == 0 { in_str_cache = true; }
             else if tag == "numCache" && ch.series_count < 8 {
                 in_num_cache = true;
                 cur_ser_start = model.chart_vals.len;
                 cur_ser_len = 0;
             }
-            else if tag == "v" && (in_str_cache || in_num_cache) { in_v = true; cur_v.clear(); }
+            else if tag == "v" && (in_tx || in_str_cache || in_num_cache) { in_v = true; cur_v.clear(); }
         } else if tok.kind == xml::TOK_END_ELEM {
             if tag == "v" && in_v {
                 in_v = false;
-                if in_str_cache {
+                if in_tx && ch.ser_name_count < 8 && cur_v.len > 0 {
+                    var slbl = xlsx::ChartCatLabel { .. };
+                    slbl.text.append(cur_v[..min(cur_v.len, 32)]);
+                    model.chart_ser_names.push(slbl);
+                    ch.ser_name_count++;
+                } else if in_str_cache {
                     var lbl = xlsx::ChartCatLabel { .. };
                     lbl.text.append(cur_v[..min(cur_v.len, 32)]);
                     model.chart_cats.push(lbl);
@@ -774,7 +784,9 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
                         cur_ser_len++;
                     }
                 }
-            } else if tag == "strCache" { in_str_cache = false; }
+            } else if tag == "ser" { in_ser = false; in_tx = false; }
+            else if tag == "tx" { in_tx = false; }
+            else if tag == "strCache" { in_str_cache = false; }
             else if tag == "numCache" && in_num_cache {
                 in_num_cache = false;
                 if cur_ser_len > 0 && ch.series_count < 8 {
@@ -793,6 +805,9 @@ fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: x
     }
     if find(chart_xml, "showVal") >= 0 && find(chart_xml, "showVal val=\"0\"") < 0 {
         ch.show_values = true;
+    }
+    if find(chart_xml, "<c:legend") >= 0 || find(chart_xml, "<legend") >= 0 {
+        ch.show_legend = true;
     }
     return ch.val_count > 0;
 }
