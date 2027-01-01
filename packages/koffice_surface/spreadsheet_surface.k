@@ -531,11 +531,12 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
 
     raster::fill_rect(c, 0, first, end + 1, 1, line);
     raster::fill_rect(c, GRID_LEFT, top, 1, bottom - top, line);
+    let show_grid = xlsx::sheet_shows_gridlines(model, model.active_sheet);
     var text: u8[>..] = [];
     let hdr_act_bg = if pal.dark { raster::hex(0x1e3329) } else { raster::hex(0xe6f4ec) };
     for col in cols {
         let x = col.pos;
-        raster::fill_rect(c, x + col.size, top, 1, bottom - top, line);
+        raster::fill_rect(c, x + col.size, top, 1, if show_grid { bottom - top } else { GRID_HEADER }, line);
         let col_act = col.index >= left && col.index <= right;
         if col_act {
             raster::fill_rect(c, x + 1, top, col.size - 1, GRID_HEADER, hdr_act_bg);
@@ -554,7 +555,7 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
             raster::fill_rect(c, 0, y + 1, GRID_LEFT, row.size - 1, hdr_act_bg);
             raster::fill_rect(c, GRID_LEFT - 2, y + 1, 2, row.size - 1, pal.accent);
         }
-        raster::fill_rect(c, 0, y + row.size, end + 1, 1, line);
+        raster::fill_rect(c, 0, y + row.size, if show_grid { end + 1 } else { GRID_LEFT }, 1, line);
         text.clear();
         format(text, row.index + 1);
         let tx = (GRID_LEFT - raster::measure_canvas_text(c, text[..], 14)) / 2 + 1;

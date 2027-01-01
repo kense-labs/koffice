@@ -415,6 +415,14 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
         let sc_rgb, sc_ok = resolve_scheme_rgb(t, sf_sc, deck.master.clr_scheme);
         deck.elements[at].fill_rgb = if sc_ok { sc_rgb } else { 0xDCE6FB };
     }
+    let sf_alpha = child(t, props, "solidFill");
+    if sf_alpha >= 0 {
+        let al_n = child(t, sf_alpha, "alpha", true);
+        if al_n >= 0 {
+            let av = number(t, al_n, "val", 100000.0);
+            deck.elements[at].fill_alpha = clamp((av * 255.0 / 100000.0 + 0.5) as i64, 0, 255);
+        }
+    }
     let prst_node = child(t, i, "prstGeom", true);
     if prst_node >= 0 {
         let prst = attr_local_node(t, prst_node, "prst");

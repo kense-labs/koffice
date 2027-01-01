@@ -152,6 +152,7 @@ struct DocTableMeta {
     col_weight_sum: i64 = 0,
     row_heights: i64[32] = [0; 32],
     row_height_sum: i64 = 0,
+    hide_inside_v: bool = false,
 }
 
 struct DocTableCell {
@@ -163,6 +164,7 @@ struct DocTableCell {
     v_merge_cont: bool = false,
     align: i64 = 0, // 0=left, 1=center, 2=right
     v_align: i64 = 1, // 0=top, 1=center, 2=bottom
+    border_mask: i64 = 15, // 1=top, 2=right, 4=bottom, 8=left
     fill_set: bool = false,
     fill_rgb: u32 = 0xFFFFFF,
     text_set: bool = false,

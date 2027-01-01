@@ -256,7 +256,15 @@ root struct SpreadsheetModel {
     page_breaks: SheetPageBreak[>..] = [],
     table_bands: SheetTableBand[>..] = [],
     sparklines: SheetSparkline[>..] = [],
+    hide_gridlines: i64[>..] = [],
     print_setup: PrintSetup = PrintSetup { .. },
+}
+
+fn sheet_shows_gridlines(m: const SpreadsheetModel&, sheet: i64) -> bool {
+    for s in m.hide_gridlines {
+        if s == sheet { return false; }
+    }
+    return true;
 }
 
 fn grid_alignment(m: const SpreadsheetModel&, sheet: i64, row: i64, col: i64) -> GridAlignment {

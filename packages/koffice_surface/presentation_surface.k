@@ -238,7 +238,8 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             continue;
         }
         if el.kind != pptx::ELEM_TEXT && ex >= x && ey >= y {
-            let fill_c = raster::hex(el.fill_rgb);
+            let raw_fc = raster::hex(el.fill_rgb);
+            let fill_c = raster::rgba(raw_fc.r, raw_fc.g, raw_fc.b, clamp(el.fill_alpha, 0, 255) as! u8);
             let do_stroke = el.stroke_set && w >= 240;
             let sc_rgb = raster::hex(el.stroke_rgb);
             let sw_s = max(1.0, if el.stroke_w_px > 0.0 { el.stroke_w_px * (w as f64) / max(1.0, deck.stage_w) } else { (w as f64) / 720.0 });

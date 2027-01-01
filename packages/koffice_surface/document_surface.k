@@ -953,7 +953,14 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     let zbg = if paper_dark { raster::hex(0x1E242B) } else { raster::hex(0xF8FAFC) };
                     raster::fill_rect(c, cx, cy0, cell_w, cy1 - cy0, zbg);
                 }
-                raster::stroke_rect(c, cx, ry, cell_w, rh, 1, bdr_clr);
+                if !meta.hide_inside_v && cell.border_mask == 15 {
+                    raster::stroke_rect(c, cx, ry, cell_w, rh, 1, bdr_clr);
+                } else {
+                    if (cell.border_mask & 1) != 0 { raster::fill_rect(c, cx, ry, cell_w, 1, bdr_clr); }
+                    if (cell.border_mask & 4) != 0 { raster::fill_rect(c, cx, ry + rh - 1, cell_w, 1, bdr_clr); }
+                    if !meta.hide_inside_v && (cell.border_mask & 8) != 0 { raster::fill_rect(c, cx, ry, 1, rh, bdr_clr); }
+                    if !meta.hide_inside_v && (cell.border_mask & 2) != 0 { raster::fill_rect(c, cx + cell_w - 1, ry, 1, rh, bdr_clr); }
+                }
                 let ctxt = doc.text_pool[cell.text_off..cell.text_off + cell.text_len];
                 var cink = if cell.text_set { raster::hex(cell.text_rgb) } else { pal.page_ink };
                 if !cell.text_set && cell.fill_set {

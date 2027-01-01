@@ -698,6 +698,10 @@ fn read_sheet_extras(book: const opc::Book&, sheet_part: const u8[:], src: const
     var spans: xml_dom::Span[>..] = [];
     var kids: xml_dom::Span[>..] = [];
     var fms: xml_dom::Span[>..] = [];
+    // 0. Sheet view gridlines (<sheetView showGridLines="0"/>)
+    if find(src, "showGridLines=\"0\"") >= 0 || find(src, "showGridLines=\"false\"") >= 0 {
+        model.hide_gridlines.push(sheet);
+    }
     // 1. AutoFilter (<autoFilter ref="A3:E7"/>)
     if find(src, "autoFilter") >= 0 && xml_dom::find_spans_at_depth(src, "autoFilter", 2, spans) {
         for sp in spans {

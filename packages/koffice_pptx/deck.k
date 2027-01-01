@@ -96,6 +96,7 @@ struct SlideElement {
     z_order: i64 = 0,
     shape_geom: i64 = 0, // 0=rect, 1=roundRect, 2=ellipse, 3=rightArrow, 4=diamond, 5=triangle, 6=star5, 7=homePlate, 8=callout
     fill_rgb: u32 = 0xF5F5F5,
+    fill_alpha: i64 = 255,
     fill_gradient: bool = false,
     fill_rgb2: u32 = 0xFFFFFF,
     stroke_set: bool = false,

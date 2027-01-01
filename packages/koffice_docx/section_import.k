@@ -758,6 +758,10 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                 let rgb, ok = parse_doc_rgb(word_attr_any(bdr[kids[0].start..kids[0].end], "color")[..]);
                 if ok { meta.border_rgb = rgb; }
             }
+            if xml_dom::find_spans_at_depth(bdr, "insideV", 2, kids) && kids.len > 0 {
+                let iv = word_attr_any(bdr[kids[0].start..kids[0].end], "val");
+                if iv[..] == "none" || iv[..] == "nil" { meta.hide_inside_v = true; }
+            }
         }
     }
     let tid = doc.tables.len;
@@ -817,6 +821,26 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                     if va[..] == "top" { cell.v_align = 0; }
                     else if va[..] == "bottom" { cell.v_align = 2; }
                     else { cell.v_align = 1; }
+                }
+                if xml_dom::find_spans_at_depth(tcpr, "tcBorders", 2, kids) && kids.len > 0 {
+                    let tcb = tcpr[kids[0].start..kids[0].end];
+                    var bkids: xml_dom::Span[>..] = [];
+                    if xml_dom::find_spans_at_depth(tcb, "top", 2, bkids) && bkids.len > 0 {
+                        let bv = word_attr_any(tcb[bkids[0].start..bkids[0].end], "val");
+                        if bv[..] == "none" || bv[..] == "nil" { cell.border_mask &= ~1; }
+                    }
+                    if xml_dom::find_spans_at_depth(tcb, "right", 2, bkids) && bkids.len > 0 {
+                        let bv = word_attr_any(tcb[bkids[0].start..bkids[0].end], "val");
+                        if bv[..] == "none" || bv[..] == "nil" { cell.border_mask &= ~2; }
+                    }
+                    if xml_dom::find_spans_at_depth(tcb, "bottom", 2, bkids) && bkids.len > 0 {
+                        let bv = word_attr_any(tcb[bkids[0].start..bkids[0].end], "val");
+                        if bv[..] == "none" || bv[..] == "nil" { cell.border_mask &= ~4; }
+                    }
+                    if xml_dom::find_spans_at_depth(tcb, "left", 2, bkids) && bkids.len > 0 {
+                        let bv = word_attr_any(tcb[bkids[0].start..bkids[0].end], "val");
+                        if bv[..] == "none" || bv[..] == "nil" { cell.border_mask &= ~8; }
+                    }
                 }
                 if xml_dom::find_spans_at_depth(tcpr, "vMerge", 2, kids) && kids.len > 0 {
                     let vm = word_attr_any(tcpr[kids[0].start..kids[0].end], "val");
