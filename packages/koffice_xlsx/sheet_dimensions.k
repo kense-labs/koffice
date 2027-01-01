@@ -221,6 +221,7 @@ struct CustomNumFmt {
 }
 
 fn classify_num_fmt_code(code: const u8[:]) -> i64 {
+    if find(code, "E+") >= 0 || find(code, "e+") >= 0 { return 11; }
     if find(code, "¥") >= 0 || find(code, "￥") >= 0 { return 165; }
     if find(code, "€") >= 0 { return 166; }
     if find(code, "$") >= 0 {

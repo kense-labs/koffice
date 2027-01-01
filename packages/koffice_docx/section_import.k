@@ -709,6 +709,26 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
             doc.blocks[index].first_line_px = -((hv + 7) / 15);
         }
     }
+    // 5b. Explicit tab stops (<w:tabs><w:tab w:val w:pos w:leader/>)
+    if xml_dom::find_spans_at_depth(ppr, "tabs", 2, kids) && kids.len > 0 {
+        let tabs_el = ppr[kids[0].start..kids[0].end];
+        var tkids: xml_dom::Span[>..] = [];
+        if xml_dom::find_spans_at_depth(tabs_el, "tab", 2, tkids) && tkids.len > 0 {
+            let te = tabs_el[tkids[0].start..tkids[0].end];
+            let tv = word_attr_any(te, "val");
+            let tp_s = word_attr_any(te, "pos");
+            let tp, tpok = parse_int(trim(tp_s[..]));
+            if tpok && tp > 0 && tp <= 20000 {
+                doc.blocks[index].tab_stop_px = (tp + 7) / 15;
+            }
+            if tv[..] == "center" { doc.blocks[index].tab_align = 1; }
+            else if tv[..] == "right" || tv[..] == "end" { doc.blocks[index].tab_align = 2; }
+            else if tv[..] == "left" || tv[..] == "start" { doc.blocks[index].tab_align = 3; }
+            let tl = word_attr_any(te, "leader");
+            if tl[..] == "dot" || tl[..] == "middleDot" { doc.blocks[index].tab_leader = 1; }
+            else if tl[..] == "underscore" || tl[..] == "hyphen" { doc.blocks[index].tab_leader = 2; }
+        }
+    }
     // 6. Paragraph background shading (<w:shd>) & left callout border (<w:pBdr><w:left>)
     if xml_dom::find_spans_at_depth(ppr, "shd", 2, kids) && kids.len > 0 {
         let shd_el = ppr[kids[0].start..kids[0].end];

@@ -446,7 +446,8 @@ fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64
 fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, line: DocumentLine, txt: const u8[:],
                       size: i64, ink: raster::Rgba, base_bold: bool, dark: bool,
                       left: i64, y: i64, top: i64, right: i64, bottom: i64, justify: bool = false,
-                      base_italic: bool = false, zoom: i64 = 100) {
+                      base_italic: bool = false, zoom: i64 = 100,
+                      tab_stop_px: i64 = 0, tab_align: i64 = 0, tab_leader: i64 = 0) {
     let base_flags = (if base_bold { 1 } else { 0 }) | (if base_italic { 2 } else { 0 });
     var lo = 0;
     var hi = doc.spans.len;
@@ -466,15 +467,21 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
             let rhs = txt[tab_idx + 1..];
             let lw = raster::draw_text_clipped(c, left, y, lhs, size, ink, left, top, right, bottom, base_bold, base_italic);
             let rw = raster::measure_canvas_text(c, rhs, size);
-            let rx = max(left + lw + 12, right - rw);
+            let stop_x = if tab_stop_px > 0 { min(right, left + (tab_stop_px * zoom + 50) / 100) } else { right };
+            let rx = if tab_align == 1 { max(left + lw + 8, stop_x - rw / 2) }
+                     else if tab_align == 3 { max(left + lw + 8, stop_x) }
+                     else { max(left + lw + 12, stop_x - rw) };
             raster::draw_text_clipped(c, rx, y, rhs, size, ink, left, top, right, bottom, base_bold, base_italic);
-            var dx = left + lw + 6;
+            let eff_leader = if tab_stop_px > 0 || tab_align > 0 { tab_leader } else { 1 };
             let dy = y + size - max(2, size / 5);
-            if dy >= top && dy < bottom {
+            if eff_leader == 1 && dy >= top && dy < bottom {
+                var dx = left + lw + 6;
                 while dx + 4 < rx - 4 {
                     raster::fill_rect(c, dx, dy, 1, 1, ink);
                     dx += 5;
                 }
+            } else if eff_leader == 2 && dy >= top && dy < bottom && rx - 4 > left + lw + 6 {
+                raster::fill_rect(c, left + lw + 6, dy, (rx - 4) - (left + lw + 6), 1, ink);
             }
             return;
         }
@@ -1162,7 +1169,7 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     raster::fill_rect(c, g.left, hr_y, right - g.left, 1, pal.line_strong);
                 }
             } else {
-                draw_document_line(c, doc, line, txt, size, block_ink, b.bold, pal.dark, line_left, by, top, right, bottom, b.align == 3, b.italic, g.zoom);
+                draw_document_line(c, doc, line, txt, size, block_ink, b.bold, pal.dark, line_left, by, top, right, bottom, b.align == 3, b.italic, g.zoom, b.tab_stop_px, b.tab_align, b.tab_leader);
             }
             if doc.section.line_num_mode != writer::LINE_NUM_NONE && g.left - px >= 28 {
                 let lsz = clamp((10 * z + 50) / 100, 7, 16);

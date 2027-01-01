@@ -602,29 +602,77 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
                     gc = t.nodes[gc].next;
                 }
             }
+            deck.elements[at].tbl_cell_start = deck.table_cells.len;
             var tr = tbl_n + 1;
             var r_idx = 0;
+            var max_c = 0;
+            var c_txt: u8[>..] = [];
+            var c_runs: pptx::SlideTextRun[>..] = [];
             while tr < t.nodes[tbl_n].next {
                 if name(t, tr) == "tr" {
                     var tc = tr + 1;
                     var ci = 0;
-                    while tc < t.nodes[tr].next && ci < 12 {
+                    while tc < t.nodes[tr].next {
                         if name(t, tc) == "tc" {
+                            var sc = pptx::SlideTableCell { row: r_idx, col: ci, .. };
+                            let gs = number(t, tc, "gridSpan", 1.0) as i64;
+                            let rs = number(t, tc, "rowSpan", 1.0) as i64;
+                            if gs > 1 { sc.col_span = clamp(gs, 1, 12); }
+                            if rs > 1 { sc.row_span = clamp(rs, 1, 32); }
+                            let hm = attr(t, tc, "hMerge");
+                            let vm = attr(t, tc, "vMerge");
+                            sc.h_merge = hm[..] == "1" || hm[..] == "true";
+                            sc.v_merge = vm[..] == "1" || vm[..] == "true";
+                            let tc_pr = child(t, tc, "tcPr");
+                            if tc_pr >= 0 {
+                                let tsf = child(t, tc_pr, "solidFill");
+                                if tsf >= 0 {
+                                    let tcv = attr(t, child(t, tsf, "srgbClr"), "val");
+                                    let tr_c, tg_c, tb_c, tok_c = ooxml_issues::parse_rgb_hex(tcv[..]);
+                                    if tok_c {
+                                        sc.fill_set = true;
+                                        sc.fill_rgb = ((tr_c << 16) | (tg_c << 8) | tb_c) as u32;
+                                    } else {
+                                        let srgb, sok = resolve_scheme_rgb(t, tsf, deck.master.clr_scheme);
+                                        if sok { sc.fill_set = true; sc.fill_rgb = srgb; }
+                                    }
+                                }
+                            }
                             let ppr_c = child(t, tc, "pPr", true);
                             if ppr_c >= 0 {
                                 let al_c = attr(t, ppr_c, "algn");
-                                if al_c[..] == "ctr" { deck.elements[at].tbl_col_align[ci] = 1; }
-                                else if al_c[..] == "r" { deck.elements[at].tbl_col_align[ci] = 2; }
+                                if al_c[..] == "ctr" {
+                                    sc.align = 1;
+                                    if r_idx < 2 && ci < 12 { deck.elements[at].tbl_col_align[ci] = 1; }
+                                } else if al_c[..] == "r" {
+                                    sc.align = 2;
+                                    if r_idx < 2 && ci < 12 { deck.elements[at].tbl_col_align[ci] = 2; }
+                                }
                             }
+                            c_txt.clear();
+                            c_runs.clear();
+                            let _ = shape_text(t, child(t, tc, "txBody"), c_txt, c_runs, deck.master.clr_scheme);
+                            sc.text.append(unicode::truncate_utf8(c_txt[..], 96));
+                            if c_runs.len > 0 {
+                                sc.bold = c_runs[0].bold;
+                                if c_runs[0].rgb != 0x172033 {
+                                    sc.text_set = true;
+                                    sc.text_rgb = c_runs[0].rgb;
+                                }
+                            }
+                            deck.table_cells.push(sc);
                             ci++;
                         }
                         tc = t.nodes[tc].next;
                     }
+                    if ci > max_c { max_c = ci; }
                     r_idx++;
-                    if r_idx >= 2 { break; }
                 }
                 tr = t.nodes[tr].next;
             }
+            deck.elements[at].tbl_cell_end = deck.table_cells.len;
+            deck.elements[at].tbl_rows = r_idx;
+            deck.elements[at].tbl_cols = max_c;
         }
     } else {
         let tx_body = child(t, i, "txBody");

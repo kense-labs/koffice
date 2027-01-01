@@ -143,6 +143,9 @@ struct DocBlock {
     border_top_dashed: bool = false,
     border_right_set: bool = false,
     border_right_rgb: u32 = 0xCBD5E1,
+    tab_stop_px: i64 = 0,
+    tab_align: i64 = 0,  // 0=auto, 1=center, 2=right, 3=left
+    tab_leader: i64 = 0, // 0=none, 1=dot, 2=underscore
 }
 
 struct DocTableMeta {

@@ -119,6 +119,10 @@ struct SlideElement {
     tbl_col_weights: i64[12] = [0; 12],
     tbl_col_sum: i64 = 0,
     tbl_col_align: i64[12] = [0; 12], // 0=left, 1=center, 2=right
+    tbl_cell_start: i64 = 0,
+    tbl_cell_end: i64 = 0,
+    tbl_rows: i64 = 0,
+    tbl_cols: i64 = 0,
     media_off: i64 = 0,
     media_len: i64 = 0,
     crop_l: i64 = 0, // per-mille 0..900
@@ -138,6 +142,22 @@ struct SlideAnimation {
     effect: i64 = ANIM_ENTRANCE_FADE,
     trigger: i64 = TRIG_ON_CLICK,
     duration_ms: i64 = 400,
+}
+
+struct SlideTableCell {
+    row: i64 = 0,
+    col: i64 = 0,
+    col_span: i64 = 1,
+    row_span: i64 = 1,
+    h_merge: bool = false,
+    v_merge: bool = false,
+    fill_set: bool = false,
+    fill_rgb: u32 = 0xFFFFFF,
+    text_set: bool = false,
+    text_rgb: u32 = 0x1E293B,
+    bold: bool = false,
+    align: i64 = 0, // 0=left, 1=center, 2=right
+    text: u8[..96] = "",
 }
 
 struct SlideComment {
@@ -180,6 +200,7 @@ root struct PresentationDeck {
     media_pool: u8[>..] = [],
     points: ColumnPoint[>..] = [],
     text_runs: SlideTextRun[>..] = [],
+    table_cells: SlideTableCell[>..] = [],
     animations: SlideAnimation[>..] = [],
     comments: SlideComment[>..] = [],
 }
@@ -201,6 +222,7 @@ fn deck_init(d: PresentationDeck&) {
     d.media_pool.clear();
     d.points.clear();
     d.text_runs.clear();
+    d.table_cells.clear();
     d.animations.clear();
     d.comments.clear();
 }
