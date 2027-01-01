@@ -144,6 +144,11 @@ fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: form
     var ink = default_ink;
     if style.text_set && !(dark && !style.fill_set && style.text_rgb == 0) {
         ink = raster::hex(style.text_rgb);
+    } else if style.fill_set && !style.text_set {
+        let fc = raster::hex(style.fill_rgb);
+        let luma = ((fc.r as i64) * 299 + (fc.g as i64) * 587 + (fc.b as i64) * 114) / 1000;
+        if dark && luma >= 150 { ink = raster::hex(0x171717); }
+        else if !dark && luma < 90 { ink = raster::hex(0xFFFFFF); }
     }
     var h_align = alignment.horizontal;
     if h_align == 0 {

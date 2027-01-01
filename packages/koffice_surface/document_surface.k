@@ -682,8 +682,9 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             let owns_stop = cursor >= line.first && (cursor < end || (cursor == end && !line.soft_wrap));
             if owns_stop && line_left + caret <= g.content_right { cursor_x = min(g.content_right - 1, line_left + caret); }
         }
+        let paper_dark = ((sheet_bg.r as i64) * 299 + (sheet_bg.g as i64) * 587 + (sheet_bg.b as i64) * 114) / 1000 < 128;
         let block_ink = if b.rgb_set {
-            if pal.dark { raster::hex(0x6CB4EE) } else { raster::hex(b.rgb) }
+            if paper_dark { raster::hex(0x6CB4EE) } else { raster::hex(b.rgb) }
         } else { pal.page_ink };
         if image && b.image_id >= 0 && b.image_id < doc.images.len {
             let img = doc.images[b.image_id];
