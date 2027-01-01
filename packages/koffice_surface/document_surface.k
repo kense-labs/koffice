@@ -436,7 +436,7 @@ fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64
 fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, line: DocumentLine, txt: const u8[:],
                       size: i64, ink: raster::Rgba, base_bold: bool, dark: bool,
                       left: i64, y: i64, top: i64, right: i64, bottom: i64, justify: bool = false,
-                      base_italic: bool = false) {
+                      base_italic: bool = false, zoom: i64 = 100) {
     let base_flags = (if base_bold { 1 } else { 0 }) | (if base_italic { 2 } else { 0 });
     var lo = 0;
     var hi = doc.spans.len;
@@ -503,6 +503,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
     var dbl_u = false;
     var wavy_u = false;
     var v_align = 0;
+    var run_sz = 0;
     var x = left;
     for stop in stops {
         let offset = line.first + stop;
@@ -514,6 +515,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         var next_dbl_u = false;
         var next_wavy_u = false;
         var next_v_align = 0;
+        var next_sz = 0;
         while lo < doc.spans.len && doc.spans[lo].paragraph == line.paragraph {
             let span = doc.spans[lo];
             if span.first > offset { break; }
@@ -530,13 +532,14 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
                 next_dbl_u = span.double_underline;
                 next_wavy_u = span.wavy_underline;
                 next_v_align = span.vert_align;
+                next_sz = span.size_px;
                 break;
             }
             lo++;
         }
         let same_ink = (next_ink.r == run_ink.r && next_ink.g == run_ink.g && next_ink.b == run_ink.b);
         if style == flags && face == next_face && same_ink && next_hl_set == hl_set && next_hl_rgb == hl_rgb &&
-            next_dbl_u == dbl_u && next_wavy_u == wavy_u && next_v_align == v_align && stop < txt.len { continue; }
+            next_dbl_u == dbl_u && next_wavy_u == wavy_u && next_v_align == v_align && next_sz == run_sz && stop < txt.len { continue; }
         if stop > begin {
             var seg = txt[begin..stop];
             // ECMA-376 §17.3.3.31 visual parity: trim single unpreserved boundary space between CJK styled runs.
@@ -547,7 +550,9 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
                 seg = seg[1..];
             }
             if seg.len > 0 {
-                x += draw_document_run(c, seg, flags, face, size, run_ink, hl_set, hl_rgb, x, y, left, top, right, bottom, dbl_u, v_align, wavy_u);
+                let eff_sz = if run_sz > 0 { max(6, (run_sz * zoom + 50) / 100) } else { size };
+                let eff_ry = if run_sz > 0 { y + size - eff_sz } else { y };
+                x += draw_document_run(c, seg, flags, face, eff_sz, run_ink, hl_set, hl_rgb, x, eff_ry, left, top, right, bottom, dbl_u, v_align, wavy_u);
             }
         }
         flags = style;
@@ -558,6 +563,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         dbl_u = next_dbl_u;
         wavy_u = next_wavy_u;
         v_align = next_v_align;
+        run_sz = next_sz;
         begin = stop;
     }
 }
@@ -1113,7 +1119,7 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     raster::fill_rect(c, g.left, hr_y, right - g.left, 1, pal.line_strong);
                 }
             } else {
-                draw_document_line(c, doc, line, txt, size, block_ink, b.bold, pal.dark, line_left, by, top, right, bottom, b.align == 3, b.italic);
+                draw_document_line(c, doc, line, txt, size, block_ink, b.bold, pal.dark, line_left, by, top, right, bottom, b.align == 3, b.italic, g.zoom);
             }
             if doc.section.line_num_mode != writer::LINE_NUM_NONE && g.left - px >= 28 {
                 let lsz = clamp((10 * z + 50) / 100, 7, 16);

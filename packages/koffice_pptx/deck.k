@@ -93,6 +93,8 @@ struct SlideElement {
     w: f64 = 320.0,
     h: f64 = 80.0,
     rotation_deg: i64 = 0,
+    flip_h: bool = false,
+    flip_v: bool = false,
     group_id: i64 = 0, // 0 = ungrouped
     z_order: i64 = 0,
     shape_geom: i64 = 0, // 0=rect, 1=roundRect, 2=ellipse, 3=rightArrow, 4=diamond, 5=triangle, 6=star5, 7=homePlate, 8=callout

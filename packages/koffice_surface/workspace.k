@@ -333,15 +333,15 @@ fn read_writer(book: const opc::Book&, doc: writer::WriterDocument&) -> bool {
     writer::import_footnotes(book, doc);
     let _ = docx_review::load(book, doc);
     docx_review::preview_revision(dxml, doc);
-    let _ = docx_format::read(book,doc.spans);
+    if opc::index(book, "word/theme/theme1.xml") >= 0 {
+        writer::read_word_theme_palette(opc::read(book, "word/theme/theme1.xml"), doc.theme_colors);
+    }
+    let _ = docx_format::read(book,doc.spans,doc.theme_colors);
     var text: u8[>..] = [];
     let scope = ooxml::word_story_attrs(dxml);
     let styles = opc::read(book,docx_heading::STYLES);
     var found = false;
     doc.normal_style_known = styles.len == 0 || docx_heading::compatible_styles(styles,0,0,found);
-    if opc::index(book, "word/theme/theme1.xml") >= 0 {
-        writer::read_word_theme_palette(opc::read(book, "word/theme/theme1.xml"), doc.theme_colors);
-    }
     var style_visuals: writer::StyleVisual[>..] = [];
     writer::parse_styles_visuals(styles, style_visuals, doc.theme_colors);
     var num_rules: writer::NumberingRule[>..] = [];

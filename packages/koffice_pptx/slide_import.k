@@ -80,6 +80,8 @@ fn child(t: Tree, parent: i64, key: const u8[:], deep: bool = false) -> i64 {
 struct Box {
     x: f64 = 0.0, y: f64 = 0.0, w: f64 = 0.0, h: f64 = 0.0,
     rotation: i64 = 0,
+    flip_h: bool = false,
+    flip_v: bool = false,
     known: bool = false,
 }
 
@@ -101,9 +103,13 @@ fn box(t: Tree, node: i64) -> Box {
     let off = child(t,xf,"off");
     let ext = child(t,xf,"ext");
     if off < 0 || ext < 0 { return Box { .. }; }
+    let fh = attr(t, xf, "flipH");
+    let fv = attr(t, xf, "flipV");
     return Box { x: number(t,off,"x"), y: number(t,off,"y"),
         w: abs(number(t,ext,"cx")), h: abs(number(t,ext,"cy")),
-        rotation: (number(t,xf,"rot") / 60000.0) as i64, known: true };
+        rotation: (number(t,xf,"rot") / 60000.0) as i64,
+        flip_h: fh[..] == "1" || fh[..] == "true",
+        flip_v: fv[..] == "1" || fv[..] == "true", known: true };
 }
 
 fn placeholder(t: Tree, i: i64) -> Placeholder {
@@ -430,6 +436,8 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
     deck.elements[at].run_end = deck.text_runs.len;
     deck.elements[at].group_id = map.group;
     deck.elements[at].rotation_deg = pptx::normalize_deg(b.rotation + map.rotation);
+    deck.elements[at].flip_h = b.flip_h;
+    deck.elements[at].flip_v = b.flip_v;
     if solid { deck.elements[at].fill_rgb = ((r << 16) | (g << 8) | blue) as u32; }
     else if kind == pptx::ELEM_SHAPE {
         if child(t, props, "noFill") >= 0 {

@@ -25,6 +25,7 @@ struct Span {
     wavy_underline: bool = false,
     is_link: bool = false,
     vert_align: i64 = 0, // 0=baseline, 1=superscript, 2=subscript
+    size_px: i64 = 0,    // 0=use paragraph block font size
 }
 
 struct Run {
@@ -47,6 +48,7 @@ struct Run {
     double_underline: bool = false,
     wavy_underline: bool = false,
     vert_align: i64 = 0,
+    size_px: i64 = 0,
 }
 
 fn run_hex_nibble(ch: u8) -> i64 {
@@ -65,6 +67,58 @@ fn parse_run_rgb(s: const u8[:]) -> u32, bool {
         v = (v << 4) | d;
     }
     return v as u32, true;
+}
+
+fn parse_run_hex_byte(s: const u8[:]) -> i64, bool {
+    if s.len != 2 { return 0, false; }
+    let hi = run_hex_nibble(s[0]);
+    let lo = run_hex_nibble(s[1]);
+    if hi < 0 || lo < 0 { return 0, false; }
+    return (hi << 4) | lo, true;
+}
+
+fn run_attr_local(attrs: const u8[:], local: const u8[:]) -> u8[>..] {
+    var cursor = 0;
+    var k: u8[>..] = [];
+    var v: u8[>..] = [];
+    while xml::next_attr(attrs, cursor, k, v) {
+        if xml_dom::local_name(k[..]) == local { return v; }
+    }
+    return str("");
+}
+
+fn resolve_run_theme_rgb(name: const u8[:], pal: const u32[10]) -> u32, bool {
+    if name == "accent1" { return pal[4], true; }
+    if name == "accent2" { return pal[5], true; }
+    if name == "accent3" { return pal[6], true; }
+    if name == "accent4" { return pal[7], true; }
+    if name == "accent5" { return pal[8], true; }
+    if name == "accent6" { return pal[9], true; }
+    if name == "hyperlink" { return 0x0563C1, true; }
+    if name == "dark1" || name == "dk1" { return pal[1], true; }
+    if name == "dark2" || name == "dk2" { return pal[3], true; }
+    if name == "light1" || name == "lt1" { return pal[0], true; }
+    if name == "light2" || name == "lt2" { return pal[2], true; }
+    return 0, false;
+}
+
+fn apply_run_theme_mod(rgb: u32, tint_hex: const u8[:], shade_hex: const u8[:]) -> u32 {
+    var cr = ((rgb >> 16) & 0xFF) as i64;
+    var cg = ((rgb >> 8) & 0xFF) as i64;
+    var cb = (rgb & 0xFF) as i64;
+    let tint_v, tok = parse_run_hex_byte(trim(tint_hex));
+    if tok {
+        cr = cr + ((255 - cr) * (255 - tint_v) + 127) / 255;
+        cg = cg + ((255 - cg) * (255 - tint_v) + 127) / 255;
+        cb = cb + ((255 - cb) * (255 - tint_v) + 127) / 255;
+    }
+    let shade_v, sok = parse_run_hex_byte(trim(shade_hex));
+    if sok {
+        cr = (cr * shade_v + 127) / 255;
+        cg = (cg * shade_v + 127) / 255;
+        cb = (cb * shade_v + 127) / 255;
+    }
+    return ((clamp(cr, 0, 255) << 16) | (clamp(cg, 0, 255) << 8) | clamp(cb, 0, 255)) as u32;
 }
 
 fn highlight_named_rgb(name: const u8[:]) -> u32, bool {
@@ -161,7 +215,8 @@ fn read_family(run: Run&, attrs: const u8[:], scope: const u8[:]) {
 
 // Use the same tab and break conventions as xml_dom::extract_t_text.
 // Only immediate properties of w:rPr affect a run, never its change history.
-fn scan(src: const u8[:], runs: Run[>..]&, text: u8[>..]&, inherited: const u8[:] = "") -> bool {
+fn scan(src: const u8[:], runs: Run[>..]&, text: u8[>..]&, inherited: const u8[:] = "",
+        theme_colors: const u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47]) -> bool {
     runs.clear();
     text.clear();
     var p = xml::parser_new(src);
@@ -225,10 +280,31 @@ fn scan(src: const u8[:], runs: Run[>..]&, text: u8[>..]&, inherited: const u8[:
                 }
                 if tag == "color" {
                     let key = word_val_key(attrs, scope[..]);
+                    var rgb: u32 = 0;
+                    var ok = false;
                     if key.len > 0 {
                         let cv = xml_dom::get_attr(attrs, key[..]);
-                        let rgb, ok = parse_run_rgb(cv[..]);
-                        if ok { run.rgb_set = true; run.rgb = rgb; }
+                        rgb, ok = parse_run_rgb(cv[..]);
+                    }
+                    if !ok {
+                        let tc = run_attr_local(attrs, "themeColor");
+                        rgb, ok = resolve_run_theme_rgb(tc[..], theme_colors);
+                        if ok {
+                            let tt = run_attr_local(attrs, "themeTint");
+                            let ts = run_attr_local(attrs, "themeShade");
+                            rgb = apply_run_theme_mod(rgb, tt[..], ts[..]);
+                        }
+                    }
+                    if ok { run.rgb_set = true; run.rgb = rgb; }
+                }
+                if tag == "sz" {
+                    let key = word_val_key(attrs, scope[..]);
+                    if key.len > 0 {
+                        let sv = xml_dom::get_attr(attrs, key[..]);
+                        let hp, ok = parse_int(trim(sv[..]));
+                        if ok && hp >= 12 && hp <= 144 {
+                            run.size_px = clamp((hp * 2 + 1) / 3, 8, 72);
+                        }
                     }
                 }
                 if tag == "highlight" {
@@ -283,7 +359,8 @@ fn scan(src: const u8[:], runs: Run[>..]&, text: u8[>..]&, inherited: const u8[:
     }
 }
 
-fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
+fn read(book: const opc::Book&, out: Span[>..]&,
+        theme_colors: const u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47]) -> bool {
     out.clear();
     let src = opc::read(book,"word/document.xml");
     var paragraphs: xml_dom::Span[>..] = [];
@@ -292,15 +369,15 @@ fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
     var runs: Run[>..] = [];
     let bindings = ooxml::word_story_attrs(src);
     for p, i in paragraphs {
-        if !scan(src[p.start..p.end],runs,text,bindings[..]) { out.clear(); return false; }
+        if !scan(src[p.start..p.end],runs,text,bindings[..],theme_colors) { out.clear(); return false; }
         for run in runs {
-            if run.flags == 0 && run.family.len == 0 && !run.rgb_set && !run.highlight_set && run.vert_align == 0 { continue; }
+            if run.flags == 0 && run.family.len == 0 && !run.rgb_set && !run.highlight_set && run.vert_align == 0 && run.size_px == 0 { continue; }
             let last = out.len - 1;
             if last >= 0 && out[last].paragraph == i+1 && out[last].flags == run.flags && out[last].family[..] == run.family[..] &&
                 out[last].rgb_set == run.rgb_set && out[last].rgb == run.rgb &&
                 out[last].highlight_set == run.highlight_set && out[last].highlight_rgb == run.highlight_rgb &&
                 out[last].double_underline == run.double_underline && out[last].wavy_underline == run.wavy_underline &&
-                out[last].vert_align == run.vert_align &&
+                out[last].vert_align == run.vert_align && out[last].size_px == run.size_px &&
                 out[last].first + out[last].count == run.first {
                 out[last].count += run.last-run.first;
             } else {
@@ -310,7 +387,7 @@ fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
                     rgb_set: run.rgb_set, rgb: run.rgb,
                     highlight_set: run.highlight_set, highlight_rgb: run.highlight_rgb,
                     double_underline: run.double_underline, wavy_underline: run.wavy_underline,
-                    is_link: run.link >= 0, vert_align: run.vert_align,
+                    is_link: run.link >= 0, vert_align: run.vert_align, size_px: run.size_px,
                 });
             }
         }

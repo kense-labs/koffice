@@ -200,11 +200,11 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
         }
         if el.kind == pptx::ELEM_LINE && ex >= x && ey >= y {
             var lp = raster::Path2D { .. };
-            let lc = raster::hex(el.fill_rgb);
-            let x0 = ex as f64;
-            let y0 = ey as f64;
-            let x1 = (ex + bw) as f64;
-            let y1 = (ey + bh) as f64;
+            let lc = if el.stroke_set { raster::hex(el.stroke_rgb) } else { raster::hex(el.fill_rgb) };
+            let x0 = (if el.flip_h { ex + bw } else { ex }) as f64;
+            let y0 = (if el.flip_v { ey + bh } else { ey }) as f64;
+            let x1 = (if el.flip_h { ex } else { ex + bw }) as f64;
+            let y1 = (if el.flip_v { ey } else { ey + bh }) as f64;
             let base_sw = if el.stroke_w_px > 0.0 { el.stroke_w_px * (w as f64) / max(1.0, deck.stage_w) } else { (w as f64) / 480.0 };
             let sw_l = max(1.5, base_sw);
             let d_on = if el.shape_geom == 3 { 6.0 } else { 0.0 };

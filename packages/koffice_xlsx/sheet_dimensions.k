@@ -401,6 +401,35 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&,
                             let rgb, ok = resolve_xlsx_color(pf[fg[0].start..fg[0].end], theme_pal);
                             if ok { fl.solid = true; fl.rgb = rgb; }
                         }
+                    } else if pt.len > 0 && pt[..] != "none" {
+                        var c_sp: xml_dom::Span[>..] = [];
+                        if xml_dom::find_spans_at_depth(pf, "bgColor", 2, c_sp) && c_sp.len > 0 {
+                            let rgb, ok = resolve_xlsx_color(pf[c_sp[0].start..c_sp[0].end], theme_pal);
+                            if ok { fl.solid = true; fl.rgb = rgb; }
+                        }
+                        if !fl.solid && xml_dom::find_spans_at_depth(pf, "fgColor", 2, c_sp) && c_sp.len > 0 {
+                            let rgb, ok = resolve_xlsx_color(pf[c_sp[0].start..c_sp[0].end], theme_pal);
+                            if ok { fl.solid = true; fl.rgb = rgb; }
+                        }
+                        if !fl.solid {
+                            if pt[..] == "gray0625" { fl.solid = true; fl.rgb = 0xF8FAFC; }
+                            else if pt[..] == "gray125" || pt[..] == "lightGray" { fl.solid = true; fl.rgb = 0xF1F5F9; }
+                            else if pt[..] == "mediumGray" { fl.solid = true; fl.rgb = 0xE2E8F0; }
+                            else if pt[..] == "darkGray" { fl.solid = true; fl.rgb = 0xCBD5E1; }
+                        }
+                    }
+                } else if xml_dom::find_spans_at_depth(elem, "gradientFill", 2, kids) && kids.len > 0 {
+                    let gf = elem[kids[0].start..kids[0].end];
+                    var stops: xml_dom::Span[>..] = [];
+                    if xml_dom::find_spans_at_depth(gf, "stop", 2, stops) {
+                        var c_sp: xml_dom::Span[>..] = [];
+                        for st_sp in stops {
+                            let stop_el = gf[st_sp.start..st_sp.end];
+                            if xml_dom::find_spans_at_depth(stop_el, "color", 2, c_sp) && c_sp.len > 0 {
+                                let rgb, ok = resolve_xlsx_color(stop_el[c_sp[0].start..c_sp[0].end], theme_pal);
+                                if ok { fl.solid = true; fl.rgb = rgb; break; }
+                            }
+                        }
                     }
                 }
                 fills.push(fl);
