@@ -388,6 +388,26 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         } else { hi = mid; }
     }
     if lo == doc.spans.len || doc.spans[lo].paragraph != line.paragraph || doc.spans[lo].first >= line.first + line.count {
+        // WPS-style TOC right-aligned tab with dot leaders ("1. Overview ...... 12")
+        var tab_idx = -1;
+        for ti in txt.len { if txt[ti] == '\t' { tab_idx = ti; break; } }
+        if tab_idx > 0 && tab_idx + 1 < txt.len && right > left + 60 {
+            let lhs = txt[..tab_idx];
+            let rhs = txt[tab_idx + 1..];
+            let lw = raster::draw_text_clipped(c, left, y, lhs, size, ink, left, top, right, bottom, base_bold, false);
+            let rw = raster::measure_canvas_text(c, rhs, size);
+            let rx = max(left + lw + 12, right - rw);
+            raster::draw_text_clipped(c, rx, y, rhs, size, ink, left, top, right, bottom, base_bold, false);
+            var dx = left + lw + 6;
+            let dy = y + size - max(2, size / 5);
+            if dy >= top && dy < bottom {
+                while dx + 4 < rx - 4 {
+                    raster::fill_rect(c, dx, dy, 1, 1, ink);
+                    dx += 5;
+                }
+            }
+            return;
+        }
         if justify && line.soft_wrap && right > left + 24 {
             let line_w = raster::measure_canvas_text(c, txt, size);
             let slack = (right - left) - line_w;

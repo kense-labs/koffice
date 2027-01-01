@@ -14,6 +14,8 @@ const CHART_STACKED_BAR: i64 = 3;
 const CHART_AREA: i64 = 4;
 const CHART_SCATTER: i64 = 5;
 const CHART_DONUT: i64 = 6;
+const CHART_COMBO: i64 = 7;
+const CHART_RADAR: i64 = 8;
 
 struct SeriesSlice {
     start: i64 = 0,
@@ -215,6 +217,117 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
                 } else {
                     fill_rect(c, bx as i64, top_y as i64, bw_i, bh, s.color);
                 }
+            }
+        }
+        return true;
+    }
+
+    if spec.kind == CHART_RADAR {
+        let s0 = spec.series[0];
+        let spokes = s0.len;
+        if spokes < 3 { return true; }
+        var rmax: f64 = 0.0;
+        for s in spec.series {
+            for k in s.len {
+                let v = spec.values[s.start + k];
+                if is_finite(v) && v > rmax { rmax = v; }
+            }
+        }
+        if spec.y_max > 0.0 && spec.y_max >= rmax { rmax = spec.y_max; }
+        if rmax <= 0.0 { rmax = 1.0; }
+        let cx = (plot_x as f64) + (plot_w as f64) * 0.5;
+        let cy = (plot_y as f64) + (plot_h as f64) * 0.5;
+        let r = (min(plot_w, plot_h) as f64) * 0.42;
+        let two_pi: f64 = 6.283185307179586;
+        // Concentric polygonal web rings + radial spokes
+        var web = Path2D { .. };
+        for lvl in 1..5 {
+            let lr = r * (lvl as f64) / 4.0;
+            path_clear(web);
+            for si in spokes {
+                let ang = -1.5707963267948966 + two_pi * (si as f64) / (spokes as f64);
+                let px = cx + lr * cos(ang);
+                let py = cy + lr * sin(ang);
+                if si == 0 { path_move_to(web, px, py); } else { path_line_to(web, px, py); }
+            }
+            path_close(web);
+            stroke_path(c, web, 1.0, spec.grid);
+        }
+        for si in spokes {
+            let ang = -1.5707963267948966 + two_pi * (si as f64) / (spokes as f64);
+            draw_line(c, cx as i64, cy as i64, (cx + r * cos(ang)) as i64, (cy + r * sin(ang)) as i64, spec.grid);
+        }
+        // Translucent filled series polygons + AA outline + vertex markers
+        var poly = Path2D { .. };
+        var dot = Path2D { .. };
+        for s in spec.series {
+            if s.len < 3 { continue; }
+            path_clear(poly);
+            for si in min(s.len, spokes) {
+                let v = clamp(spec.values[s.start + si] / rmax, 0.0, 1.0);
+                let ang = -1.5707963267948966 + two_pi * (si as f64) / (spokes as f64);
+                let px = cx + r * v * cos(ang);
+                let py = cy + r * v * sin(ang);
+                if si == 0 { path_move_to(poly, px, py); } else { path_line_to(poly, px, py); }
+            }
+            path_close(poly);
+            fill_path(c, poly, rgba(s.color.r, s.color.g, s.color.b, 64), FILL_NONZERO);
+            stroke_path_styled(c, poly, 2.0, s.color, CAP_ROUND, JOIN_ROUND, 0.0, 0.0);
+            for si in min(s.len, spokes) {
+                let v = clamp(spec.values[s.start + si] / rmax, 0.0, 1.0);
+                let ang = -1.5707963267948966 + two_pi * (si as f64) / (spokes as f64);
+                path_clear(dot);
+                path_circle(dot, cx + r * v * cos(ang), cy + r * v * sin(ang), 3.0, 12);
+                fill_path(c, dot, s.color, FILL_NONZERO);
+            }
+        }
+        return true;
+    }
+
+    if spec.kind == CHART_COMBO {
+        // Series 0 as rounded column bars, Series 1..N as overlaid AA polylines with markers
+        let group_w = (plot_w as f64) / (max_cats as f64);
+        let pad_g = max(4.0, group_w * 0.28);
+        let bar_w = max(2.0, group_w - pad_g * 2.0);
+        let s0 = spec.series[0];
+        for ci in s0.len {
+            let v = spec.values[s0.start + ci];
+            if !is_finite(v) { continue; }
+            let bx = (plot_x as f64) + (ci as f64) * group_w + pad_g;
+            let vy = (plot_y as f64) + ((max_v - v) / span_v) * (plot_h as f64);
+            let top_y = min(vy, axis_y as f64);
+            let bot_y = max(vy, axis_y as f64);
+            let bh = max(1, (bot_y - top_y) as i64);
+            let bw_i = max(1, bar_w as i64);
+            if bh >= 4 && bw_i >= 4 { fill_rounded_rect(c, bx as i64, top_y as i64, bw_i, bh, 2, s0.color); }
+            else { fill_rect(c, bx as i64, top_y as i64, bw_i, bh, s0.color); }
+        }
+        var line = Path2D { .. };
+        var dot = Path2D { .. };
+        for si in 1..spec.series.len {
+            let s = spec.series[si];
+            path_clear(line);
+            var started = false;
+            for ci in s.len {
+                let v = spec.values[s.start + ci];
+                if !is_finite(v) { started = false; continue; }
+                let px = (plot_x as f64) + ((ci as f64) + 0.5) * group_w;
+                let py = (plot_y as f64) + ((max_v - v) / span_v) * (plot_h as f64);
+                if !started { path_move_to(line, px, py); started = true; }
+                else { path_line_to(line, px, py); }
+            }
+            stroke_path_styled(c, line, 2.2, s.color, CAP_ROUND, JOIN_ROUND, 0.0, 0.0);
+            for ci in s.len {
+                let v = spec.values[s.start + ci];
+                if !is_finite(v) { continue; }
+                let px = (plot_x as f64) + ((ci as f64) + 0.5) * group_w;
+                let py = (plot_y as f64) + ((max_v - v) / span_v) * (plot_h as f64);
+                path_clear(dot);
+                path_circle(dot, px, py, 3.8, 12);
+                fill_path(c, dot, spec.bg, FILL_NONZERO);
+                path_clear(dot);
+                path_circle(dot, px, py, 2.6, 12);
+                fill_path(c, dot, s.color, FILL_NONZERO);
             }
         }
         return true;

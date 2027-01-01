@@ -49,6 +49,8 @@ struct SpreadsheetSurfaceSpec {
     show_table_tab: bool = false,
     crosshair_mode: bool = false,
     english: bool = false,
+    resize_guide_x: i64 = -1,
+    resize_guide_y: i64 = -1,
 }
 
 // A newly opened worksheet has at least twelve columns. Show the trailing
@@ -771,6 +773,18 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
         raster::fill_rect(c, ax + sw, ay + sh, 4, 4, pal.accent);
     }
     // Interactive AutoFilter Sort/Filter Popover
+    if spec.resize_guide_x >= GRID_LEFT && spec.resize_guide_x < w {
+        var rgx = raster::Path2D { .. };
+        raster::path_move_to(rgx, spec.resize_guide_x as f64, top as f64);
+        raster::path_line_to(rgx, spec.resize_guide_x as f64, bottom as f64);
+        raster::stroke_path_styled(c, rgx, 1.0, pal.accent, raster::CAP_BUTT, raster::JOIN_MITER, 4.0, 3.0);
+    }
+    if spec.resize_guide_y >= first && spec.resize_guide_y < bottom {
+        var rgy = raster::Path2D { .. };
+        raster::path_move_to(rgy, 0.0, spec.resize_guide_y as f64);
+        raster::path_line_to(rgy, end as f64, spec.resize_guide_y as f64);
+        raster::stroke_path_styled(c, rgy, 1.0, pal.accent, raster::CAP_BUTT, raster::JOIN_MITER, 4.0, 3.0);
+    }
     if spec.filter_col >= 0 && model.auto_filters.len > 0 {
         let af = model.auto_filters[0];
         let ri = grid_band_at(rows[..], af.r0);

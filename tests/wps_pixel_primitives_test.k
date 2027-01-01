@@ -96,6 +96,25 @@ fn test_chevron_and_stacked_area_charts() {
     let ds1: f64[3] = [45.0, 35.0, 20.0];
     raster::chart_add_series(dspec, raster::hex(0x2563eb), ds1[..]);
     assert(raster::render_chart(c, dspec));
+
+    var cbspec = raster::ChartSpec { kind: raster::CHART_COMBO, x: 10, y: 10, width: 160, height: 110, .. };
+    raster::chart_add_series(cbspec, raster::hex(0x2563eb), s1[..]);
+    raster::chart_add_series(cbspec, raster::hex(0xea580c), s2[..]);
+    assert(raster::render_chart(c, cbspec));
+
+    var rdspec = raster::ChartSpec { kind: raster::CHART_RADAR, x: 10, y: 10, width: 140, height: 120, .. };
+    let rvals: f64[5] = [80.0, 65.0, 90.0, 70.0, 85.0];
+    raster::chart_add_series(rdspec, raster::hex(0x16a34a), rvals[..]);
+    assert(raster::render_chart(c, rdspec));
+
+    // ECMA-376 OOXML tint/shade color transforms
+    let base = raster::rgb(100, 100, 200);
+    let same = raster::apply_ooxml_tint_shade(base, 100, 100);
+    assert(same.r == 100 && same.g == 100 && same.b == 200);
+    let darker = raster::apply_ooxml_tint_shade(base, 100, 50);
+    assert(darker.r == 50 && darker.g == 50 && darker.b == 100);
+    let lighter = raster::apply_ooxml_tint_shade(base, 50, 100);
+    assert(lighter.r > 170 && lighter.b > 220);
 }
 
 fn test_cjk_kinsoku_and_formula_intellisense() {

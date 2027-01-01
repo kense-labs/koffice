@@ -296,6 +296,28 @@ fn pt_to_px_zoomed(pt: i64, zoom_pct: i64) -> i64
     return px;
 }
 
+// ECMA-376 §20.1.2.3.31 / §20.1.2.3.34 OOXML theme color tint & shade transform.
+// tint_pct in [0..100] blends toward white (100 = unchanged, 50 = 50% lighter).
+// shade_pct in [0..100] scales toward black (100 = unchanged, 50 = 50% darker).
+fn apply_ooxml_tint_shade(c: Rgba, tint_pct: i64, shade_pct: i64) -> Rgba {
+    let t = clamp(tint_pct, 0, 100);
+    let s = clamp(shade_pct, 0, 100);
+    var r: i64 = c.r;
+    var g: i64 = c.g;
+    var b: i64 = c.b;
+    if t < 100 {
+        r = r + ((255 - r) * (100 - t) + 50) / 100;
+        g = g + ((255 - g) * (100 - t) + 50) / 100;
+        b = b + ((255 - b) * (100 - t) + 50) / 100;
+    }
+    if s < 100 {
+        r = (r * s + 50) / 100;
+        g = (g * s + 50) / 100;
+        b = (b * s + 50) / 100;
+    }
+    return rgba(r, g, b, c.a);
+}
+
 fn draw_line(c: Canvas&, x0: i64, y0: i64, x1: i64, y1: i64, color: Rgba) {
     // Horizontal and vertical strokes already follow device pixel boundaries.
     if y0 == y1 { fill_rect(c,min(x0,x1),y0,abs(x1-x0)+1,1,color); return; }
