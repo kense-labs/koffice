@@ -87,6 +87,45 @@ fn draw_cell_entry(c: raster::Canvas&, input: CellInput, ink: raster::Rgba,
     raster::fill_rect(c,max(x,left+before),y,1,min(bottom-y,font+2),ink);
 }
 
+// Parse one A1 or A1:B5 cell/range reference starting at `pos` inside a formula string.
+// Returns (next_pos, r0, c0, r1, c1); next_pos == pos when no reference starts at `pos`.
+fn parse_cell_token(src: const u8[:], pos: i64) -> i64, i64, i64 {
+    var i = pos;
+    if i < src.len && src[i] == '$' { i++; }
+    let c_start = i;
+    var col = 0;
+    while i < src.len && ((src[i] >= 'A' && src[i] <= 'Z') || (src[i] >= 'a' && src[i] <= 'z')) {
+        let ch = src[i];
+        let v = if ch >= 'a' { ch - 'a' + 1 } else { ch - 'A' + 1 };
+        col = col * 26 + v;
+        i++;
+        if i - c_start > 3 { return pos, -1, -1; }
+    }
+    if i == c_start || col <= 0 { return pos, -1, -1; }
+    if i < src.len && src[i] == '$' { i++; }
+    let r_start = i;
+    var row = 0;
+    while i < src.len && src[i] >= '0' && src[i] <= '9' {
+        row = row * 10 + (src[i] - '0');
+        i++;
+        if i - r_start > 6 { return pos, -1, -1; }
+    }
+    if i == r_start || row <= 0 { return pos, -1, -1; }
+    return i, row - 1, col - 1;
+}
+
+fn parse_formula_ref(src: const u8[:], pos: i64) -> i64, i64, i64, i64, i64 {
+    let p1, r0, c0 = parse_cell_token(src, pos);
+    if p1 == pos || r0 < 0 || c0 < 0 { return pos, -1, -1, -1, -1; }
+    if p1 < src.len && src[p1] == ':' {
+        let p2, r1, c1 = parse_cell_token(src, p1 + 1);
+        if p2 > p1 + 1 && r1 >= 0 && c1 >= 0 {
+            return p2, min(r0, r1), min(c0, c1), max(r0, r1), max(c0, c1);
+        }
+    }
+    return p1, r0, c0, r0, c0;
+}
+
 fn formula_tooltip_hint(src: const u8[:]) -> const u8[:] {
     if src.len < 2 || src[0] != '=' { return ""; }
     var end = 1;
@@ -191,6 +230,11 @@ fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: form
     let avail_w = max(4, col.size - right_reserve);
     let inset = if right_reserve > 0 { 3 } else { max(2, (font * 4 + 7) / 14) };
     var tw = raster::measure_canvas_text(c, text[..], font);
+    if value.kind == formula::VAL_NUMBER && tw > avail_w - 2 && col.size < 64 && avail_w >= 18 {
+        text.clear();
+        text.append("###");
+        tw = raster::measure_canvas_text(c, text[..], font);
+    }
     if right_reserve > 0 && tw > avail_w - inset - 2 && font > 10 {
         font = max(10, font - 2);
         tw = raster::measure_canvas_text(c, text[..], font);
@@ -441,6 +485,35 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
     if visible && ay + sh <= bottom && ax + sw < w {
         raster::fill_rect(c, ax + sw - 3, ay + sh - 3, 7, 7, raster::rgb(255, 255, 255));
         raster::fill_rect(c, ax + sw - 2, ay + sh - 2, 5, 5, pal.accent);
+    }
+
+    // 4b. Colored Grid Reference Highlighting when editing a formula (matching WPS/Excel).
+    if spec.input.active && spec.input.text.len >= 2 && spec.input.text[0] == '=' {
+        let ref_colors: u32[4] = [0x2563EB, 0x16A34A, 0x9333EA, 0xEA580C];
+        var ri_col = 0;
+        var fi = 1;
+        while fi < spec.input.text.len {
+            let prev_ok = fi == 1 || !((spec.input.text[fi - 1] >= 'A' && spec.input.text[fi - 1] <= 'Z') ||
+                                       (spec.input.text[fi - 1] >= 'a' && spec.input.text[fi - 1] <= 'z') ||
+                                       (spec.input.text[fi - 1] >= '0' && spec.input.text[fi - 1] <= '9'));
+            if prev_ok {
+                let np, rr0, cc0, rr1, cc1 = parse_formula_ref(spec.input.text[..], fi);
+                if np > fi {
+                    let rx, rw = grid_span(cols[..], cc0, cc1, GRID_LEFT);
+                    let ry, rh = grid_span(rows[..], rr0, rr1, first);
+                    let rh_clip = min(ry + rh, bottom) - ry;
+                    if rw > 1 && rh_clip > 1 {
+                        let rc = raster::hex(ref_colors[ri_col % 4]);
+                        raster::fill_rect(c, rx + 1, ry + 1, rw - 1, rh_clip - 1, raster::rgba(rc.r, rc.g, rc.b, 28));
+                        raster::stroke_rect(c, rx, ry, rw + 1, rh_clip + 1, 2, rc);
+                    }
+                    ri_col++;
+                    fi = np;
+                    continue;
+                }
+            }
+            fi++;
+        }
     }
 
     // 5. Render cell values (expanding merged origin cells to full merged span, skipping covered cells).

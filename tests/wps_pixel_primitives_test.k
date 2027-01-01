@@ -105,4 +105,9 @@ fn test_cjk_kinsoku_and_formula_intellisense() {
     assert(koffice_surface::formula_tooltip_hint("=SUM(A1:A5)") == "SUM(number1, [number2], ...)");
     assert(koffice_surface::formula_tooltip_hint("=vlookup(A1,B1:C9,2,0)") == "VLOOKUP(lookup_value, table_array, col_index, [range_lookup])");
     assert(koffice_surface::formula_tooltip_hint("plain text") == "");
+
+    let np1, r0, c0, r1, c1 = koffice_surface::parse_formula_ref("=SUM($B$2:$D$5)+A1", 5);
+    assert(np1 == 14 && r0 == 1 && c0 == 1 && r1 == 4 && c1 == 3);
+    let np2, sr0, sc0, sr1, sc1 = koffice_surface::parse_formula_ref("=SUM($B$2:$D$5)+A1", 16);
+    assert(np2 == 18 && sr0 == 0 && sc0 == 0 && sr1 == 0 && sc1 == 0);
 }

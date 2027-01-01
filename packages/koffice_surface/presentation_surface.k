@@ -557,11 +557,14 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
         if presenter && active >= 0 && active < deck.slides.len {
             let w = spec.width-stage;
             raster::fill_rect(c,stage,0,w,spec.height,pal.panel);
+            raster::fill_rect(c,stage,0,1,spec.height,pal.line);
             let pw = min(w-24,max(1,trunc((spec.height/3)*aspect) as i64));
             let ph = min(spec.height/3,max(1,trunc(pw/aspect) as i64));
             if active+1 < deck.slides.len {
                 raster::draw_text(c,stage+12,14,if spec.english { "Next" } else { "下一页" },13,pal.ink);
+                raster::box_shadow_clipped(c,stage+12,40,pw,ph,0,4,12,raster::rgba(15,23,42,36),stage,0,spec.width,spec.height);
                 slide_card(c,deck,active+1,stage+12,40,pw,ph,pal);
+                raster::stroke_rect(c,stage+11,39,pw+2,ph+2,1,pal.line_strong);
             } else {
                 raster::draw_text(c,stage+12,14,if spec.english { "Last slide" } else { "最后一页" },13,pal.ink);
             }
@@ -575,6 +578,7 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
         let px = 18;
         let py = max(8, spec.height - 44);
         raster::fill_rounded_rect(c, px, py, pill_w, pill_h, 15, raster::rgba(20, 24, 32, 190));
+        raster::stroke_rounded_rect(c, px, py, pill_w, pill_h, 15, 1, raster::rgba(255, 255, 255, 42));
 
         let info = str("◀   ", min(active + 1, deck.slides.len), " / ", deck.slides.len,
                        if spec.english { "   ▶   Esc Exit" } else { "   ▶   Esc 退出" });
