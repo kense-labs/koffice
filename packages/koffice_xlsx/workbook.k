@@ -82,6 +82,7 @@ struct CondFormatRule {
     fill_rgb: u32 = 0xFFF3CD,
     text_set: bool = false,
     text_rgb: u32 = 0xB91C1C,
+    icon_style: i64 = 0, // 0=trafficLights, 1=arrows/triangles
 }
 
 struct AutoFilterRange {

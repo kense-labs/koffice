@@ -887,15 +887,23 @@ fn read_sheet_extras(book: const opc::Book&, sheet_part: const u8[:], src: const
                     loop {
                         let ct = xml::next_token(cp);
                         if ct.kind == xml::TOK_ERR || ct.kind == xml::TOK_EOF { break; }
-                        if (ct.kind == xml::TOK_START_ELEM || ct.kind == xml::TOK_SELF_CLOSE) &&
-                            xml_dom::local_name(rule[ct.name_start..ct.name_start + ct.name_len]) == "color" {
-                            let cattrs = rule[ct.data_start..ct.data_start + ct.data_len];
-                            var cpos = 0; var ck: u8[>..] = []; var cv: u8[>..] = [];
-                            while xml::next_attr(cattrs, cpos, ck, cv) {
-                                if xml_dom::local_name(ck[..]) == "rgb" {
-                                    let crgb, cok = parse_argb_rgb(cv[..]);
-                                    if cok { cfr.fill_rgb = crgb; }
-                                    break;
+                        if (ct.kind == xml::TOK_START_ELEM || ct.kind == xml::TOK_SELF_CLOSE) {
+                            let ctag = xml_dom::local_name(rule[ct.name_start..ct.name_start + ct.name_len]);
+                            if ctag == "color" {
+                                let cattrs = rule[ct.data_start..ct.data_start + ct.data_len];
+                                var cpos = 0; var ck: u8[>..] = []; var cv: u8[>..] = [];
+                                while xml::next_attr(cattrs, cpos, ck, cv) {
+                                    if xml_dom::local_name(ck[..]) == "rgb" {
+                                        let crgb, cok = parse_argb_rgb(cv[..]);
+                                        if cok { cfr.fill_rgb = crgb; }
+                                        break;
+                                    }
+                                }
+                            } else if ctag == "iconSet" {
+                                let cattrs = rule[ct.data_start..ct.data_start + ct.data_len];
+                                let is_val = xml_dom::get_attr(cattrs, "iconSet");
+                                if find(is_val[..], "Arrow") >= 0 || find(is_val[..], "Triangle") >= 0 {
+                                    cfr.icon_style = 1;
                                 }
                             }
                         }

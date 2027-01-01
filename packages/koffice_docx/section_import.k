@@ -530,6 +530,21 @@ fn resolve_word_theme_rgb(name: const u8[:], pal: const u32[10] = [0xFFFFFF, 0x0
     return 0, false;
 }
 
+fn parse_word_bdr_rgb(elem: const u8[:], theme_colors: const u32[10]) -> u32, bool {
+    let c = word_attr_any(elem, "color");
+    var rgb, ok = parse_doc_rgb(c[..]);
+    if !ok {
+        let tc = word_attr_any(elem, "themeColor");
+        rgb, ok = resolve_word_theme_rgb(tc[..], theme_colors);
+        if ok {
+            let tt = word_attr_any(elem, "themeTint");
+            let ts = word_attr_any(elem, "themeShade");
+            rgb = apply_word_theme_mod(rgb, tt[..], ts[..]);
+        }
+    }
+    return rgb, ok;
+}
+
 fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
                            styles: const StyleVisual[:], rules: const NumberingRule[:],
                            counters: ListCounter[>..]&) {
@@ -700,8 +715,7 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
             let lv = word_attr_any(le, "val");
             if lv.len > 0 && lv[..] != "none" && lv[..] != "nil" {
                 doc.blocks[index].border_left_set = true;
-                let lc = word_attr_any(le, "color");
-                let lrgb, lok = parse_doc_rgb(lc[..]);
+                let lrgb, lok = parse_word_bdr_rgb(le, doc.theme_colors);
                 if lok { doc.blocks[index].border_left_rgb = lrgb; }
             }
         }
@@ -713,8 +727,7 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
                 if tv[..] == "dashed" || tv[..] == "dotted" || tv[..] == "dashSmallGap" || tv[..] == "dotDash" || tv[..] == "dotDotDash" {
                     doc.blocks[index].border_top_dashed = true;
                 }
-                let tc = word_attr_any(te, "color");
-                let trgb, tok = parse_doc_rgb(tc[..]);
+                let trgb, tok = parse_word_bdr_rgb(te, doc.theme_colors);
                 if tok { doc.blocks[index].border_top_rgb = trgb; }
             }
         }
@@ -723,8 +736,7 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
             let rv = word_attr_any(re, "val");
             if rv.len > 0 && rv[..] != "none" && rv[..] != "nil" {
                 doc.blocks[index].border_right_set = true;
-                let rc = word_attr_any(re, "color");
-                let rrgb, rok = parse_doc_rgb(rc[..]);
+                let rrgb, rok = parse_word_bdr_rgb(re, doc.theme_colors);
                 if rok { doc.blocks[index].border_right_rgb = rrgb; }
             }
         }
@@ -738,8 +750,7 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
                 } else if bv[..] == "dashed" || bv[..] == "dotted" || bv[..] == "dashSmallGap" || bv[..] == "dotDash" || bv[..] == "dotDotDash" {
                     doc.blocks[index].border_bottom_dashed = true;
                 }
-                let bc = word_attr_any(be, "color");
-                let brgb, bok = parse_doc_rgb(bc[..]);
+                let brgb, bok = parse_word_bdr_rgb(be, doc.theme_colors);
                 if bok { doc.blocks[index].border_bottom_rgb = brgb; }
                 let bsz_s = word_attr_any(be, "sz");
                 let bsz, bsz_ok = parse_int(trim(bsz_s[..]));
@@ -927,11 +938,11 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
         if xml_dom::find_spans_at_depth(tpr, "tblBorders", 2, bdrs) && bdrs.len > 0 {
             let bdr = tpr[bdrs[0].start..bdrs[0].end];
             if xml_dom::find_spans_at_depth(bdr, "top", 2, kids) && kids.len > 0 {
-                let rgb, ok = parse_doc_rgb(word_attr_any(bdr[kids[0].start..kids[0].end], "color")[..]);
+                let rgb, ok = parse_word_bdr_rgb(bdr[kids[0].start..kids[0].end], doc.theme_colors);
                 if ok { meta.outer_rgb = rgb; }
             }
             if xml_dom::find_spans_at_depth(bdr, "insideH", 2, kids) && kids.len > 0 {
-                let rgb, ok = parse_doc_rgb(word_attr_any(bdr[kids[0].start..kids[0].end], "color")[..]);
+                let rgb, ok = parse_word_bdr_rgb(bdr[kids[0].start..kids[0].end], doc.theme_colors);
                 if ok { meta.border_rgb = rgb; }
             }
             if xml_dom::find_spans_at_depth(bdr, "insideV", 2, kids) && kids.len > 0 {

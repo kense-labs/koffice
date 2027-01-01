@@ -558,7 +558,40 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                             let icy = row.pos + row.size / 2;
                             if icy + 4 < bottom && col.size >= 18 {
                                 var icp = raster::Path2D { .. };
-                                raster::path_circle(icp, (col.pos + 9) as f64, icy as f64, 4.0, 14);
+                                let icx = (col.pos + 9) as f64;
+                                let icyf = icy as f64;
+                                if cf.icon_style == 1 {
+                                    if frac >= 0.67 {
+                                        raster::path_move_to(icp, icx, icyf - 4.5);
+                                        raster::path_line_to(icp, icx + 4.5, icyf + 0.5);
+                                        raster::path_line_to(icp, icx + 1.8, icyf + 0.5);
+                                        raster::path_line_to(icp, icx + 1.8, icyf + 4.5);
+                                        raster::path_line_to(icp, icx - 1.8, icyf + 4.5);
+                                        raster::path_line_to(icp, icx - 1.8, icyf + 0.5);
+                                        raster::path_line_to(icp, icx - 4.5, icyf + 0.5);
+                                        raster::path_close(icp);
+                                    } else if frac >= 0.33 {
+                                        raster::path_move_to(icp, icx + 4.5, icyf);
+                                        raster::path_line_to(icp, icx - 0.5, icyf - 4.0);
+                                        raster::path_line_to(icp, icx - 0.5, icyf - 1.5);
+                                        raster::path_line_to(icp, icx - 4.5, icyf - 1.5);
+                                        raster::path_line_to(icp, icx - 4.5, icyf + 1.5);
+                                        raster::path_line_to(icp, icx - 0.5, icyf + 1.5);
+                                        raster::path_line_to(icp, icx - 0.5, icyf + 4.0);
+                                        raster::path_close(icp);
+                                    } else {
+                                        raster::path_move_to(icp, icx, icyf + 4.5);
+                                        raster::path_line_to(icp, icx + 4.5, icyf - 0.5);
+                                        raster::path_line_to(icp, icx + 1.8, icyf - 0.5);
+                                        raster::path_line_to(icp, icx + 1.8, icyf - 4.5);
+                                        raster::path_line_to(icp, icx - 1.8, icyf - 4.5);
+                                        raster::path_line_to(icp, icx - 1.8, icyf - 0.5);
+                                        raster::path_line_to(icp, icx - 4.5, icyf - 0.5);
+                                        raster::path_close(icp);
+                                    }
+                                } else {
+                                    raster::path_circle(icp, icx, icyf, 4.0, 14);
+                                }
                                 raster::fill_path(c, icp, ic_c, raster::FILL_NONZERO);
                             }
                             break;

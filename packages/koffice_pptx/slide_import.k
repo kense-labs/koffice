@@ -724,6 +724,27 @@ fn read_part_bg(book: const opc::Book&, part: const u8[:], clr_scheme: const u32
     return read_bg_rgb(t, child(t, 0, "cSld"), clr_scheme);
 }
 
+fn project_decor(book: const opc::Book&, part: const u8[:], deck: pptx::PresentationDeck&, slide: i64) -> bool {
+    if part.len == 0 || opc::index(book, part) < 0 { return true; }
+    let src = opc::read(book, part);
+    var nodes: Node[>..] = [];
+    if !index_xml(src, nodes) { return true; }
+    let t = Tree { src: src, nodes: nodes[..] };
+    let csld = child(t, 0, "cSld");
+    let root = child(t, csld, "spTree");
+    if root < 0 { return true; }
+    var empty_places: Placeholder[>..] = [];
+    var i = root + 1;
+    while i < t.nodes[root].next {
+        let tag = name(t, i);
+        if (tag == "sp" || tag == "pic" || tag == "cxnSp") && child(t, i, "ph", true) < 0 {
+            if !element(book, part, t, i, Mapping { .. }, empty_places[..], deck, slide) { return false; }
+        }
+        i = t.nodes[i].next;
+    }
+    return true;
+}
+
 fn load(book: const opc::Book&, deck: pptx::PresentationDeck&) -> bool {
     pptx::deck_init(deck);
     var slides = ooxml::SheetList { .. };
@@ -788,6 +809,11 @@ fn load(book: const opc::Book&, deck: pptx::PresentationDeck&) -> bool {
             deck.slides[slide].bg_rgb = bg_rgb;
             deck.slides[slide].bg_gradient = bg_grad;
             deck.slides[slide].bg_rgb2 = bg_rgb2;
+        }
+        let show_m = attr(t, 0, "showMasterSp");
+        if show_m[..] != "0" && show_m[..] != "false" {
+            if !project_decor(book, master[..], deck, slide) { return false; }
+            if !project_decor(book, layout[..], deck, slide) { return false; }
         }
         if !project(book,part,t,root,Mapping { .. },places[..],deck,slide) { return false; }
     }
