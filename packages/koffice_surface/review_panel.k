@@ -99,9 +99,9 @@ fn review_card(c: raster::Canvas&, doc: const writer::WriterDocument&, idx: i64,
         if paint {
             let h = limit - top;
             let w = right - left;
-            raster::fill_rounded_rect(c, left, top, w, h, 8, border);
-            raster::fill_rounded_rect(c, left + 1, top + 1, w - 2, h - 2, 7, pal.panel);
-            raster::fill_rect(c, left, top + 6, 2, h - 12, accent);
+            raster::fill_rounded_rect(c, left, top, w, h, 8, pal.panel);
+            raster::stroke_rounded_rect(c, left, top, w, h, 8, 1, border);
+            raster::fill_rounded_rect(c, left, top + 6, 3, max(1, h - 12), 1, accent);
             let y = top + 10;
             if y + 30 <= limit {
                 let fill = if pal.dark { raster::hex(0x2e2027) } else { raster::hex(0xfaebeb) };
@@ -109,8 +109,7 @@ fn review_card(c: raster::Canvas&, doc: const writer::WriterDocument&, idx: i64,
                 var n = min(1, item.author.len);
                 while n < item.author.len && (item.author[n] & 192) == 128 { n++; }
                 let initial = item.author[..n];
-                let ix = margin + (30 - raster::measure_canvas_text(c, initial, 10)) / 2;
-                raster::draw_text_clipped(c, ix, y + 7, initial, 10, author_tint, margin, y, margin + 30, y + 30);
+                raster::button_text(c, margin, y, 30, 30, initial, 11, author_tint);
             }
             let state = if item.resolved { if english { "Resolved" } else { "已解决" } }
                 else { if english { "Open" } else { "待处理" } };

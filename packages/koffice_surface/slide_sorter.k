@@ -61,7 +61,9 @@ fn draw_slide_sorter(c: raster::Canvas&, grid: SlideSorter, deck: const pptx::Pr
         raster::box_shadow(c,x,y,grid.width,grid.height,0,6,18,raster::rgba(26,30,43,33));
         slide_card(c,deck,i,x,y,grid.width,grid.height,p);
         if i == deck.active_slide {
-            raster::stroke_rect(c,x-3,y-3,grid.width+6,grid.height+6,2,p.accent);
+            raster::stroke_rounded_rect(c,x-3,y-3,grid.width+6,grid.height+6,5,2,p.accent);
+        } else {
+            raster::stroke_rect(c,x,y,grid.width,grid.height,1,p.line);
         }
         ribbon_caption(c,x+grid.width/2,y+grid.height+5,str(i+1),11,if i == deck.active_slide { p.accent } else { p.muted });
         if drop == i || (drop == grid.end && i+1 == grid.end) {
