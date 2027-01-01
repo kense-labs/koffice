@@ -60,6 +60,8 @@ struct TtfFace {
     glyf_off: i64 = -1,
     cff_off: i64 = -1,
     cff_len: i64 = 0,
+    kern_off: i64 = -1,
+    kern_len: i64 = 0,
     cmap4_off: i64 = -1,
     cmap12_off: i64 = -1,
 }

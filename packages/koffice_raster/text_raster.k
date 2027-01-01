@@ -51,6 +51,7 @@ fn parse_ttf_face(data: const u8[:]) -> TtfFace {
         else if tag == "cmap" { f.cmap_off = toff; }
         else if tag == "loca" { f.loca_off = toff; }
         else if tag == "CFF " { f.cff_off = toff; f.cff_len = tlen; }
+        else if tag == "kern" { f.kern_off = toff; f.kern_len = tlen; }
         else if tag == "glyf" { f.glyf_off = toff; }
     }
 
@@ -147,6 +148,74 @@ fn ttf_advance_px(f: TtfFace, data: const u8[:], gid: i64, px_size: i64) -> i64 
     let adv = be16(data, f.hmtx_off + idx * 4);
     let px = (adv * px_size + f.units_per_em / 2) / f.units_per_em;
     return max(3, px);
+}
+
+// TrueType `kern` Format 0 binary-search kerning pair lookup (pure K, bounds-checked).
+fn ttf_kern_px(f: TtfFace, data: const u8[:], left_gid: i64, right_gid: i64, px_size: i64) -> i64 {
+    if !f.valid || f.kern_off < 0 || f.kern_len < 18 || f.units_per_em <= 0 { return 0; }
+    if left_gid <= 0 || right_gid <= 0 || left_gid > 65535 || right_gid > 65535 { return 0; }
+    let base = f.kern_off;
+    let end = min(data.len, base + f.kern_len);
+    if base + 18 > end { return 0; }
+    let version = be16(data, base);
+    if version != 0 { return 0; }
+    let n_tables = min(be16(data, base + 2), 8);
+    var sub = base + 4;
+    let target = (left_gid << 16) | right_gid;
+    for _ in n_tables {
+        if sub + 6 > end { break; }
+        let sub_len = be16(data, sub + 2);
+        let cov = be16(data, sub + 4);
+        let fmt = (cov >> 8) & 0xFF;
+        let horiz = (cov & 1) != 0;
+        if sub_len < 14 || sub + sub_len > end { break; }
+        if fmt == 0 && horiz && sub + 14 <= end {
+            let n_pairs = be16(data, sub + 6);
+            let pairs_off = sub + 14;
+            if n_pairs > 0 && pairs_off + n_pairs * 6 <= sub + sub_len {
+                var lo = 0;
+                var hi = n_pairs - 1;
+                while lo <= hi {
+                    let mid = (lo + hi) / 2;
+                    let poff = pairs_off + mid * 6;
+                    let key = (be16(data, poff) << 16) | be16(data, poff + 2);
+                    if target < key { hi = mid - 1; }
+                    else if target > key { lo = mid + 1; }
+                    else {
+                        let val = be16_signed(data, poff + 4);
+                        if val == 0 { return 0; }
+                        let half = f.units_per_em / 2;
+                        let adj = if val < 0 { (val * px_size - half) / f.units_per_em }
+                                  else { (val * px_size + half) / f.units_per_em };
+                        return clamp(adj, -px_size / 2, px_size / 2);
+                    }
+                }
+            }
+        }
+        sub += sub_len;
+    }
+    return 0;
+}
+
+// WPS / GB-T 9704 CJK adjacent punctuation optical compression (中文连续标点挤压).
+fn is_cjk_close_punct(cp: i64) -> bool {
+    return cp == 0xFF0C || cp == 0x3002 || cp == 0x3001 || cp == 0xFF1B ||
+           cp == 0xFF1A || cp == 0xFF1F || cp == 0xFF01 || cp == 0x201D ||
+           cp == 0x2019 || cp == 0xFF09 || cp == 0x3011 || cp == 0x300B ||
+           cp == 0x300D || cp == 0x300F;
+}
+
+fn is_cjk_open_punct(cp: i64) -> bool {
+    return cp == 0x201C || cp == 0x2018 || cp == 0xFF08 || cp == 0x3010 ||
+           cp == 0x300A || cp == 0x300C || cp == 0x300E;
+}
+
+fn cjk_punct_compress_px(prev_cp: i64, cur_cp: i64, px_size: i64) -> i64 {
+    if px_size < 8 || prev_cp <= 0 || cur_cp <= 0 { return 0; }
+    if is_cjk_close_punct(prev_cp) && (is_cjk_open_punct(cur_cp) || is_cjk_close_punct(cur_cp)) {
+        return -max(1, (px_size * 35 + 50) / 100);
+    }
+    return 0;
 }
 
 // Measure UTF-8 string width in pixels using real TTF `hmtx` metrics if available, or deterministic fallback.
@@ -433,6 +502,20 @@ fn emoji_match(run: FontRange, data: const u8[:], cp: i64, tail: const u8[:]) ->
 struct GlyphCursor {
     offset: i64 = 0,
     skip: i64 = 0,
+    prev_cp: i64 = 0,
+    prev_idx: i64 = -1,
+    prev_gid: i64 = 0,
+}
+
+fn glyph_pair_adjust(c: const Canvas&, cursor: GlyphCursor, idx: i64, gid: i64, cp: i64, px_size: i64) -> i64 {
+    var adj = cjk_punct_compress_px(cursor.prev_cp, cp, px_size);
+    if idx >= 0 && idx == cursor.prev_idx && idx < c.fonts.len && cursor.prev_gid > 0 && gid > 0 {
+        let run = c.fonts[idx];
+        if run.face.kern_off >= 0 {
+            adj += ttf_kern_px(run.face, c.font_bytes[run.start..run.end], cursor.prev_gid, gid, px_size);
+        }
+    }
+    return adj;
 }
 
 fn next_glyph(c: const Canvas&, text: const u8[:], cp: i64, size: i64, cursor: GlyphCursor&, preferred: i64 = -1) -> i64,i64,i64 {
@@ -461,10 +544,16 @@ fn measure_canvas_text(c: const Canvas&, text: const u8[:], px_size: i64, prefer
     var width = 0;
     var cursor = GlyphCursor { .. };
     each_utf8(text) { cp =>
-        let _, _, adv = next_glyph(c,text,cp,px_size,cursor,preferred);
+        let idx, gid, adv = next_glyph(c,text,cp,px_size,cursor,preferred);
+        if adv > 0 {
+            width += glyph_pair_adjust(c, cursor, idx, gid, cp, px_size);
+            cursor.prev_cp = cp;
+            cursor.prev_idx = idx;
+            cursor.prev_gid = gid;
+        }
         width += adv;
     }
-    return width;
+    return max(0, width);
 }
 
 fn draw_font_glyph(c: Canvas&, index: i64, gid: i64, x: i64, y: i64,
@@ -617,6 +706,12 @@ fn draw_text_clipped(
     each_utf8(text) { cp =>
         if cur_x < ax1 {
             let idx, gid, advance = next_glyph(c,text,cp,px_size,cursor,preferred);
+            if advance > 0 {
+                cur_x += glyph_pair_adjust(c, cursor, idx, gid, cp, px_size);
+                cursor.prev_cp = cp;
+                cursor.prev_idx = idx;
+                cursor.prev_gid = gid;
+            }
             if advance > 0 && cur_x + advance > ax0 {
                 if idx >= 0 {
                     let _ = draw_font_glyph(c, idx, gid, cur_x*d, y*d, px_size*d, color, ax0*d, ay0*d, ax1*d, ay1*d, bold, italic);

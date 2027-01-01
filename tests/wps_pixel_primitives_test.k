@@ -153,4 +153,23 @@ fn test_cjk_kinsoku_and_formula_intellisense() {
     assert(word_fonts::face("微软雅黑") == 3);
     assert(word_fonts::face("Calibri") == 0);
     assert(word_fonts::face("Times New Roman") == 0);
+
+    // CJK adjacent punctuation optical compression (标点挤压)
+    assert(raster::cjk_punct_compress_px(0x3002, 0x201C, 20) == -7); // 。“
+    assert(raster::cjk_punct_compress_px(0xFF0C, 0xFF08, 20) == -7); // ，（
+    assert(raster::cjk_punct_compress_px(0x4E2D, 0x6587, 20) == 0);  // 中文
+
+    // TrueType Format 0 `kern` binary-search parser
+    var kf = raster::TtfFace { valid: true, units_per_em: 1000, kern_off: 0, kern_len: 24, .. };
+    let kbytes: u8[24] = [
+        0, 0, 0, 1,       // version=0, nTables=1
+        0, 0, 0, 20,      // subtable version=0, length=20
+        0, 1,             // coverage: format=0, horizontal=1
+        0, 1,             // nPairs=1
+        0, 6, 0, 0, 0, 0, // searchRange, entrySelector, rangeShift
+        0, 10, 0, 20,     // left_gid=10, right_gid=20
+        0xFF, 0x38        // value = -200 font units -> -4px at 20px
+    ];
+    assert(raster::ttf_kern_px(kf, kbytes[..], 10, 20, 20) == -4);
+    assert(raster::ttf_kern_px(kf, kbytes[..], 10, 21, 20) == 0);
 }
