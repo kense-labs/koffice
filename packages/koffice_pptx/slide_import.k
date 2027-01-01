@@ -640,6 +640,8 @@ fn load(book: const opc::Book&, deck: pptx::PresentationDeck&) -> bool {
             let ms = number(t,transition,"advTm",0.0);
             if ms >= 100 && ms <= 86400000 { deck.slides[slide].advance_ms = ms as i64; }
             if child(t,transition,"fade") >= 0 { deck.slides[slide].transition = pptx::TRANS_FADE; }
+            else if child(t,transition,"wipe") >= 0 { deck.slides[slide].transition = pptx::TRANS_WIPE; }
+            else if child(t,transition,"zoom") >= 0 { deck.slides[slide].transition = pptx::TRANS_ZOOM; }
             let push = child(t,transition,"push");
             if push >= 0 && attr(t,push,"dir")[..] == "l" { deck.slides[slide].transition = pptx::TRANS_PUSH; }
         }

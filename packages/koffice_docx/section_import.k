@@ -561,6 +561,16 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
                 if tok { doc.blocks[index].border_top_rgb = trgb; }
             }
         }
+        if xml_dom::find_spans_at_depth(bdr, "right", 2, lkids) && lkids.len > 0 {
+            let re = bdr[lkids[0].start..lkids[0].end];
+            let rv = word_attr_any(re, "val");
+            if rv.len > 0 && rv[..] != "none" && rv[..] != "nil" {
+                doc.blocks[index].border_right_set = true;
+                let rc = word_attr_any(re, "color");
+                let rrgb, rok = parse_doc_rgb(rc[..]);
+                if rok { doc.blocks[index].border_right_rgb = rrgb; }
+            }
+        }
         if xml_dom::find_spans_at_depth(bdr, "bottom", 2, lkids) && lkids.len > 0 {
             let be = bdr[lkids[0].start..lkids[0].end];
             let bv = word_attr_any(be, "val");

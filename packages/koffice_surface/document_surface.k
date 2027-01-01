@@ -1013,8 +1013,8 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 r_start = pos + 1;
             }
         } else {
-            // WPS/Word paragraph background shading (<w:shd>) & left callout bar (<w:pBdr><w:left>)
-            if b.shading_set || b.border_left_set {
+            // WPS/Word paragraph background shading (<w:shd>) & left/right borders (<w:pBdr><w:left|right>)
+            if b.shading_set || b.border_left_set || b.border_right_set {
                 let sy0 = max(top, by - 2);
                 let sy1 = min(bottom, by + bh + 2);
                 if sy1 > sy0 {
@@ -1023,6 +1023,9 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     }
                     if b.border_left_set {
                         raster::fill_rect(c, max(px + 8, g.left - 6), sy0, 3, sy1 - sy0, raster::hex(b.border_left_rgb));
+                    }
+                    if b.border_right_set {
+                        raster::fill_rect(c, min(px + pw - 8, right + 2), sy0, 1, sy1 - sy0, raster::hex(b.border_right_rgb));
                     }
                 }
             }

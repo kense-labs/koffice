@@ -606,8 +606,16 @@ fn parse_a1_range(ref_str: const u8[:]) -> i64, i64, i64, i64, bool {
 
 fn parse_chart_xml(chart_xml: const u8[:], model: xlsx::SpreadsheetModel&, ch: xlsx::SheetChart&) -> bool {
     if chart_xml.len == 0 { return false; }
-    if find(chart_xml, "lineChart") >= 0 { ch.kind = 1; }
+    let has_bar = find(chart_xml, "barChart") >= 0;
+    let has_line = find(chart_xml, "lineChart") >= 0;
+    if has_bar && has_line { ch.kind = 7; }
+    else if find(chart_xml, "doughnutChart") >= 0 { ch.kind = 6; }
+    else if find(chart_xml, "radarChart") >= 0 { ch.kind = 8; }
+    else if find(chart_xml, "scatterChart") >= 0 { ch.kind = 5; }
+    else if find(chart_xml, "areaChart") >= 0 { ch.kind = 4; }
     else if find(chart_xml, "pieChart") >= 0 { ch.kind = 2; }
+    else if has_line { ch.kind = 1; }
+    else if has_bar && (find(chart_xml, "val=\"stacked\"") >= 0 || find(chart_xml, "val=\"percentStacked\"") >= 0) { ch.kind = 3; }
     else { ch.kind = 0; }
     var txt: u8[>..] = [];
     // Extract chart title from <c:title>
