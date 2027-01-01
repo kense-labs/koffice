@@ -220,6 +220,12 @@ struct CustomNumFmt {
 }
 
 fn classify_num_fmt_code(code: const u8[:]) -> i64 {
+    if find(code, "¥") >= 0 || find(code, "￥") >= 0 { return 165; }
+    if find(code, "€") >= 0 { return 166; }
+    if find(code, "$") >= 0 {
+        if find(code, ".00") >= 0 { return 7; }
+        return 5;
+    }
     if find(code, "%") >= 0 {
         if find(code, ".00") >= 0 { return 10; }
         return 9;
@@ -229,7 +235,7 @@ fn classify_num_fmt_code(code: const u8[:]) -> i64 {
         return 2;
     }
     if find(code, "#,##0") >= 0 { return 3; }
-    if find(code, "yyyy") >= 0 || find(code, "YYYY") >= 0 { return 14; }
+    if find(code, "yyyy") >= 0 || find(code, "YYYY") >= 0 || find(code, "年") >= 0 { return 14; }
     return 0;
 }
 

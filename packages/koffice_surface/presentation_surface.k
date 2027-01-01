@@ -78,7 +78,10 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
         if el.kind == pptx::ELEM_IMAGE && el.media_len > 0 && bw > 0 && bh > 0 && ex >= x && ey >= y {
             let raw = deck.media_pool[el.media_off..el.media_off + el.media_len];
             var decoded = raster::Image { .. };
-            if raster::decode_png(raw, decoded) || raster::decode_bmp(raw, decoded) {
+            if raster::decode_png(raw, decoded) || raster::decode_bmp(raw, decoded) || raster::decode_jpeg(raw, decoded) {
+                if el.shape_geom == 1 || el.shape_geom == 2 {
+                    raster::mask_image_shape(decoded, el.shape_geom);
+                }
                 let _ = raster::blit_image_scaled(c, decoded, ex, ey, bw, bh);
                 continue;
             }

@@ -359,6 +359,9 @@ fn read_writer(book: const opc::Book&, doc: writer::WriterDocument&) -> bool {
         // be `p`, yet it does not participate in Word selection ordinals.
         if !ooxml::word_fragment(src, scope[..]) { continue; }
         p_num++;
+        if doc.blocks.len > 0 && writer::para_has_page_break_before(src) {
+            let _ = writer::add_page_break(doc);
+        }
         if find(src, "txbxContent") >= 0 {
             let tb_blk = writer::try_import_para_textbox(src, doc);
             if tb_blk >= 0 {
@@ -404,6 +407,9 @@ fn read_writer(book: const opc::Book&, doc: writer::WriterDocument&) -> bool {
             let _ = writer::try_import_para_image(book, src, doc, doc.blocks[idx].align);
         } else if find(src, "oMath") >= 0 {
             let _ = writer::try_import_para_math(src, doc);
+        }
+        if writer::para_has_inline_page_break(src) {
+            let _ = writer::add_page_break(doc);
         }
     }
     return true;

@@ -545,6 +545,24 @@ fn parse_word_bdr_rgb(elem: const u8[:], theme_colors: const u32[10]) -> u32, bo
     return rgb, ok;
 }
 
+fn para_has_page_break_before(para: const u8[:]) -> bool {
+    if find(para, "pageBreakBefore") < 0 { return false; }
+    var pprs: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(para, "pPr", 2, pprs) || pprs.len == 0 { return false; }
+    let ppr = para[pprs[0].start..pprs[0].end];
+    var kids: xml_dom::Span[>..] = [];
+    if xml_dom::find_spans_at_depth(ppr, "pageBreakBefore", 2, kids) && kids.len > 0 {
+        let bv = word_attr_any(ppr[kids[0].start..kids[0].end], "val");
+        return bv[..] != "0" && bv[..] != "false";
+    }
+    return false;
+}
+
+fn para_has_inline_page_break(para: const u8[:]) -> bool {
+    if find(para, "type=\"page\"") < 0 && find(para, "type='page'") < 0 { return false; }
+    return find(para, ":br") >= 0 || find(para, "<br") >= 0;
+}
+
 fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
                            styles: const StyleVisual[:], rules: const NumberingRule[:],
                            counters: ListCounter[>..]&) {

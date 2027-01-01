@@ -894,7 +894,7 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             let img = doc.images[b.image_id];
             let raw = doc.media_pool[img.raw_off..img.raw_off + img.raw_len];
             var decoded = raster::Image { .. };
-            let ok_img = raster::decode_png(raw, decoded) || raster::decode_bmp(raw, decoded);
+            let ok_img = raster::decode_png(raw, decoded) || raster::decode_bmp(raw, decoded) || raster::decode_jpeg(raw, decoded);
             let iw = min(right - g.left, max(16, (img.width_px * z + 50) / 100));
             let ih = max(16, (img.height_px * z + 50) / 100);
             var ix = g.left;

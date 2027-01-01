@@ -16,6 +16,53 @@ root struct Image {
     pixels: u8[>..] = [], // tightly packed RGBA8 (width * height * 4)
 }
 
+fn mask_image_shape(img: Image&, shape_geom: i64) {
+    if (shape_geom != 1 && shape_geom != 2) || img.width < 4 || img.height < 4 { return; }
+    if img.pixels.len < img.width * img.height * 4 { return; }
+    let w = img.width as f64;
+    let h = img.height as f64;
+    if shape_geom == 2 {
+        let cx = w * 0.5;
+        let cy = h * 0.5;
+        let rx = max(1.0, cx);
+        let ry = max(1.0, cy);
+        for py in img.height {
+            let dy = ((py as f64) + 0.5 - cy) / ry;
+            let dy2 = dy * dy;
+            for px in img.width {
+                let dx = ((px as f64) + 0.5 - cx) / rx;
+                let d2 = dx * dx + dy2;
+                if d2 > 1.0 {
+                    img.pixels[(py * img.width + px) * 4 + 3] = 0;
+                }
+            }
+        }
+    } else if shape_geom == 1 {
+        let rad = max(2.0, min(w, h) / 6.0);
+        let r2 = rad * rad;
+        for py in img.height {
+            let fy = (py as f64) + 0.5;
+            var cy = -1.0;
+            if fy < rad { cy = rad; }
+            else if fy > h - rad { cy = h - rad; }
+            if cy < 0.0 { continue; }
+            let dy = fy - cy;
+            let dy2 = dy * dy;
+            for px in img.width {
+                let fx = (px as f64) + 0.5;
+                var cx = -1.0;
+                if fx < rad { cx = rad; }
+                else if fx > w - rad { cx = w - rad; }
+                if cx < 0.0 { continue; }
+                let dx = fx - cx;
+                if dx * dx + dy2 > r2 {
+                    img.pixels[(py * img.width + px) * 4 + 3] = 0;
+                }
+            }
+        }
+    }
+}
+
 // Anti-image-bomb pixel-count & RGBA8 byte-budget guard (<= 4M pixels = 16 MiB).
 fn image_pixel_budget_ok(pixels: i64) -> bool
     ensures exact: result == (pixels >= 1 && pixels <= 4194304)

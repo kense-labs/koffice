@@ -626,6 +626,27 @@ fn format_grid_number(val: f64, num_fmt_id: i64, date_system: i64, out: u8[>..]&
         format(out, frac);
         return true;
     }
+    if num_fmt_id == 5 || num_fmt_id == 6 || num_fmt_id == 7 || num_fmt_id == 8 || num_fmt_id == 44 || num_fmt_id == 165 || num_fmt_id == 166 {
+        out.clear();
+        let neg = val < 0.0;
+        let av = if neg { -val } else { val };
+        if neg { out.push('-'); }
+        if num_fmt_id == 165 { out.append("¥"); }
+        else if num_fmt_id == 166 { out.append("€"); }
+        else { out.push('$'); }
+        if num_fmt_id == 5 || num_fmt_id == 6 {
+            let rounded = floor(av + 0.5) as i64;
+            append_int_grouped(rounded, out);
+        } else {
+            let cents = floor(av * 100.0 + 0.5) as i64;
+            append_int_grouped(cents / 100, out);
+            out.push('.');
+            let frac = cents % 100;
+            if frac < 10 { out.push('0'); }
+            format(out, frac);
+        }
+        return true;
+    }
     if (num_fmt_id >= 14 && num_fmt_id <= 17) || num_fmt_id == 22 {
         format_number(val, "YYYY-MM-DD", date_system, out);
         return true;
