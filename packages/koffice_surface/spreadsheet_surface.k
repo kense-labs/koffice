@@ -73,14 +73,48 @@ fn draw_cell_entry(c: raster::Canvas&, input: CellInput, ink: raster::Rgba,
     if end <= x || bottom <= y { return; }
     let before = raster::measure_canvas_text(c,input.text[..input.caret],font);
     let left = min(x,end-2-before);
-    raster::draw_text_clipped(c,left,y,input.text[..],font,ink,x,y,end,bottom);
+    let src = input.text[..];
+    if input.anchor == input.caret && src.len >= 2 && src[0] == '=' {
+        // WPS/Excel-style colored cell/range reference tokens inside the active formula bar
+        let ref_colors: u32[4] = [0x2563EB, 0x16A34A, 0x9333EA, 0xEA580C];
+        var ri_col = 0;
+        var pen = left;
+        var seg_start = 0;
+        var fi = 1;
+        while fi < src.len {
+            let prev_ok = fi == 1 || !((src[fi - 1] >= 'A' && src[fi - 1] <= 'Z') ||
+                                       (src[fi - 1] >= 'a' && src[fi - 1] <= 'z') ||
+                                       (src[fi - 1] >= '0' && src[fi - 1] <= '9'));
+            if prev_ok {
+                let np, _, _, _, _ = parse_formula_ref(src, fi);
+                if np > fi {
+                    if fi > seg_start {
+                        pen += raster::draw_text_clipped(c, pen, y, src[seg_start..fi], font, ink, x, y, end, bottom);
+                    }
+                    let rc = raster::hex(ref_colors[ri_col % 4]);
+                    pen += raster::draw_text_clipped(c, pen, y, src[fi..np], font, rc, x, y, end, bottom);
+                    ri_col++;
+                    seg_start = np;
+                    fi = np;
+                    continue;
+                }
+            }
+            fi++;
+        }
+        if seg_start < src.len {
+            let _ = raster::draw_text_clipped(c, pen, y, src[seg_start..], font, ink, x, y, end, bottom);
+        }
+        raster::fill_rect(c,max(x,left+before),y,1,min(bottom-y,font+2),ink);
+        return;
+    }
+    raster::draw_text_clipped(c,left,y,src,font,ink,x,y,end,bottom);
     if input.anchor != input.caret {
         let anchor = raster::measure_canvas_text(c,input.text[..input.anchor],font);
         let start = max(x,left+min(before,anchor));
         let limit = min(end,left+max(before,anchor));
         if limit > start {
             raster::fill_rect(c,start,y,limit-start,min(bottom-y,font+2),raster::hex(0x1764bc));
-            raster::draw_text_clipped(c,left,y,input.text[..],font,raster::hex(0xffffff),start,y,limit,bottom);
+            raster::draw_text_clipped(c,left,y,src,font,raster::hex(0xffffff),start,y,limit,bottom);
         }
         return;
     }

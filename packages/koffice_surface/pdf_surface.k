@@ -622,12 +622,15 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
         let ww = max(12, trunc(wd.w * pw) as i64);
         let wh = max(12, trunc(wd.h * ph) as i64);
         if wx + ww <= px + pw && wy + wh <= py + ph {
-            raster::fill_rect(c, wx, wy, ww, wh, raster::hex(0xEFF6FF));
-            raster::stroke_rect(c, wx, wy, ww, wh, 1, raster::hex(0x3B82F6));
+            raster::fill_rounded_rect(c, wx, wy, ww, wh, 3, raster::hex(0xEFF6FF));
+            raster::stroke_rounded_rect(c, wx, wy, ww, wh, 3, 1, raster::hex(0x3B82F6));
             if wd.is_checkbox {
                 if wd.checked {
-                    raster::draw_line(c, wx + 3, wy + wh / 2, wx + ww / 2 - 1, wy + wh - 3, raster::hex(0x1D4ED8));
-                    raster::draw_line(c, wx + ww / 2 - 1, wy + wh - 3, wx + ww - 3, wy + 3, raster::hex(0x1D4ED8));
+                    var cb = raster::Path2D { .. };
+                    raster::path_move_to(cb, (wx as f64) + 3.0, (wy as f64) + (wh as f64) * 0.52);
+                    raster::path_line_to(cb, (wx as f64) + (ww as f64) * 0.44, (wy as f64) + (wh as f64) - 3.0);
+                    raster::path_line_to(cb, (wx as f64) + (ww as f64) - 3.0, (wy as f64) + 3.0);
+                    raster::stroke_path_styled(c, cb, 1.6, raster::hex(0x1D4ED8), raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0);
                 }
             } else if wd.value.len > 0 {
                 raster::draw_text_clipped(c, wx + 4, wy + max(1, (wh - 12) / 2), wd.value[..], 11, raster::hex(0x0F172A), wx + 2, wy, wx + ww - 2, wy + wh);

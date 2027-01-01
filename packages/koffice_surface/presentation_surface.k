@@ -666,7 +666,8 @@ fn render_presentation_surface(c: raster::Canvas&, spec: PresentationSurfaceSpec
                     raster::fill_rect(c,inset,line,outer,3,pal.accent);
                 }
                 if rows.add_top >= 0 && rows.add_top + 34 <= rail_bottom {
-                    raster::stroke_rect(c,inset+26,rows.add_top,outer-31,34,1,pal.line_strong);
+                    raster::fill_rounded_rect(c,inset+26,rows.add_top,outer-31,34,6,pal.panel);
+                    raster::stroke_rounded_rect(c,inset+26,rows.add_top,outer-31,34,6,1,pal.line_strong);
                     raster::button_text(c,inset+26,rows.add_top,outer-31,34,if spec.english { "+ New Slide" } else { "+  添加幻灯片" },10,pal.muted);
                 }
             }

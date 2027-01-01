@@ -110,4 +110,8 @@ fn test_cjk_kinsoku_and_formula_intellisense() {
     assert(np1 == 14 && r0 == 1 && c0 == 1 && r1 == 4 && c1 == 3);
     let np2, sr0, sc0, sr1, sc1 = koffice_surface::parse_formula_ref("=SUM($B$2:$D$5)+A1", 16);
     assert(np2 == 18 && sr0 == 0 && sc0 == 0 && sr1 == 0 && sc1 == 0);
+
+    var pf: u8[>..] = [];
+    koffice_surface::expand_page_fields("第 {PAGE} 页 / 共 {NUMPAGES} 页", 2, 5, pf);
+    assert(pf[..] == "第 2 页 / 共 5 页");
 }

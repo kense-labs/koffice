@@ -568,6 +568,24 @@ fn document_outline_hit(spec: DocumentSurfaceSpec, doc: const writer::WriterDocu
     return -1;
 }
 
+// Expand {PAGE} and {NUMPAGES} dynamic fields in DOCX headers and footers.
+fn expand_page_fields(tmpl: const u8[:], page_num: i64, total_pages: i64, out: u8[>..]&) {
+    out.clear();
+    var i = 0;
+    while i < tmpl.len {
+        if i + 6 <= tmpl.len && tmpl[i..i + 6] == "{PAGE}" {
+            out.append(str(page_num));
+            i += 6;
+        } else if i + 10 <= tmpl.len && tmpl[i..i + 10] == "{NUMPAGES}" {
+            out.append(str(total_pages));
+            i += 10;
+        } else {
+            out.push(tmpl[i]);
+            i++;
+        }
+    }
+}
+
 fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: const writer::WriterDocument&) -> bool {
     let pal = kgpui_theme::palette(spec.theme_mode, kgpui_theme::SURFACE_DOCUMENT);
     let lo = office_layout(spec.width, spec.height, spec.ribbon_collapsed, kgpui_theme::SURFACE_DOCUMENT);
@@ -640,11 +658,16 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 }
             }
         }
-        // Render page header & footer in margin bands (honoring different_first_page)
+        // Render page header & footer in margin bands (honoring different_first_page & {PAGE}/{NUMPAGES})
         let hf_sz = clamp((11 * z + 50) / 100, 7, 24);
-        let hdr_txt = if pi == 0 && doc.section.different_first_page { doc.section.header_first[..] } else { doc.section.header_default[..] };
-        let ftr_txt = if pi == 0 && doc.section.different_first_page { doc.section.footer_first[..] } else { doc.section.footer_default[..] };
-        if hdr_txt.len > 0 && mt_px >= 20 {
+        let hdr_raw = if pi == 0 && doc.section.different_first_page { doc.section.header_first[..] } else { doc.section.header_default[..] };
+        let ftr_raw = if pi == 0 && doc.section.different_first_page { doc.section.footer_first[..] } else { doc.section.footer_default[..] };
+        let disp_page = max(1, doc.section.page_num_start) + pi;
+        var hdr_buf: u8[>..] = [];
+        var ftr_buf: u8[>..] = [];
+        if hdr_raw.len > 0 && mt_px >= 20 {
+            expand_page_fields(hdr_raw, disp_page, pages, hdr_buf);
+            let hdr_txt = hdr_buf[..];
             let hy = py + max(8, mt_px / 2 - hf_sz / 2);
             let hw = raster::measure_canvas_text(c, hdr_txt, hf_sz);
             let hx = max(g.left, right - hw);
@@ -656,7 +679,9 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 }
             }
         }
-        if ftr_txt.len > 0 && mb_px >= 20 {
+        if ftr_raw.len > 0 && mb_px >= 20 {
+            expand_page_fields(ftr_raw, disp_page, pages, ftr_buf);
+            let ftr_txt = ftr_buf[..];
             let fy = py + ph - max(16, mb_px / 2 + hf_sz / 2);
             let fw = raster::measure_canvas_text(c, ftr_txt, hf_sz);
             let fx = g.left + max(0, (right - g.left - fw) / 2);
