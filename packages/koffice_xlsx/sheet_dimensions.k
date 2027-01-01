@@ -776,4 +776,51 @@ fn read_sheet_extras(book: const opc::Book&, sheet_part: const u8[:], src: const
             }
         }
     }
+    // 4. Cell Comments (xl/comments<N>.xml -> red corner triangle + hover popover card)
+    let cm_part = str("xl/comments", sheet + 1, ".xml");
+    if opc::index(book, cm_part[..]) >= 0 {
+        let cm_xml = opc::read(book, cm_part[..]);
+        if cm_xml.len > 0 {
+            var authors: u8[..48][>..] = [];
+            var aspans: xml_dom::Span[>..] = [];
+            var tmp_c: u8[>..] = [];
+            if xml_dom::find_spans_at_depth(cm_xml, "authors", 2, aspans) && aspans.len == 1 {
+                let asec = cm_xml[aspans[0].start..aspans[0].end];
+                var aitems: xml_dom::Span[>..] = [];
+                if xml_dom::find_spans_at_depth(asec, "author", 2, aitems) {
+                    for ai in aitems {
+                        elem_inner_text(asec[ai.start..ai.end], tmp_c);
+                        var abuf: u8[..48] = "";
+                        let alen = min(48, tmp_c.len);
+                        abuf.append(tmp_c[..alen]);
+                        authors.push(abuf);
+                    }
+                }
+            }
+            var clspans: xml_dom::Span[>..] = [];
+            if xml_dom::find_spans_at_depth(cm_xml, "commentList", 2, clspans) && clspans.len == 1 {
+                let csec = cm_xml[clspans[0].start..clspans[0].end];
+                var citems: xml_dom::Span[>..] = [];
+                if xml_dom::find_spans_at_depth(csec, "comment", 2, citems) {
+                    for ci in citems {
+                        let ce = csec[ci.start..ci.end];
+                        let ref_s = ooxml::element_attr(ce, "ref");
+                        let cr, cc, cok = formula::parse_a1(ref_s[..]);
+                        if !cok { continue; }
+                        let aid = elem_unsigned(ce, "authorId", 0);
+                        var ctxt: u8[>..] = [];
+                        var tsp: xml_dom::Span[>..] = [];
+                        if xml_dom::find_spans_at_depth(ce, "text", 2, tsp) && tsp.len > 0 {
+                            elem_inner_text(ce[tsp[0].start..tsp[0].end], ctxt);
+                        }
+                        var cm = xlsx::CellComment { sheet: sheet, row: cr, col: cc, .. };
+                        if aid >= 0 && aid < authors.len { cm.author = authors[aid]; }
+                        let tlen = min(256, ctxt.len);
+                        cm.text.append(ctxt[..tlen]);
+                        model.comments.push(cm);
+                    }
+                }
+            }
+        }
+    }
 }

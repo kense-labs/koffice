@@ -417,6 +417,21 @@ fn encode_png(c: const Canvas&, out: u8[>..]&) -> bool {
     return out.len <= 20971520;
 }
 
+// Crisp WPS/Word-style 2px-amplitude anti-aliased wavy underline (spellcheck / <w:u w:val="wave"/>).
+fn draw_wavy_underline(c: Canvas&, x: i64, y: i64, w: i64, color: Rgba) {
+    if w < 3 { return; }
+    var cx = x;
+    var up = true;
+    while cx < x + w {
+        let nx = min(x + w, cx + 2);
+        let y0 = if up { y + 1 } else { y - 1 };
+        let y1 = if up { y - 1 } else { y + 1 };
+        draw_line(c, cx, y0, nx, y1, color);
+        cx = nx;
+        up = !up;
+    }
+}
+
 // Count non-background pixels inside a region (used by visual-parity ink density checks).
 fn count_non_bg_pixels(c: const Canvas&, x: i64, y: i64, w: i64, h: i64, bg: Rgba) -> i64 {
     let x0 = max(0, x);

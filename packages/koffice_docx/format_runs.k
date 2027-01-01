@@ -22,6 +22,7 @@ struct Span {
     highlight_set: bool = false,
     highlight_rgb: u32 = 0xFFF066,
     double_underline: bool = false,
+    wavy_underline: bool = false,
     vert_align: i64 = 0, // 0=baseline, 1=superscript, 2=subscript
 }
 
@@ -43,6 +44,7 @@ struct Run {
     highlight_set: bool = false,
     highlight_rgb: u32 = 0xFFF066,
     double_underline: bool = false,
+    wavy_underline: bool = false,
     vert_align: i64 = 0,
 }
 
@@ -256,8 +258,10 @@ fn scan(src: const u8[:], runs: Run[>..]&, text: u8[>..]&, inherited: const u8[:
                     let key = word_val_key(attrs,scope[..]);
                     if key.len == 0 || enabled_value(attrs,key[..]) {
                         run.flags |= bit;
-                        if tag == "u" && key.len > 0 && xml_dom::get_attr(attrs, key[..])[..] == "double" {
-                            run.double_underline = true;
+                        if tag == "u" && key.len > 0 {
+                            let uv = xml_dom::get_attr(attrs, key[..]);
+                            if uv[..] == "double" { run.double_underline = true; }
+                            else if uv[..] == "wave" || uv[..] == "wavyHeavy" || uv[..] == "wavyDouble" { run.wavy_underline = true; }
                         }
                     }
                 }
@@ -294,7 +298,7 @@ fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
             if last >= 0 && out[last].paragraph == i+1 && out[last].flags == run.flags && out[last].family[..] == run.family[..] &&
                 out[last].rgb_set == run.rgb_set && out[last].rgb == run.rgb &&
                 out[last].highlight_set == run.highlight_set && out[last].highlight_rgb == run.highlight_rgb &&
-                out[last].double_underline == run.double_underline && out[last].vert_align == run.vert_align &&
+                out[last].double_underline == run.double_underline && out[last].wavy_underline == run.wavy_underline && out[last].vert_align == run.vert_align &&
                 out[last].first + out[last].count == run.first {
                 out[last].count += run.last-run.first;
             } else {
@@ -303,7 +307,7 @@ fn read(book: const opc::Book&, out: Span[>..]&) -> bool {
                     flags: run.flags, family: run.family,
                     rgb_set: run.rgb_set, rgb: run.rgb,
                     highlight_set: run.highlight_set, highlight_rgb: run.highlight_rgb,
-                    double_underline: run.double_underline, vert_align: run.vert_align,
+                    double_underline: run.double_underline, wavy_underline: run.wavy_underline, vert_align: run.vert_align,
                 });
             }
         }

@@ -345,7 +345,7 @@ fn document_selection(c: const raster::Canvas&, text: const u8[:], size: i64, an
 fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64, size: i64, ink: raster::Rgba,
                      highlight_set: bool, highlight_rgb: u32,
                      x: i64, y: i64, left: i64, top: i64, right: i64, bottom: i64,
-                     double_underline: bool = false, vert_align: i64 = 0) -> i64 {
+                     double_underline: bool = false, vert_align: i64 = 0, wavy_underline: bool = false) -> i64 {
     let eff_size = if vert_align == 1 || vert_align == 2 { max(6, (size * 68 + 50) / 100) } else { size };
     let eff_y = if vert_align == 1 { y - max(1, size / 6) }
                 else if vert_align == 2 { y + size - eff_size + max(1, size / 6) }
@@ -366,13 +366,17 @@ fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64
     let thickness = max(1, (eff_size + 8) / 16);
     if (flags & 4) != 0 {
         let underline = eff_y + eff_size + max(1, eff_size / 7);
-        raster::fill_rect(c, x, max(top, underline), width,
-            min(bottom, underline + thickness) - max(top, underline), ink);
-        if double_underline {
-            let u2 = underline + max(2, thickness + 1);
-            if u2 < bottom {
-                raster::fill_rect(c, x, max(top, u2), width,
-                    min(bottom, u2 + thickness) - max(top, u2), ink);
+        if wavy_underline && underline >= top + 1 && underline + 1 < bottom {
+            raster::draw_wavy_underline(c, x, underline, width, ink);
+        } else {
+            raster::fill_rect(c, x, max(top, underline), width,
+                min(bottom, underline + thickness) - max(top, underline), ink);
+            if double_underline {
+                let u2 = underline + max(2, thickness + 1);
+                if u2 < bottom {
+                    raster::fill_rect(c, x, max(top, u2), width,
+                        min(bottom, u2 + thickness) - max(top, u2), ink);
+                }
             }
         }
     }
@@ -453,6 +457,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
     var hl_set = false;
     var hl_rgb: u32 = 0xFFF066;
     var dbl_u = false;
+    var wavy_u = false;
     var v_align = 0;
     var x = left;
     for stop in stops {
@@ -463,6 +468,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         var next_hl_set = false;
         var next_hl_rgb: u32 = 0xFFF066;
         var next_dbl_u = false;
+        var next_wavy_u = false;
         var next_v_align = 0;
         while lo < doc.spans.len && doc.spans[lo].paragraph == line.paragraph {
             let span = doc.spans[lo];
@@ -474,6 +480,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
                 next_hl_set = span.highlight_set;
                 next_hl_rgb = span.highlight_rgb;
                 next_dbl_u = span.double_underline;
+                next_wavy_u = span.wavy_underline;
                 next_v_align = span.vert_align;
                 break;
             }
@@ -481,7 +488,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         }
         let same_ink = (next_ink.r == run_ink.r && next_ink.g == run_ink.g && next_ink.b == run_ink.b);
         if style == flags && face == next_face && same_ink && next_hl_set == hl_set && next_hl_rgb == hl_rgb &&
-            next_dbl_u == dbl_u && next_v_align == v_align && stop < txt.len { continue; }
+            next_dbl_u == dbl_u && next_wavy_u == wavy_u && next_v_align == v_align && stop < txt.len { continue; }
         if stop > begin {
             var seg = txt[begin..stop];
             // ECMA-376 §17.3.3.31 visual parity: trim single unpreserved boundary space between CJK styled runs.
@@ -492,7 +499,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
                 seg = seg[1..];
             }
             if seg.len > 0 {
-                x += draw_document_run(c, seg, flags, face, size, run_ink, hl_set, hl_rgb, x, y, left, top, right, bottom, dbl_u, v_align);
+                x += draw_document_run(c, seg, flags, face, size, run_ink, hl_set, hl_rgb, x, y, left, top, right, bottom, dbl_u, v_align, wavy_u);
             }
         }
         flags = style;
@@ -501,6 +508,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         hl_set = next_hl_set;
         hl_rgb = next_hl_rgb;
         dbl_u = next_dbl_u;
+        wavy_u = next_wavy_u;
         v_align = next_v_align;
         begin = stop;
     }

@@ -202,4 +202,10 @@ fn test_cjk_kinsoku_and_formula_intellisense() {
     koffice_surface::slide_card(sc, deck, 0, 0, 0, 320, 180, kgpui_theme::palette(kgpui_theme::SURFACE_PRESENTATION, kgpui_theme::THEME_LIGHT));
     // Top of gradient is darker than bottom of gradient
     assert(raster::get_pixel(sc, 2, 2).b < raster::get_pixel(sc, 2, 175).b);
+
+    // Wavy underline primitive (spellcheck / <w:u w:val="wave"/>)
+    var wc = raster::Canvas { dpr: 1, .. };
+    assert(raster::init(wc, 64, 24, raster::hex(0xFFFFFF)));
+    raster::draw_wavy_underline(wc, 8, 12, 40, raster::hex(0xEF4444));
+    assert(raster::count_non_bg_pixels(wc, 8, 10, 40, 5, raster::hex(0xFFFFFF)) >= 30);
 }

@@ -372,6 +372,49 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
         if prst[..] == "roundRect" { deck.elements[at].shape_geom = 1; }
         else if prst[..] == "ellipse" { deck.elements[at].shape_geom = 2; }
         else if prst[..] == "rightArrow" || prst[..] == "arrow" { deck.elements[at].shape_geom = 3; }
+        else if prst[..] == "diamond" { deck.elements[at].shape_geom = 4; }
+        else if prst[..] == "triangle" || prst[..] == "rtTriangle" { deck.elements[at].shape_geom = 5; }
+        else if prst[..] == "star5" { deck.elements[at].shape_geom = 6; }
+        else if prst[..] == "homePlate" || prst[..] == "pentagon" || prst[..] == "chevron" { deck.elements[at].shape_geom = 7; }
+        else if prst[..] == "wedgeRoundRectCallout" || prst[..] == "wedgeRectCallout" || prst[..] == "callout1" || prst[..] == "callout2" { deck.elements[at].shape_geom = 8; }
+    }
+    if kind == pptx::ELEM_LINE {
+        let ln_node = child(t, i, "ln", true);
+        if ln_node >= 0 {
+            let tail_t = attr(t, child(t, ln_node, "tailEnd"), "type");
+            let head_t = attr(t, child(t, ln_node, "headEnd"), "type");
+            let has_tail = tail_t.len > 0 && tail_t[..] != "none";
+            let has_head = head_t.len > 0 && head_t[..] != "none";
+            if has_tail && has_head { deck.elements[at].shape_geom = 2; }
+            else if has_tail || has_head { deck.elements[at].shape_geom = 1; }
+            else {
+                let dash_v = attr(t, child(t, ln_node, "prstDash"), "val");
+                if dash_v.len > 0 && dash_v[..] != "solid" { deck.elements[at].shape_geom = 3; }
+            }
+        }
+    } else if !solid && kind == pptx::ELEM_SHAPE {
+        let gf = child(t, i, "gradFill", true);
+        if gf >= 0 {
+            var first_ok = false;
+            var c1: u32 = 0xDCE6FB;
+            var c2: u32 = 0xDCE6FB;
+            for k in (gf + 1)..t.nodes[gf].next {
+                if name(t, k) == "srgbClr" {
+                    let gv = attr(t, k, "val");
+                    let gr, gg, gb, gok = ooxml_issues::parse_rgb_hex(gv[..]);
+                    if gok {
+                        let packed = ((gr << 16) | (gg << 8) | gb) as u32;
+                        if !first_ok { c1 = packed; first_ok = true; }
+                        c2 = packed;
+                    }
+                }
+            }
+            if first_ok {
+                deck.elements[at].fill_rgb = c1;
+                deck.elements[at].fill_rgb2 = c2;
+                deck.elements[at].fill_gradient = (c1 != c2);
+            }
+        }
     }
     if kind == pptx::ELEM_IMAGE {
         let blip = child(t, i, "blip", true);
