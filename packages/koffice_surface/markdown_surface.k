@@ -262,7 +262,8 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
                     return;
                 }
             } else {
-                raster::fill_rounded_rect(c,x+1,y+6,16,16,4,if blk.checked {pal.ink} else {pal.line_strong});
+                let box_border = if blk.checked { pal.ink } else if pal.dark { raster::hex(0x64748B) } else { raster::hex(0x94A3B8) };
+                raster::fill_rounded_rect(c,x+1,y+6,16,16,4,box_border);
                 if blk.checked {
                     var chk = raster::Path2D { .. };
                     raster::path_move_to(chk, (x as f64) + 4.8, (y as f64) + 14.2);

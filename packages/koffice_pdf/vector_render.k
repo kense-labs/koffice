@@ -500,7 +500,7 @@ fn parse_content_stream(
         } else if (tok == "Td" || tok == "TD") && nums.len >= 2 {
             tx += nums[nums.len - 2];
             ty += nums[nums.len - 1];
-        } else if tok == "Tm" && nums.len >= 6 {
+        } else if tok == "Tm" && nums.len >= 2 {
             tx = nums[nums.len - 2];
             ty = nums[nums.len - 1];
         } else if tok == "T*" {

@@ -132,7 +132,8 @@ fn grid_cell_font_px(pt: i64, zoom_pct: i64, base_font: i64) -> i64
 
 fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: formula::Value,
     alignment: xlsx::GridAlignment, style: xlsx::GridCellStyle, date_system: i64, zoom_pct: i64,
-    base_font: i64, bottom: i64, default_ink: raster::Rgba, dark: bool, text: u8[>..]&, right_reserve: i64 = 0) {
+    base_font: i64, bottom: i64, default_ink: raster::Rgba, dark: bool, text: u8[>..]&, right_reserve: i64 = 0,
+    overflow_right: i64 = 0) {
     if row.size < 3 || col.size < 4 { return; }
     text.clear();
     if !(value.kind == formula::VAL_NUMBER && style.num_fmt_id > 0 &&
@@ -167,7 +168,10 @@ fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: form
         y = row.pos + (row.size - font - 2) / 2;
     } else if alignment.vertical == 3 { y = row.pos + row.size - font - 4; }
     let clip_b = min(row.pos + row.size, bottom);
-    let clip_r = max(col.pos + 2, col.pos + avail_w - 1);
+    var clip_r = max(col.pos + 2, col.pos + avail_w - 1);
+    if h_align <= 1 && value.kind == formula::VAL_TEXT && right_reserve == 0 && overflow_right > clip_r {
+        clip_r = overflow_right;
+    }
     // Support explicit multi-line cell text ('\n') with proper vertical alignment
     var nl_pos = -1;
     for ci in text.len { if text[ci] == '\n' { nl_pos = ci; break; } }
@@ -427,7 +431,20 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
             var style = xlsx::grid_cell_style(model,model.active_sheet,cell.row,cell.col);
             apply_cond_formats(model, calc, cell.row, cell.col, style);
             let af_pad = if mi < 0 && is_autofilter_header(model, cell.row, cell.col) { 18 } else { 0 };
-            draw_grid_value(c,rb,cb,cell.cached,alignment,style,model.date_system,spec.zoom_pct,font,bottom,ink,pal.dark,text,af_pad);
+            var ov_r = cb.pos + cb.size - 1;
+            if mi < 0 && af_pad == 0 && cell.cached.kind == formula::VAL_TEXT {
+                var nc = grid_band_at(cols[..], cell.col) + 1;
+                while nc < cols.len {
+                    let ncol = cols[nc].index;
+                    if formula::find_cell(calc, model.active_sheet, cell.row, ncol) >= 0 { break; }
+                    if xlsx::find_merge(model, model.active_sheet, cell.row, ncol) >= 0 { break; }
+                    let nst = xlsx::grid_cell_style(model, model.active_sheet, cell.row, ncol);
+                    if nst.fill_set { break; }
+                    ov_r = cols[nc].pos + cols[nc].size - 1;
+                    nc++;
+                }
+            }
+            draw_grid_value(c,rb,cb,cell.cached,alignment,style,model.date_system,spec.zoom_pct,font,bottom,ink,pal.dark,text,af_pad,ov_r);
         }
     } else {
         for row in rows {
@@ -450,7 +467,20 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                     var style = xlsx::grid_cell_style(model,model.active_sheet,row.index,col.index);
                     apply_cond_formats(model, calc, row.index, col.index, style);
                     let af_pad = if mi < 0 && is_autofilter_header(model, row.index, col.index) { 18 } else { 0 };
-                    draw_grid_value(c,rb,cb,calc.cells[n].cached,alignment,style,model.date_system,spec.zoom_pct,font,bottom,ink,pal.dark,text,af_pad);
+                    var ov_r = cb.pos + cb.size - 1;
+                    if mi < 0 && af_pad == 0 && calc.cells[n].cached.kind == formula::VAL_TEXT {
+                        var nc = grid_band_at(cols[..], col.index) + 1;
+                        while nc < cols.len {
+                            let ncol = cols[nc].index;
+                            if formula::find_cell(calc, model.active_sheet, row.index, ncol) >= 0 { break; }
+                            if xlsx::find_merge(model, model.active_sheet, row.index, ncol) >= 0 { break; }
+                            let nst = xlsx::grid_cell_style(model, model.active_sheet, row.index, ncol);
+                            if nst.fill_set { break; }
+                            ov_r = cols[nc].pos + cols[nc].size - 1;
+                            nc++;
+                        }
+                    }
+                    draw_grid_value(c,rb,cb,calc.cells[n].cached,alignment,style,model.date_system,spec.zoom_pct,font,bottom,ink,pal.dark,text,af_pad,ov_r);
                 }
             }
         }
