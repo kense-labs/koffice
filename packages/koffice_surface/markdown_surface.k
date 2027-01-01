@@ -334,7 +334,7 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
                     let num = str(blk.level,".");
                     raster::draw_text(c,x,y+5,num[..],16,pal.ink);
                 }
-                if contains(s, '`') || contains(s, '*') {
+                if contains(s, '`') || contains(s, '*') || contains(s, '~') {
                     var px_i = x + indent;
                     var pos_i = 0;
                     while pos_i < s.len && px_i < x + w {
@@ -370,9 +370,21 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
                                 pos_i = after1 + end1 + 1;
                                 continue;
                             }
+                        } else if pos_i + 3 < s.len && s[pos_i] == '~' && s[pos_i + 1] == '~' {
+                            let after_t = pos_i + 2;
+                            let end_t = find(s[after_t..], "~~");
+                            if end_t > 0 {
+                                let adv_t = raster::draw_text_clipped(c, px_i, y + 5, s[after_t..after_t + end_t], 16, pal.muted, x, y, x + w, bottom);
+                                if adv_t > 2 && y + 14 < bottom {
+                                    raster::fill_rect(c, px_i, y + 14, min(adv_t, max(0, x + w - px_i)), 1, pal.muted);
+                                }
+                                px_i += adv_t;
+                                pos_i = after_t + end_t + 2;
+                                continue;
+                            }
                         }
                         var next_sp = pos_i + 1;
-                        while next_sp < s.len && s[next_sp] != '`' && s[next_sp] != '*' { next_sp++; }
+                        while next_sp < s.len && s[next_sp] != '`' && s[next_sp] != '*' && s[next_sp] != '~' { next_sp++; }
                         px_i += raster::draw_text_clipped(c, px_i, y + 5, s[pos_i..next_sp], 16, pal.ink, x, y, x + w, bottom);
                         pos_i = next_sp;
                     }
