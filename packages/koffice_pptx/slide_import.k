@@ -480,6 +480,10 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
             if lw_emu > 0.0 {
                 deck.elements[at].stroke_w_px = clamp(lw_emu / EMU, 1.0, 12.0);
             }
+            if kind == pptx::ELEM_SHAPE {
+                let dash_s = attr(t, child(t, ln_s, "prstDash"), "val");
+                if dash_s.len > 0 && dash_s[..] != "solid" { deck.elements[at].stroke_dashed = true; }
+            }
             let lsf = child(t, ln_s, "solidFill");
             if lsf >= 0 {
                 let lc_v = attr(t, child(t, lsf, "srgbClr"), "val");

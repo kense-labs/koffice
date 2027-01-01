@@ -877,7 +877,20 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                 }
             }
             cell_txt.clear();
-            let _ = xml_dom::extract_t_text(cxml, cell_txt);
+            var cps: xml_dom::Span[>..] = [];
+            if xml_dom::find_spans_at_depth(cxml, "p", 2, cps) && cps.len > 1 {
+                var p_buf: u8[>..] = [];
+                for cp_sp in cps {
+                    p_buf.clear();
+                    let _ = xml_dom::extract_t_text(cxml[cp_sp.start..cp_sp.end], p_buf);
+                    if p_buf.len > 0 {
+                        if cell_txt.len > 0 { cell_txt.push(' '); }
+                        cell_txt.append(p_buf[..]);
+                    }
+                }
+            } else {
+                let _ = xml_dom::extract_t_text(cxml, cell_txt);
+            }
             cell.text_off = doc.text_pool.len;
             cell.text_len = cell_txt.len;
             doc.text_pool.append(cell_txt[..]);

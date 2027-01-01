@@ -247,6 +247,40 @@ fn elem_unsigned(elem: const u8[:], key: const u8[:], fallback: i64) -> i64 {
     return if ok && n >= 0 { n } else { fallback };
 }
 
+fn resolve_xlsx_color(color_el: const u8[:]) -> u32, bool {
+    let cv = ooxml::element_attr(color_el, "rgb");
+    let rgb, ok = parse_argb_rgb(cv[..]);
+    if ok { return rgb, true; }
+    let th_s = ooxml::element_attr(color_el, "theme");
+    let th, th_ok = parse_int(trim(th_s[..]));
+    if !th_ok || th < 0 || th > 9 { return 0, false; }
+    let pal: u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47];
+    let base = pal[th];
+    var cr = ((base >> 16) & 0xFF) as f64;
+    var cg = ((base >> 8) & 0xFF) as f64;
+    var cb = (base & 0xFF) as f64;
+    let tint_s = ooxml::element_attr(color_el, "tint");
+    if tint_s.len > 0 {
+        let tv, tok = formula::parse_f64_strict(trim(tint_s[..]));
+        if tok {
+            let t = clamp(tv, -1.0, 1.0);
+            if t > 0.0 {
+                cr = cr + (255.0 - cr) * t;
+                cg = cg + (255.0 - cg) * t;
+                cb = cb + (255.0 - cb) * t;
+            } else if t < 0.0 {
+                cr = cr * (1.0 + t);
+                cg = cg * (1.0 + t);
+                cb = cb * (1.0 + t);
+            }
+        }
+    }
+    let ir = clamp(trunc(cr + 0.5) as i64, 0, 255);
+    let ig = clamp(trunc(cg + 0.5) as i64, 0, 255);
+    let ib = clamp(trunc(cb + 0.5) as i64, 0, 255);
+    return ((ir << 16) | (ig << 8) | ib) as u32, true;
+}
+
 fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
     out.clear();
     if styles.len == 0 { return; }
@@ -298,8 +332,7 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
                     if ok && sz >= 6.0 && sz <= 72.0 { fs.size_pt = floor(sz + 0.5) as i64; }
                 }
                 if xml_dom::find_spans_at_depth(elem, "color", 2, kids) && kids.len > 0 {
-                    let cv = ooxml::element_attr(elem[kids[0].start..kids[0].end], "rgb");
-                    let rgb, ok = parse_argb_rgb(cv[..]);
+                    let rgb, ok = resolve_xlsx_color(elem[kids[0].start..kids[0].end]);
                     if ok { fs.color_set = true; fs.color_rgb = rgb; }
                 }
                 fonts.push(fs);
@@ -321,8 +354,7 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
                     if pt[..] == "solid" {
                         var fg: xml_dom::Span[>..] = [];
                         if xml_dom::find_spans_at_depth(pf, "fgColor", 2, fg) && fg.len > 0 {
-                            let cv = ooxml::element_attr(pf[fg[0].start..fg[0].end], "rgb");
-                            let rgb, ok = parse_argb_rgb(cv[..]);
+                            let rgb, ok = resolve_xlsx_color(pf[fg[0].start..fg[0].end]);
                             if ok { fl.solid = true; fl.rgb = rgb; }
                         }
                     }
@@ -352,8 +384,7 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
                             else if (st[..] == "dashed" || st[..] == "dotted" || st[..] == "dashDot" || st[..] == "mediumDashed") && bd.style == 0 { bd.style = 3; }
                             var clr: xml_dom::Span[>..] = [];
                             if xml_dom::find_spans_at_depth(side, "color", 2, clr) && clr.len > 0 {
-                                let cv = ooxml::element_attr(side[clr[0].start..clr[0].end], "rgb");
-                                let rgb, ok = parse_argb_rgb(cv[..]);
+                                let rgb, ok = resolve_xlsx_color(side[clr[0].start..clr[0].end]);
                                 if ok { bd.rgb = rgb; }
                             }
                         }
