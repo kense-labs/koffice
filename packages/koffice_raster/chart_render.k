@@ -503,3 +503,52 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
     }
     return true;
 }
+
+// WPS/Excel-style in-cell Sparkline micro-chart (line or column mode) with high/low accent markers.
+fn render_sparkline(c: Canvas&, x: i64, y: i64, w: i64, h: i64, vals: const f64[:], color: Rgba, bars: bool = false) -> bool {
+    if w < 12 || h < 8 || vals.len == 0 { return false; }
+    var lo = vals[0];
+    var hi = vals[0];
+    for v in vals {
+        if !is_finite(v) { continue; }
+        if v < lo { lo = v; }
+        if v > hi { hi = v; }
+    }
+    if hi <= lo { hi = lo + 1.0; }
+    let span = hi - lo;
+    let pad_x = 3;
+    let pad_y = 2;
+    let pw = max(4, w - pad_x * 2);
+    let ph = max(4, h - pad_y * 2);
+    if bars {
+        let bw = max(1, pw / vals.len);
+        for v, i in vals {
+            if !is_finite(v) { continue; }
+            let bh = max(1, trunc(((v - lo) / span) * (ph as f64)) as i64);
+            let bx = x + pad_x + (pw * i) / vals.len;
+            fill_rect(c, bx, y + pad_y + ph - bh, max(1, bw - 1), bh, color);
+        }
+        return true;
+    }
+    var lp = Path2D { .. };
+    var started = false;
+    var hi_x: f64 = 0.0;
+    var hi_y: f64 = 0.0;
+    var has_hi = false;
+    for v, i in vals {
+        if !is_finite(v) { started = false; continue; }
+        let px = ((x + pad_x) as f64) + (if vals.len == 1 { (pw as f64) * 0.5 }
+                 else { (i as f64) * (pw as f64) / ((vals.len - 1) as f64) });
+        let py = ((y + pad_y) as f64) + ((hi - v) / span) * (ph as f64);
+        if !started { path_move_to(lp, px, py); started = true; }
+        else { path_line_to(lp, px, py); }
+        if v == hi && !has_hi { hi_x = px; hi_y = py; has_hi = true; }
+    }
+    stroke_path_styled(c, lp, 1.4, color, CAP_ROUND, JOIN_ROUND, 0.0, 0.0);
+    if has_hi {
+        var dot = Path2D { .. };
+        path_circle(dot, hi_x, hi_y, 2.0, 10);
+        fill_path(c, dot, rgb(220, 38, 38), FILL_NONZERO);
+    }
+    return true;
+}

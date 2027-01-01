@@ -113,6 +113,8 @@ fn test_chevron_and_stacked_area_charts() {
     assert(raster::render_chart(c, wfspec));
 
     raster::stroke_double_rect(c, 2, 2, 30, 20, 3, raster::hex(0x475569));
+    assert(raster::render_sparkline(c, 10, 110, 80, 18, rvals[..], raster::hex(0x2563eb), false));
+    assert(raster::render_sparkline(c, 100, 110, 80, 18, rvals[..], raster::hex(0x16a34a), true));
 
     // ECMA-376 OOXML tint/shade color transforms
     let base = raster::rgb(100, 100, 200);

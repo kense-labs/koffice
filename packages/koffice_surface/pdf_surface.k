@@ -668,13 +668,13 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
                 let ar = ((a.color_rgb >> 16) & 0xFF) as! u8;
                 let ag = ((a.color_rgb >> 8) & 0xFF) as! u8;
                 let ab = (a.color_rgb & 0xFF) as! u8;
-                raster::fill_rect(c, ax, ay, aw, ah, raster::rgba(ar, ag, ab, 96));
+                raster::fill_rounded_rect(c, ax, ay, aw, ah, 2, raster::rgba(ar, ag, ab, 96));
             } else if a.kind == pdf::TOOL_UNDERLINE {
                 raster::fill_rect(c, ax, ay + ah - 2, aw, 2, raster::hex(a.color_rgb));
             } else if a.kind == pdf::TOOL_STRIKEOUT {
                 raster::fill_rect(c, ax, ay + ah / 2, aw, 2, raster::hex(a.color_rgb));
             } else {
-                raster::stroke_rect(c, ax, ay, aw, ah, 2, raster::hex(a.color_rgb));
+                raster::stroke_rounded_rect(c, ax, ay, aw, ah, 4, 2, raster::hex(a.color_rgb));
             }
             if a.kind == pdf::TOOL_FREETEXT {
                 let active = !thumbnail && a.id == spec.editing;
