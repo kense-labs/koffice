@@ -230,8 +230,10 @@ fn resolve_scheme_rgb(t: Tree, sf_node: i64, clr_scheme: const u32[6]) -> u32, b
     else if sc_val[..] == "accent4" { base_rgb = clr_scheme[3]; }
     else if sc_val[..] == "accent5" { base_rgb = clr_scheme[4]; }
     else if sc_val[..] == "accent6" { base_rgb = clr_scheme[5]; }
-    else if sc_val[..] == "dk1" { base_rgb = 0x1E293B; }
-    else if sc_val[..] == "lt1" { base_rgb = 0xFFFFFF; }
+    else if sc_val[..] == "dk1" || sc_val[..] == "tx1" { base_rgb = 0x1E293B; }
+    else if sc_val[..] == "dk2" || sc_val[..] == "tx2" { base_rgb = 0x44546A; }
+    else if sc_val[..] == "lt1" || sc_val[..] == "bg1" { base_rgb = 0xFFFFFF; }
+    else if sc_val[..] == "lt2" || sc_val[..] == "bg2" { base_rgb = 0xE7E6E6; }
     else { return 0, false; }
     var cr = ((base_rgb >> 16) & 0xFF) as i64;
     var cg = ((base_rgb >> 8) & 0xFF) as i64;
@@ -249,6 +251,15 @@ fn resolve_scheme_rgb(t: Tree, sf_node: i64, clr_scheme: const u32[6]) -> u32, b
         cr = (cr * sv + 50) / 100;
         cg = (cg * sv + 50) / 100;
         cb = (cb * sv + 50) / 100;
+    }
+    let lm_n = child(t, sc_node, "lumMod");
+    let lo_n = child(t, sc_node, "lumOff");
+    if lm_n >= 0 || lo_n >= 0 {
+        let lm = if lm_n >= 0 { clamp((number(t, lm_n, "val", 100000.0) / 1000.0) as i64, 0, 200) } else { 100 };
+        let lo = if lo_n >= 0 { clamp((number(t, lo_n, "val", 0.0) / 1000.0) as i64, -100, 100) } else { 0 };
+        cr = (cr * lm + 50) / 100 + (255 * lo + 50) / 100;
+        cg = (cg * lm + 50) / 100 + (255 * lo + 50) / 100;
+        cb = (cb * lm + 50) / 100 + (255 * lo + 50) / 100;
     }
     return ((clamp(cr, 0, 255) << 16) | (clamp(cg, 0, 255) << 8) | clamp(cb, 0, 255)) as u32, true;
 }
@@ -371,8 +382,10 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
     let h = max(deck.stage_h*0.005, b.h * map.sy / EMU);
     if !(abs(x) <= 2147483647.0 && abs(y) <= 2147483647.0 && w <= 2147483647.0 && h <= 2147483647.0) { return false; }
     let props = child(t,i,"spPr");
-    let color = attr(t, child(t,child(t,props,"solidFill"),"srgbClr"), "val");
+    let sf_fill = child(t,props,"solidFill");
+    let color = attr(t, child(t,sf_fill,"srgbClr"), "val");
     let r,g,blue,solid = ooxml_issues::parse_rgb_hex(color[..]);
+    let has_scheme_fill = !solid && child(t,sf_fill,"schemeClr") >= 0;
     var kind = pptx::ELEM_SHAPE;
     var text: u8[>..] = [];
     var runs: pptx::SlideTextRun[>..] = [];
@@ -392,7 +405,7 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
         let is_text = ph >= 0 && ph_type[..] != "pic" && ph_type[..] != "chart" &&
             ph_type[..] != "tbl" && ph_type[..] != "media" && ph_type[..] != "obj";
         if geom[..] == "line" { kind = pptx::ELEM_LINE; }
-        else if is_text || tx[..] == "1" || tx[..] == "true" || (text.len > 0 && !solid) { kind = pptx::ELEM_TEXT; }
+        else if is_text || tx[..] == "1" || tx[..] == "true" || (text.len > 0 && !solid && !has_scheme_fill) { kind = pptx::ELEM_TEXT; }
     }
     var length = text.len;
     if length > 256 {

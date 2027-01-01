@@ -829,6 +829,25 @@ fn read_sheet_extras(book: const opc::Book&, sheet_part: const u8[:], src: const
                     model.cond_formats.push(cfr);
                     continue;
                 }
+                if rtype[..] == "containsText" {
+                    let tmatch = ooxml::element_attr(rule, "text");
+                    if tmatch.len == 0 { continue; }
+                    let dxf_id = elem_unsigned(rule, "dxfId", -1);
+                    var cfr = xlsx::CondFormatRule {
+                        sheet: sheet, r0: r0, c0: c0, r1: r1, c1: c1,
+                        kind: xlsx::CF_CONTAINS_TEXT, ..
+                    };
+                    cfr.match_text.clear();
+                    cfr.match_text.append(tmatch[..min(tmatch.len, 64)]);
+                    if dxf_id >= 0 && dxf_id < dxfs.len {
+                        cfr.fill_set = dxfs[dxf_id].fill_set;
+                        cfr.fill_rgb = dxfs[dxf_id].fill_rgb;
+                        cfr.text_set = dxfs[dxf_id].text_set;
+                        cfr.text_rgb = dxfs[dxf_id].text_rgb;
+                    }
+                    model.cond_formats.push(cfr);
+                    continue;
+                }
                 if rtype[..] != "cellIs" { continue; }
                 let op_s = ooxml::element_attr(rule, "operator");
                 var op_code: const u8[:] = "";
@@ -837,15 +856,26 @@ fn read_sheet_extras(book: const opc::Book&, sheet_part: const u8[:], src: const
                 else if op_s[..] == "greaterThan" { op_code = "gt"; }
                 else if op_s[..] == "greaterThanOrEqual" { op_code = "gte"; }
                 else if op_s[..] == "equal" { op_code = "eq"; }
+                else if op_s[..] == "notEqual" { op_code = "neq"; }
+                else if op_s[..] == "between" { op_code = "between"; }
+                else if op_s[..] == "notBetween" { op_code = "notBtw"; }
                 if op_code.len == 0 { continue; }
                 if !xml_dom::find_spans_at_depth(rule, "formula", 2, fms) || fms.len == 0 { continue; }
                 elem_inner_text(rule[fms[0].start..fms[0].end], ftxt);
                 let thresh, tok = formula::parse_f64_strict(trim(ftxt[..]));
                 if !tok { continue; }
+                var thresh2 = 0.0;
+                if op_code == "between" || op_code == "notBtw" {
+                    if fms.len < 2 { continue; }
+                    elem_inner_text(rule[fms[1].start..fms[1].end], ftxt);
+                    let t2, t2ok = formula::parse_f64_strict(trim(ftxt[..]));
+                    if !t2ok { continue; }
+                    thresh2 = t2;
+                }
                 let dxf_id = elem_unsigned(rule, "dxfId", -1);
                 var cfr = xlsx::CondFormatRule {
                     sheet: sheet, r0: r0, c0: c0, r1: r1, c1: c1,
-                    kind: xlsx::CF_CELL_IS, threshold: thresh, ..
+                    kind: xlsx::CF_CELL_IS, threshold: thresh, threshold2: thresh2, ..
                 };
                 cfr.op.clear();
                 cfr.op.append(op_code);

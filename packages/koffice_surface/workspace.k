@@ -339,12 +339,12 @@ fn read_writer(book: const opc::Book&, doc: writer::WriterDocument&) -> bool {
     let styles = opc::read(book,docx_heading::STYLES);
     var found = false;
     doc.normal_style_known = styles.len == 0 || docx_heading::compatible_styles(styles,0,0,found);
-    var style_visuals: writer::StyleVisual[>..] = [];
-    writer::parse_styles_visuals(styles, style_visuals);
-    var num_rules: writer::NumberingRule[>..] = [];
     if opc::index(book, "word/theme/theme1.xml") >= 0 {
         writer::read_word_theme_palette(opc::read(book, "word/theme/theme1.xml"), doc.theme_colors);
     }
+    var style_visuals: writer::StyleVisual[>..] = [];
+    writer::parse_styles_visuals(styles, style_visuals, doc.theme_colors);
+    var num_rules: writer::NumberingRule[>..] = [];
     writer::parse_numbering_rules(opc::read(book, "word/numbering.xml"), num_rules);
     var list_counters: writer::ListCounter[>..] = [];
     var p_num = 0;

@@ -153,7 +153,14 @@ struct StyleVisual {
     rgb_set: bool = false,
     rgb: u32 = 0,
     bold: bool = false,
+    italic: bool = false,
     size_px: i64 = 0,
+    align_set: bool = false,
+    align: i64 = 0,
+    space_before_px: i64 = -1,
+    space_after_px: i64 = -1,
+    shading_set: bool = false,
+    shading_rgb: u32 = 0,
 }
 
 struct AbstractLevel {
@@ -219,12 +226,14 @@ fn word_attr_any(elem: const u8[:], local: const u8[:]) -> u8[>..] {
     return str("");
 }
 
-fn parse_styles_visuals(styles_xml: const u8[:], out: StyleVisual[>..]&) {
+fn parse_styles_visuals(styles_xml: const u8[:], out: StyleVisual[>..]&,
+                        theme_colors: const u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47]) {
     out.clear();
     if styles_xml.len == 0 { return; }
     var entries: xml_dom::Span[>..] = [];
     if !xml_dom::find_spans_at_depth(styles_xml, "style", 2, entries) { return; }
     var rprs: xml_dom::Span[>..] = [];
+    var pprs: xml_dom::Span[>..] = [];
     var kids: xml_dom::Span[>..] = [];
     for sp in entries {
         let item = styles_xml[sp.start..sp.end];
@@ -235,13 +244,27 @@ fn parse_styles_visuals(styles_xml: const u8[:], out: StyleVisual[>..]&) {
         if xml_dom::find_spans_at_depth(item, "rPr", 2, rprs) && rprs.len > 0 {
             let rpr = item[rprs[0].start..rprs[0].end];
             if xml_dom::find_spans_at_depth(rpr, "color", 2, kids) && kids.len > 0 {
-                let cv = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
-                let rgb, ok = parse_doc_rgb(cv[..]);
+                let cel = rpr[kids[0].start..kids[0].end];
+                let cv = word_attr_any(cel, "val");
+                var rgb, ok = parse_doc_rgb(cv[..]);
+                if !ok {
+                    let tc = word_attr_any(cel, "themeColor");
+                    rgb, ok = resolve_word_theme_rgb(tc[..], theme_colors);
+                    if ok {
+                        let tt = word_attr_any(cel, "themeTint");
+                        let ts = word_attr_any(cel, "themeShade");
+                        rgb = apply_word_theme_mod(rgb, tt[..], ts[..]);
+                    }
+                }
                 if ok { sv.rgb_set = true; sv.rgb = rgb; }
             }
             if xml_dom::find_spans_at_depth(rpr, "b", 2, kids) && kids.len > 0 {
                 let bv = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
                 if bv[..] != "0" && bv[..] != "false" { sv.bold = true; }
+            }
+            if xml_dom::find_spans_at_depth(rpr, "i", 2, kids) && kids.len > 0 {
+                let iv = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
+                if iv[..] != "0" && iv[..] != "false" { sv.italic = true; }
             }
             if xml_dom::find_spans_at_depth(rpr, "sz", 2, kids) && kids.len > 0 {
                 let sv_str = word_attr_any(rpr[kids[0].start..kids[0].end], "val");
@@ -251,7 +274,47 @@ fn parse_styles_visuals(styles_xml: const u8[:], out: StyleVisual[>..]&) {
                 }
             }
         }
-        if sv.rgb_set || sv.bold || sv.size_px > 0 { out.push(sv); }
+        if xml_dom::find_spans_at_depth(item, "pPr", 2, pprs) && pprs.len > 0 {
+            let ppr = item[pprs[0].start..pprs[0].end];
+            if xml_dom::find_spans_at_depth(ppr, "jc", 2, kids) && kids.len > 0 {
+                let jc = word_attr_any(ppr[kids[0].start..kids[0].end], "val");
+                if jc[..] == "center" { sv.align_set = true; sv.align = 1; }
+                else if jc[..] == "right" || jc[..] == "end" { sv.align_set = true; sv.align = 2; }
+                else if jc[..] == "both" { sv.align_set = true; sv.align = 3; }
+                else if jc[..] == "left" || jc[..] == "start" { sv.align_set = true; sv.align = 0; }
+            }
+            if xml_dom::find_spans_at_depth(ppr, "spacing", 2, kids) && kids.len > 0 {
+                let sp_el = ppr[kids[0].start..kids[0].end];
+                let bef_s = word_attr_any(sp_el, "before");
+                let bef, bok = parse_int(trim(bef_s[..]));
+                if bok && bef >= 0 && bef <= 14400 { sv.space_before_px = (bef + 7) / 15; }
+                let aft_s = word_attr_any(sp_el, "after");
+                let aft, aok = parse_int(trim(aft_s[..]));
+                if aok && aft >= 0 && aft <= 14400 { sv.space_after_px = (aft + 7) / 15; }
+            }
+            if xml_dom::find_spans_at_depth(ppr, "shd", 2, kids) && kids.len > 0 {
+                let shd_el = ppr[kids[0].start..kids[0].end];
+                let fv = word_attr_any(shd_el, "fill");
+                var srgb, sok = parse_doc_rgb(fv[..]);
+                if !sok {
+                    let tf = word_attr_any(shd_el, "themeFill");
+                    srgb, sok = resolve_word_theme_rgb(tf[..], theme_colors);
+                    if sok {
+                        let tft = word_attr_any(shd_el, "themeFillTint");
+                        let tfs = word_attr_any(shd_el, "themeFillShade");
+                        srgb = apply_word_theme_mod(srgb, tft[..], tfs[..]);
+                    }
+                }
+                if sok && srgb != 0xFFFFFF {
+                    sv.shading_set = true;
+                    sv.shading_rgb = srgb;
+                }
+            }
+        }
+        if sv.rgb_set || sv.bold || sv.italic || sv.size_px > 0 ||
+            sv.align_set || sv.space_before_px >= 0 || sv.space_after_px >= 0 || sv.shading_set {
+            out.push(sv);
+        }
     }
 }
 
@@ -491,8 +554,24 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
                 if sv.bold {
                     doc.blocks[index].bold = true;
                 }
+                if sv.italic {
+                    doc.blocks[index].italic = true;
+                }
                 if sv.size_px > 0 {
                     doc.blocks[index].font_size_px = sv.size_px;
+                }
+                if sv.align_set {
+                    doc.blocks[index].align = sv.align;
+                }
+                if sv.space_before_px >= 0 && doc.blocks[index].space_before_px == 0 {
+                    doc.blocks[index].space_before_px = sv.space_before_px;
+                }
+                if sv.space_after_px >= 0 {
+                    doc.blocks[index].space_after_px = sv.space_after_px;
+                }
+                if sv.shading_set {
+                    doc.blocks[index].shading_set = true;
+                    doc.blocks[index].shading_rgb = sv.shading_rgb;
                 }
                 break;
             }

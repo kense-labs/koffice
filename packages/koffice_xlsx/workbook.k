@@ -75,7 +75,8 @@ struct CondFormatRule {
     c1: i64 = 0,
     kind: i64 = CF_CELL_IS,
     threshold: f64 = 0.0,
-    op: u8[..8] = "gt", // gt, lt, eq, gte, lte
+    threshold2: f64 = 0.0,
+    op: u8[..8] = "gt", // gt, lt, eq, gte, lte, neq, between, notBtw
     match_text: u8[..64] = "",
     fill_set: bool = true,
     fill_rgb: u32 = 0xFFF3CD,
@@ -486,6 +487,17 @@ fn eval_cond_format(cf: CondFormatRule, num_val: f64, is_num: bool, txt: const u
         if cf.op[..] == "lt" { return num_val < cf.threshold; }
         if cf.op[..] == "lte" { return num_val <= cf.threshold; }
         if cf.op[..] == "eq" { return num_val == cf.threshold; }
+        if cf.op[..] == "neq" { return num_val != cf.threshold; }
+        if cf.op[..] == "between" {
+            let lo = min(cf.threshold, cf.threshold2);
+            let hi = max(cf.threshold, cf.threshold2);
+            return num_val >= lo && num_val <= hi;
+        }
+        if cf.op[..] == "notBtw" {
+            let lo = min(cf.threshold, cf.threshold2);
+            let hi = max(cf.threshold, cf.threshold2);
+            return num_val < lo || num_val > hi;
+        }
     }
     if cf.kind == CF_CONTAINS_TEXT {
         return find(txt, cf.match_text[..]) >= 0;

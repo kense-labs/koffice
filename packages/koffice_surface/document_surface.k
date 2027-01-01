@@ -435,8 +435,9 @@ fn draw_document_run(c: raster::Canvas&, txt: const u8[:], flags: i64, face: i64
 // Style a grapheme according to its first scalar, including combining marks.
 fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, line: DocumentLine, txt: const u8[:],
                       size: i64, ink: raster::Rgba, base_bold: bool, dark: bool,
-                      left: i64, y: i64, top: i64, right: i64, bottom: i64, justify: bool = false) {
-    let base_flags = if base_bold { 1 } else { 0 };
+                      left: i64, y: i64, top: i64, right: i64, bottom: i64, justify: bool = false,
+                      base_italic: bool = false) {
+    let base_flags = (if base_bold { 1 } else { 0 }) | (if base_italic { 2 } else { 0 });
     var lo = 0;
     var hi = doc.spans.len;
     while lo < hi {
@@ -453,10 +454,10 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
         if tab_idx > 0 && tab_idx + 1 < txt.len && right > left + 60 {
             let lhs = txt[..tab_idx];
             let rhs = txt[tab_idx + 1..];
-            let lw = raster::draw_text_clipped(c, left, y, lhs, size, ink, left, top, right, bottom, base_bold, false);
+            let lw = raster::draw_text_clipped(c, left, y, lhs, size, ink, left, top, right, bottom, base_bold, base_italic);
             let rw = raster::measure_canvas_text(c, rhs, size);
             let rx = max(left + lw + 12, right - rw);
-            raster::draw_text_clipped(c, rx, y, rhs, size, ink, left, top, right, bottom, base_bold, false);
+            raster::draw_text_clipped(c, rx, y, rhs, size, ink, left, top, right, bottom, base_bold, base_italic);
             var dx = left + lw + 6;
             let dy = y + size - max(2, size / 5);
             if dy >= top && dy < bottom {
@@ -478,7 +479,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
                     var jx = left;
                     for gi in gaps + 1 {
                         let seg = txt[jstops[gi]..jstops[gi + 1]];
-                        let adv = raster::draw_text_clipped(c, jx, y, seg, size, ink, left, top, right, bottom, base_bold, false);
+                        let adv = raster::draw_text_clipped(c, jx, y, seg, size, ink, left, top, right, bottom, base_bold, base_italic);
                         jx += adv;
                         if gi < gaps {
                             jx += (slack * (gi + 1)) / gaps - (slack * gi) / gaps;
@@ -488,7 +489,7 @@ fn draw_document_line(c: raster::Canvas&, doc: const writer::WriterDocument&, li
                 }
             }
         }
-        raster::draw_text_clipped(c, left, y, txt, size, ink, left, top, right, bottom, base_bold, false);
+        raster::draw_text_clipped(c, left, y, txt, size, ink, left, top, right, bottom, base_bold, base_italic);
         return;
     }
     var stops: i64[>..] = [];
@@ -1112,7 +1113,7 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     raster::fill_rect(c, g.left, hr_y, right - g.left, 1, pal.line_strong);
                 }
             } else {
-                draw_document_line(c, doc, line, txt, size, block_ink, b.bold, pal.dark, line_left, by, top, right, bottom, b.align == 3);
+                draw_document_line(c, doc, line, txt, size, block_ink, b.bold, pal.dark, line_left, by, top, right, bottom, b.align == 3, b.italic);
             }
             if doc.section.line_num_mode != writer::LINE_NUM_NONE && g.left - px >= 28 {
                 let lsz = clamp((10 * z + 50) / 100, 7, 16);

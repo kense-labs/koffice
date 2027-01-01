@@ -123,6 +123,7 @@ struct DocBlock {
     rgb_set: bool = false,
     rgb: u32 = 0,
     bold: bool = false,
+    italic: bool = false,
     font_size_px: i64 = 0,   // 0 = default from kind/heading_level
     list_prefix: u8[..24] = "",
     para_index: i64 = 0,     // 1-based top-level <w:p> index for spans/caret (0 = auto)
