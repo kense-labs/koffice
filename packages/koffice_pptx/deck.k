@@ -72,6 +72,7 @@ struct SlideTextRun {
     italic: bool = false,
     underline: bool = false,
     strike: bool = false,
+    baseline: i64 = 0, // 1=superscript, -1=subscript, 0=normal
 }
 
 struct ColumnPoint {

@@ -436,8 +436,12 @@ fn read_xlsx(book: const opc::Book&, sheet: xlsx::SpreadsheetModel&, calc: formu
     var styles: xlsx::GridAlignment[>..] = [];
     let styles_xml = opc::read(book,"xl/styles.xml");
     xlsx_io::read_alignments(styles_xml,styles);
+    var theme_pal = xlsx_io::default_xlsx_theme_palette();
+    if opc::index(book, "xl/theme/theme1.xml") >= 0 {
+        xlsx_io::read_xlsx_theme_palette(opc::read(book, "xl/theme/theme1.xml"), theme_pal);
+    }
     var cell_styles: xlsx::GridCellStyle[>..] = [];
-    xlsx_io::read_cell_styles(styles_xml,cell_styles);
+    xlsx_io::read_cell_styles(styles_xml,cell_styles,theme_pal);
     var dxfs: xlsx_io::DxfStyle[>..] = [];
     xlsx_io::read_dxf_styles(styles_xml,dxfs);
     for i in sl.items.len {

@@ -399,6 +399,38 @@ fn list_label(value: i64, kind: i64, out: u8[>..]&) {
     format(out, max(1,value));
 }
 
+fn parse_hex_byte(s: const u8[:]) -> i64, bool {
+    if s.len != 2 { return 0, false; }
+    var v = 0;
+    for ch in s {
+        v = v * 16;
+        if ch >= '0' && ch <= '9' { v += (ch - '0') as i64; }
+        else if ch >= 'a' && ch <= 'f' { v += 10 + (ch - 'a') as i64; }
+        else if ch >= 'A' && ch <= 'F' { v += 10 + (ch - 'A') as i64; }
+        else { return 0, false; }
+    }
+    return v, true;
+}
+
+fn apply_word_theme_mod(rgb: u32, tint_hex: const u8[:], shade_hex: const u8[:]) -> u32 {
+    var cr = ((rgb >> 16) & 0xFF) as i64;
+    var cg = ((rgb >> 8) & 0xFF) as i64;
+    var cb = (rgb & 0xFF) as i64;
+    let tint_v, tok = parse_hex_byte(trim(tint_hex));
+    if tok {
+        cr = cr + ((255 - cr) * (255 - tint_v) + 127) / 255;
+        cg = cg + ((255 - cg) * (255 - tint_v) + 127) / 255;
+        cb = cb + ((255 - cb) * (255 - tint_v) + 127) / 255;
+    }
+    let shade_v, sok = parse_hex_byte(trim(shade_hex));
+    if sok {
+        cr = (cr * shade_v + 127) / 255;
+        cg = (cg * shade_v + 127) / 255;
+        cb = (cb * shade_v + 127) / 255;
+    }
+    return ((clamp(cr, 0, 255) << 16) | (clamp(cg, 0, 255) << 8) | clamp(cb, 0, 255)) as u32;
+}
+
 fn resolve_word_theme_rgb(name: const u8[:]) -> u32, bool {
     if name == "accent1" { return 0x4472C4, true; }
     if name == "accent2" { return 0xED7D31, true; }
@@ -548,7 +580,12 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
         let shd_el = ppr[kids[0].start..kids[0].end];
         let fv = word_attr_any(shd_el, "fill");
         var srgb, sok = parse_doc_rgb(fv[..]);
-        if !sok { srgb, sok = resolve_word_theme_rgb(word_attr_any(shd_el, "themeFill")[..]); }
+        if !sok {
+            srgb, sok = resolve_word_theme_rgb(word_attr_any(shd_el, "themeFill")[..]);
+            if sok {
+                srgb = apply_word_theme_mod(srgb, word_attr_any(shd_el, "themeFillTint")[..], word_attr_any(shd_el, "themeFillShade")[..]);
+            }
+        }
         if sok && srgb != 0xFFFFFF {
             doc.blocks[index].shading_set = true;
             doc.blocks[index].shading_rgb = srgb;
@@ -831,7 +868,18 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                 if xml_dom::find_spans_at_depth(tcpr, "shd", 2, kids) && kids.len > 0 {
                     let shd_c = tcpr[kids[0].start..kids[0].end];
                     var rgb, ok = parse_doc_rgb(word_attr_any(shd_c, "fill")[..]);
-                    if !ok { rgb, ok = resolve_word_theme_rgb(word_attr_any(shd_c, "themeFill")[..]); }
+                    if !ok {
+                        rgb, ok = resolve_word_theme_rgb(word_attr_any(shd_c, "themeFill")[..]);
+                        if ok {
+                            let th_t = word_attr_any(shd_c, "themeFillTint");
+                            let th_t_fb = word_attr_any(shd_c, "themeTint");
+                            let th_s = word_attr_any(shd_c, "themeFillShade");
+                            let th_s_fb = word_attr_any(shd_c, "themeShade");
+                            rgb = apply_word_theme_mod(rgb,
+                                if th_t.len > 0 { th_t[..] } else { th_t_fb[..] },
+                                if th_s.len > 0 { th_s[..] } else { th_s_fb[..] });
+                        }
+                    }
                     if ok { cell.fill_set = true; cell.fill_rgb = rgb; }
                 }
                 if xml_dom::find_spans_at_depth(tcpr, "vAlign", 2, kids) && kids.len > 0 {
@@ -892,7 +940,12 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                 if xml_dom::find_spans_at_depth(rpr, "color", 2, kids) && kids.len > 0 {
                     let clr_c = rpr[kids[0].start..kids[0].end];
                     var rgb, ok = parse_doc_rgb(word_attr_any(clr_c, "val")[..]);
-                    if !ok { rgb, ok = resolve_word_theme_rgb(word_attr_any(clr_c, "themeColor")[..]); }
+                    if !ok {
+                        rgb, ok = resolve_word_theme_rgb(word_attr_any(clr_c, "themeColor")[..]);
+                        if ok {
+                            rgb = apply_word_theme_mod(rgb, word_attr_any(clr_c, "themeTint")[..], word_attr_any(clr_c, "themeShade")[..]);
+                        }
+                    }
                     if ok { cell.text_set = true; cell.text_rgb = rgb; }
                 }
             }

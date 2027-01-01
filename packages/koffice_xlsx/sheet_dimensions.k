@@ -247,15 +247,41 @@ fn elem_unsigned(elem: const u8[:], key: const u8[:], fallback: i64) -> i64 {
     return if ok && n >= 0 { n } else { fallback };
 }
 
-fn resolve_xlsx_color(color_el: const u8[:]) -> u32, bool {
+fn default_xlsx_theme_palette() -> u32[10] {
+    return [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47];
+}
+
+fn read_xlsx_theme_palette(theme_xml: const u8[:], pal: u32[10]&) {
+    if theme_xml.len == 0 || find(theme_xml, "clrScheme") < 0 { return; }
+    var spans: xml_dom::Span[>..] = [];
+    if !xml_dom::find_spans_at_depth(theme_xml, "clrScheme", 3, spans) || spans.len == 0 { return; }
+    let cs = theme_xml[spans[0].start..spans[0].end];
+    let tags: const u8[:][10] = ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6"];
+    var kids: xml_dom::Span[>..] = [];
+    var sub: xml_dom::Span[>..] = [];
+    for ti in 10 {
+        if !xml_dom::find_spans_at_depth(cs, tags[ti], 2, kids) || kids.len == 0 { continue; }
+        let slot = cs[kids[0].start..kids[0].end];
+        if xml_dom::find_spans_at_depth(slot, "srgbClr", 2, sub) && sub.len > 0 {
+            let v = ooxml::element_attr(slot[sub[0].start..sub[0].end], "val");
+            let rgb, ok = parse_argb_rgb(v[..]);
+            if ok { pal[ti] = rgb; }
+        } else if xml_dom::find_spans_at_depth(slot, "sysClr", 2, sub) && sub.len > 0 {
+            let v = ooxml::element_attr(slot[sub[0].start..sub[0].end], "lastClr");
+            let rgb, ok = parse_argb_rgb(v[..]);
+            if ok { pal[ti] = rgb; }
+        }
+    }
+}
+
+fn resolve_xlsx_color(color_el: const u8[:], theme_pal: const u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47]) -> u32, bool {
     let cv = ooxml::element_attr(color_el, "rgb");
     let rgb, ok = parse_argb_rgb(cv[..]);
     if ok { return rgb, true; }
     let th_s = ooxml::element_attr(color_el, "theme");
     let th, th_ok = parse_int(trim(th_s[..]));
     if th_ok && th >= 0 && th <= 9 {
-        let pal: u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47];
-        let base = pal[th];
+        let base = theme_pal[th];
         var cr = ((base >> 16) & 0xFF) as f64;
         var cg = ((base >> 8) & 0xFF) as f64;
         var cb = (base & 0xFF) as f64;
@@ -298,7 +324,8 @@ fn resolve_xlsx_color(color_el: const u8[:]) -> u32, bool {
     return 0, false;
 }
 
-fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
+fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&,
+                    theme_pal: const u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47]) {
     out.clear();
     if styles.len == 0 { return; }
     var spans: xml_dom::Span[>..] = [];
@@ -349,7 +376,7 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
                     if ok && sz >= 6.0 && sz <= 72.0 { fs.size_pt = floor(sz + 0.5) as i64; }
                 }
                 if xml_dom::find_spans_at_depth(elem, "color", 2, kids) && kids.len > 0 {
-                    let rgb, ok = resolve_xlsx_color(elem[kids[0].start..kids[0].end]);
+                    let rgb, ok = resolve_xlsx_color(elem[kids[0].start..kids[0].end], theme_pal);
                     if ok { fs.color_set = true; fs.color_rgb = rgb; }
                 }
                 fonts.push(fs);
@@ -371,7 +398,7 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
                     if pt[..] == "solid" {
                         var fg: xml_dom::Span[>..] = [];
                         if xml_dom::find_spans_at_depth(pf, "fgColor", 2, fg) && fg.len > 0 {
-                            let rgb, ok = resolve_xlsx_color(pf[fg[0].start..fg[0].end]);
+                            let rgb, ok = resolve_xlsx_color(pf[fg[0].start..fg[0].end], theme_pal);
                             if ok { fl.solid = true; fl.rgb = rgb; }
                         }
                     }
@@ -401,7 +428,7 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
                             else if (st[..] == "dashed" || st[..] == "dotted" || st[..] == "dashDot" || st[..] == "mediumDashed") && bd.style == 0 { bd.style = 3; }
                             var clr: xml_dom::Span[>..] = [];
                             if xml_dom::find_spans_at_depth(side, "color", 2, clr) && clr.len > 0 {
-                                let rgb, ok = resolve_xlsx_color(side[clr[0].start..clr[0].end]);
+                                let rgb, ok = resolve_xlsx_color(side[clr[0].start..clr[0].end], theme_pal);
                                 if ok { bd.rgb = rgb; }
                             }
                         }

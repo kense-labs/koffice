@@ -268,6 +268,9 @@ fn run_style(t: Tree, props: i64, base: pptx::SlideTextRun, end: i64, clr_scheme
     style.italic = italic[..] == "1" || italic[..] == "true";
     style.underline = u_attr.len > 0 && u_attr[..] != "none";
     style.strike = st_attr.len > 0 && st_attr[..] != "noStrike";
+    let bl = number(t, props, "baseline", 0.0);
+    if bl > 0.0 { style.baseline = 1; }
+    else if bl < 0.0 { style.baseline = -1; }
     let sf = child(t,props,"solidFill");
     let color = attr(t,child(t,sf,"srgbClr"),"val");
     let r,g,b,solid = ooxml_issues::parse_rgb_hex(color[..]);

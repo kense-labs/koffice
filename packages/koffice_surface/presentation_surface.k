@@ -436,7 +436,8 @@ fn slide_text(c: raster::Canvas&, text: const u8[:], runs: const pptx::SlideText
         if end == 0 { continue; }
         while run < runs.len && prev >= runs[run].end { run++; }
         if run < runs.len { style = runs[run]; }
-        let fs = slide_font_px(style.font_px,page_width);
+        let base_fs = slide_font_px(style.font_px,page_width);
+        let fs = if style.baseline != 0 { max(6, (base_fs * 7 + 5) / 10) } else { base_fs };
         let cluster = text[prev..end];
         let newline = cluster == "\n" || cluster == "\r" || cluster == "\r\n";
         let dx = if newline { 0 } else { raster::measure_canvas_text(c,cluster,fs) };
@@ -474,7 +475,11 @@ fn slide_text(c: raster::Canvas&, text: const u8[:], runs: const pptx::SlideText
             let ink = if dark_bg && ((base_ink.r as i64) * 3 + (base_ink.g as i64) * 6 + (base_ink.b as i64)) < 640 {
                 raster::rgb(248, 250, 252)
             } else { base_ink };
-            raster::draw_text_clipped(c,tx,ty+line.size-g.size,text[g.start..g.end],g.size,
+            let y_off = if g.style.baseline > 0 { -(line.size / 3) }
+                        else if g.style.baseline < 0 { line.size / 5 }
+                        else { 0 };
+            let gy = ty + line.size - g.size + y_off;
+            raster::draw_text_clipped(c,tx,gy,text[g.start..g.end],g.size,
                 ink,left,top,right,bottom,g.style.bold,g.style.italic);
             if g.style.underline && g.width > 0 && ty + line.size + 1 < bottom {
                 raster::fill_rect(c, tx, ty + line.size + 1, min(g.width, max(0, right - tx)), 1, ink);
