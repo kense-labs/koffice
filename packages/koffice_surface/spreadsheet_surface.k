@@ -923,10 +923,8 @@ fn draw_sheet_footer(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kg
     raster::fill_rect(c, 0, tab_y, w, tab_h, if pal.dark { raster::hex(0x1c2128) } else { raster::hex(0xf3f5f4) });
     raster::fill_rect(c, 0, tab_y, w, 1, edge);
     if !compact {
-        raster::draw_line(c, 17, tab_mid - 4, 13, tab_mid, dim);
-        raster::draw_line(c, 13, tab_mid, 17, tab_mid + 4, dim);
-        raster::draw_line(c, 37, tab_mid - 4, 41, tab_mid, dim);
-        raster::draw_line(c, 41, tab_mid, 37, tab_mid + 4, dim);
+        raster::draw_chevron(c, 15.0, tab_mid as f64, 3.6, raster::CHEVRON_LEFT, 1.25, dim);
+        raster::draw_chevron(c, 39.0, tab_mid as f64, 3.6, raster::CHEVRON_RIGHT, 1.25, dim);
     }
     raster::draw_line(c, 56 - shift, tab_mid - 3, 62 - shift, tab_mid - 6, pal.muted);
     raster::draw_line(c, 62 - shift, tab_mid - 6, 68 - shift, tab_mid - 3, pal.muted);

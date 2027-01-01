@@ -58,11 +58,32 @@ fn matches(query: const u8[:], ids: i64[>..]&) {
 
 // Slots follow kgpui_window::attach_fonts. Unsupported glyphs retain the
 // normal fallback chain, including composed emoji.
+// Also maps common WPS / Microsoft Office / GB-T 9704 Chinese & Latin families
+// deterministically to the closest bundled face slot (0=Latin, 3=SC CJK, 4=Emoji).
 fn face(name: const u8[:]) -> i64 {
     let slots: i64[5] = [0,3,2,1,4];
-    if name.len != 0 {
-        for family,i in NAMES { if name == family { return slots[i]; } }
+    if name.len == 0 { return -1; }
+    for family,i in NAMES { if name == family { return slots[i]; } }
+    // Common Chinese official document & WPS/Office CJK families -> Noto Sans S Chinese (slot 3)
+    if name == "宋体" || name == "SimSun" || name == "新宋体" || name == "NSimSun" ||
+       name == "黑体" || name == "SimHei" || name == "微软雅黑" || name == "Microsoft YaHei" ||
+       name == "楷体" || name == "KaiTi" || name == "楷体_GB2312" ||
+       name == "仿宋" || name == "FangSong" || name == "仿宋_GB2312" ||
+       name == "方正小标宋简体" || name == "方正仿宋_GBK" || name == "方正黑体_GBK" ||
+       name == "华文宋体" || name == "华文黑体" || name == "华文楷体" ||
+       name == "思源黑体" || name == "思源宋体" || name == "Source Han Sans SC" ||
+       name == "Source Han Serif SC" || name == "PingFang SC" || name == "苹方" ||
+       name == "Noto Serif SC" || name == "Noto Sans SC" || name == "Noto Sans CJK SC" {
+        return 3;
     }
+    // Common Office Latin families -> Noto Sans (slot 0)
+    if name == "Calibri" || name == "Cambria" || name == "Arial" || name == "Times New Roman" ||
+       name == "Segoe UI" || name == "Helvetica" || name == "Helvetica Neue" ||
+       name == "Consolas" || name == "Courier New" || name == "Georgia" || name == "Verdana" ||
+       name == "Tahoma" || name == "Trebuchet MS" || name == "DengXian" || name == "等线" {
+        return if name == "DengXian" || name == "等线" { 3 } else { 0 };
+    }
+    if name == "Apple Color Emoji" || name == "Segoe UI Emoji" { return 4; }
     return -1;
 }
 

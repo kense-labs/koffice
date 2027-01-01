@@ -114,4 +114,10 @@ fn test_cjk_kinsoku_and_formula_intellisense() {
     var pf: u8[>..] = [];
     koffice_surface::expand_page_fields("第 {PAGE} 页 / 共 {NUMPAGES} 页", 2, 5, pf);
     assert(pf[..] == "第 2 页 / 共 5 页");
+
+    assert(word_fonts::face("仿宋_GB2312") == 3);
+    assert(word_fonts::face("方正小标宋简体") == 3);
+    assert(word_fonts::face("微软雅黑") == 3);
+    assert(word_fonts::face("Calibri") == 0);
+    assert(word_fonts::face("Times New Roman") == 0);
 }
