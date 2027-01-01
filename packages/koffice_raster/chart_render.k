@@ -408,6 +408,16 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
                 fill_rect(c, bx as i64, y0 as i64, bw_i, bh, s.color);
                 acc += v;
             }
+            if spec.show_values && acc > 0.0 && bw_i >= 12 {
+                let bx_t = ((plot_x as f64) + (ci as f64) * group_w + pad_g) as i64;
+                let top_y = ((plot_y as f64) + ((max_v - acc) / span_v) * (plot_h as f64)) as i64;
+                if top_y >= plot_y + 10 {
+                    let lbl = str(trunc(acc + 0.5) as i64);
+                    let lw = measure_canvas_text(c, lbl[..], 9);
+                    draw_text_clipped(c, bx_t + max(0, (bw_i - lw) / 2), max(plot_y, top_y - 11), lbl[..], 9, rgb(71, 85, 105),
+                        plot_x, plot_y, plot_x + plot_w, plot_y + plot_h);
+                }
+            }
         }
         return true;
     }
