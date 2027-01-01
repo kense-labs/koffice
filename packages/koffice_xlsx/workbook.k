@@ -206,6 +206,7 @@ struct GridCellStyle {
     bold: bool = false,
     italic: bool = false,
     underline: bool = false,
+    strike: bool = false,
     font_size_pt: i64 = 0,
     num_fmt_id: i64 = 0,
     border_mask: i64 = 0, // bit 0=top, 1=right, 2=bottom, 3=left, 4=diagUp, 5=diagDown

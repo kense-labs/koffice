@@ -465,9 +465,13 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
             }
         }
     }
-    if kind == pptx::ELEM_SHAPE {
+    if kind == pptx::ELEM_SHAPE || kind == pptx::ELEM_LINE {
         let ln_s = child(t, i, "ln", true);
         if ln_s >= 0 && child(t, ln_s, "noFill") < 0 {
+            let lw_emu = number(t, ln_s, "w", 0.0);
+            if lw_emu > 0.0 {
+                deck.elements[at].stroke_w_px = clamp(lw_emu / EMU, 1.0, 12.0);
+            }
             let lsf = child(t, ln_s, "solidFill");
             if lsf >= 0 {
                 let lc_v = attr(t, child(t, lsf, "srgbClr"), "val");
@@ -483,6 +487,9 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
                     }
                 }
             }
+        }
+        if kind == pptx::ELEM_SHAPE && child(t, i, "outerShdw", true) >= 0 {
+            deck.elements[at].has_shadow = true;
         }
     }
     if kind == pptx::ELEM_IMAGE {

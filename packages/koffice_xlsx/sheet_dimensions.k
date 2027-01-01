@@ -195,6 +195,7 @@ struct FontSpec {
     bold: bool = false,
     italic: bool = false,
     underline: bool = false,
+    strike: bool = false,
     size_pt: i64 = 0,
     color_set: bool = false,
     color_rgb: u32 = 0,
@@ -233,7 +234,7 @@ fn classify_num_fmt_code(code: const u8[:]) -> i64 {
 fn style_differs(a: xlsx::GridCellStyle, b: xlsx::GridCellStyle) -> bool {
     return a.fill_set != b.fill_set || a.fill_rgb != b.fill_rgb ||
            a.text_set != b.text_set || a.text_rgb != b.text_rgb ||
-           a.bold != b.bold || a.italic != b.italic || a.underline != b.underline ||
+           a.bold != b.bold || a.italic != b.italic || a.underline != b.underline || a.strike != b.strike ||
            a.font_size_pt != b.font_size_pt || a.num_fmt_id != b.num_fmt_id ||
            a.border_mask != b.border_mask || a.border_rgb != b.border_rgb ||
            a.border_style != b.border_style;
@@ -287,6 +288,9 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
                 if xml_dom::find_spans_at_depth(elem, "u", 2, kids) && kids.len > 0 {
                     let uv = ooxml::element_attr(elem[kids[0].start..kids[0].end], "val");
                     fs.underline = uv[..] != "none";
+                }
+                if xml_dom::find_spans_at_depth(elem, "strike", 2, kids) && kids.len > 0 {
+                    fs.strike = flag_enabled(elem[kids[0].start..kids[0].end]);
                 }
                 if xml_dom::find_spans_at_depth(elem, "sz", 2, kids) && kids.len > 0 {
                     let sv = ooxml::element_attr(elem[kids[0].start..kids[0].end], "val");
@@ -394,6 +398,7 @@ fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
             st.bold = f.bold;
             st.italic = f.italic;
             st.underline = f.underline;
+            st.strike = f.strike;
             st.font_size_pt = f.size_pt;
             st.text_set = f.color_set;
             st.text_rgb = f.color_rgb;

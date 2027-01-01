@@ -205,7 +205,8 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             let y0 = ey as f64;
             let x1 = (ex + bw) as f64;
             let y1 = (ey + bh) as f64;
-            let sw_l = max(1.5, (w as f64) / 480.0);
+            let base_sw = if el.stroke_w_px > 0.0 { el.stroke_w_px * (w as f64) / max(1.0, deck.stage_w) } else { (w as f64) / 480.0 };
+            let sw_l = max(1.5, base_sw);
             let d_on = if el.shape_geom == 3 { 6.0 } else { 0.0 };
             let d_off = if el.shape_geom == 3 { 4.0 } else { 0.0 };
             raster::path_move_to(lp, x0, y0);
@@ -240,14 +241,15 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
             let fill_c = raster::hex(el.fill_rgb);
             let do_stroke = el.stroke_set && w >= 240;
             let sc_rgb = raster::hex(el.stroke_rgb);
-            let sw_s = max(1.0, (w as f64) / 720.0);
+            let sw_s = max(1.0, if el.stroke_w_px > 0.0 { el.stroke_w_px * (w as f64) / max(1.0, deck.stage_w) } else { (w as f64) / 720.0 });
+            let sw_i = max(1, trunc(sw_s + 0.5) as i64);
             if el.shape_geom == 1 {
                 if w >= 300 {
-                    raster::box_shadow_clipped(c, ex, ey, bw, bh, 0, 3, 10, raster::rgba(15, 23, 42, 24), x, y, x + w, y + h);
+                    raster::box_shadow_clipped(c, ex, ey, bw, bh, 0, 3, 10, raster::rgba(15, 23, 42, if el.has_shadow { 42 } else { 24 }), x, y, x + w, y + h);
                 }
                 let rr_rad = max(3, min(bw, bh) / 5);
                 raster::fill_rounded_rect(c, ex, ey, bw, bh, rr_rad, fill_c);
-                if do_stroke { raster::stroke_rounded_rect(c, ex, ey, bw, bh, rr_rad, 1, sc_rgb); }
+                if do_stroke { raster::stroke_rounded_rect(c, ex, ey, bw, bh, rr_rad, sw_i, sc_rgb); }
             } else if el.shape_geom == 2 && bw >= 8 && bh >= 8 {
                 var ep = raster::Path2D { .. };
                 let rx = (bw as f64) * 0.5;
@@ -340,12 +342,18 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::path_close(tail);
                 raster::fill_path(c, tail, fill_c, raster::FILL_NONZERO);
             } else if el.fill_gradient {
+                if el.has_shadow && w >= 300 {
+                    raster::box_shadow_clipped(c, ex, ey, bw, bh, 0, 4, 12, raster::rgba(15, 23, 42, 40), x, y, x + w, y + h);
+                }
                 raster::fill_rect_gradient(c, ex, ey, bw, bh, fill_c, raster::hex(el.fill_rgb2), true);
-                if do_stroke { raster::stroke_rect(c, ex, ey, bw, bh, 1, sc_rgb); }
+                if do_stroke { raster::stroke_rect(c, ex, ey, bw, bh, sw_i, sc_rgb); }
             } else {
+                if el.has_shadow && w >= 300 {
+                    raster::box_shadow_clipped(c, ex, ey, bw, bh, 0, 4, 12, raster::rgba(15, 23, 42, 40), x, y, x + w, y + h);
+                }
                 raster::fill_rect(c, ex, ey, bw, bh, fill_c);
                 if do_stroke {
-                    raster::stroke_rect(c, ex, ey, bw, bh, 1, sc_rgb);
+                    raster::stroke_rect(c, ex, ey, bw, bh, sw_i, sc_rgb);
                 } else if w >= 300 && el.fill_rgb == 0xFFFFFF && bw >= 12 && bh >= 12 {
                     raster::stroke_rect(c, ex, ey, bw, bh, 1, raster::hex(0xCBD5E1));
                 }

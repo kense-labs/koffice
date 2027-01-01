@@ -1076,3 +1076,32 @@ fn imported_section(src: const u8[:]) -> SectionSpec {
     if !section_set_margins(spec,top,bottom,left,right) { return fallback; }
     return spec;
 }
+
+fn try_import_para_textbox(para_xml: const u8[:], doc: WriterDocument&) -> i64 {
+    let idx = find(para_xml, "txbxContent");
+    if idx < 0 { return -1; }
+    let gt = find(para_xml[idx..], ">");
+    if gt < 0 { return -1; }
+    let end_rel = find(para_xml[idx + gt + 1..], "txbxContent>");
+    var end_pos = para_xml.len;
+    if end_rel > 0 {
+        end_pos = idx + gt + 1 + end_rel;
+        while end_pos > idx + gt + 1 && para_xml[end_pos - 1] != '<' { end_pos--; }
+        if end_pos > idx + gt + 1 && para_xml[end_pos - 1] == '<' { end_pos--; }
+    }
+    let inner = para_xml[idx + gt + 1..end_pos];
+    var txt: u8[>..] = [];
+    if !xml_dom::extract_t_text(inner, txt) || txt.len == 0 { return -1; }
+    let off = doc.text_pool.len;
+    doc.text_pool.append(txt[..]);
+    doc.blocks.push(DocBlock {
+        kind: BLK_PARA, height_px: 28, space_before_px: 6, space_after_px: 8,
+        text_off: off, text_len: txt.len,
+        shading_set: true, shading_rgb: 0xF8FAFC,
+        border_top_set: true, border_top_rgb: 0xCBD5E1,
+        border_bottom_set: true, border_bottom_rgb: 0xCBD5E1,
+        border_left_set: true, border_left_rgb: 0x2E74B5,
+        border_right_set: true, border_right_rgb: 0xCBD5E1, ..
+    });
+    return doc.blocks.len - 1;
+}

@@ -356,6 +356,13 @@ fn read_writer(book: const opc::Book&, doc: writer::WriterDocument&) -> bool {
         // be `p`, yet it does not participate in Word selection ordinals.
         if !ooxml::word_fragment(src, scope[..]) { continue; }
         p_num++;
+        if find(src, "txbxContent") >= 0 {
+            let tb_blk = writer::try_import_para_textbox(src, doc);
+            if tb_blk >= 0 {
+                doc.blocks[tb_blk].para_index = p_num;
+                continue;
+            }
+        }
         if !xml_dom::extract_t_text(src, text) { return false; }
         var info = docx_heading::Paragraph { .. };
         let level = docx_heading::current(src,scope[..],info);

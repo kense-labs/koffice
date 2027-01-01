@@ -375,6 +375,14 @@ fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: form
             if uw > 0 { raster::fill_rect(c, ux, uy, uw, 1, ink); }
         }
     }
+    if style.strike && tw > 0 {
+        let sy = y + font / 2;
+        if sy >= row.pos + 1 && sy < clip_b {
+            let sx = max(col.pos + 2, x);
+            let sw = min(clip_r, x + tw) - sx;
+            if sw > 0 { raster::fill_rect(c, sx, sy, sw, 1, ink); }
+        }
+    }
 }
 
 fn is_autofilter_header(model: const xlsx::SpreadsheetModel&, row: i64, col: i64) -> bool {
