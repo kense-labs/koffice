@@ -500,8 +500,9 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 let pr = if el.pad_r >= 0 { trunc((el.pad_r as f64) * (w as f64) / sc_w + 0.5) as i64 } else { -1 };
                 let pt = if el.pad_t >= 0 { trunc((el.pad_t as f64) * (w as f64) / sc_w + 0.5) as i64 } else { -1 };
                 let pb = if el.pad_b >= 0 { trunc((el.pad_b as f64) * (w as f64) / sc_w + 0.5) as i64 } else { -1 };
+                let pgap = if el.para_gap_px > 0 { trunc((el.para_gap_px as f64) * (w as f64) / sc_w + 0.5) as i64 } else { 0 };
                 slide_text(c,el.text[..],deck.text_runs[el.run_start..el.run_end],w,
-                    ex,ey,ew,eh,left,top,right,bottom,el.align,dark_bg,el.v_align,pl,pr,pt,pb);
+                    ex,ey,ew,eh,left,top,right,bottom,el.align,dark_bg,el.v_align,pl,pr,pt,pb,el.line_spacing_pct,pgap);
             }
         }
     }
@@ -532,11 +533,12 @@ struct SlideLine {
     first: i64,
     end: i64,
     size: i64,
+    para_break: bool = false,
 }
 
 fn slide_text(c: raster::Canvas&, text: const u8[:], runs: const pptx::SlideTextRun[:], page_width: i64,
     x: i64, y: i64, width: i64, height: i64, left: i64, top: i64, right: i64, bottom: i64, align: i64 = 0, dark_bg: bool = false, v_align: i64 = 1,
-    pad_l: i64 = -1, pad_r: i64 = -1, pad_t: i64 = -1, pad_b: i64 = -1) {
+    pad_l: i64 = -1, pad_r: i64 = -1, pad_t: i64 = -1, pad_b: i64 = -1, line_spacing_pct: i64 = 120, para_gap_px: i64 = 0) {
     let def_inset = (width*3 + 50)/100;
     let in_l = if pad_l >= 0 { min(pad_l, width / 3) } else { def_inset };
     let in_r = if pad_r >= 0 { min(pad_r, width / 3) } else { def_inset };
@@ -561,7 +563,7 @@ fn slide_text(c: raster::Canvas&, text: const u8[:], runs: const pptx::SlideText
         let newline = cluster == "\n" || cluster == "\r" || cluster == "\r\n";
         let dx = if newline { 0 } else { raster::measure_canvas_text(c,cluster,fs) };
         if newline || (advance > 0 && advance + dx > available) {
-            lines.push(SlideLine { first: first, end: glyphs.len, size: if largest > 0 { largest } else { fs } });
+            lines.push(SlideLine { first: first, end: glyphs.len, size: if largest > 0 { largest } else { fs }, para_break: newline });
             first = glyphs.len;
             advance = 0;
             largest = 0;
@@ -574,8 +576,12 @@ fn slide_text(c: raster::Canvas&, text: const u8[:], runs: const pptx::SlideText
         prev = end;
     }
     if first < glyphs.len { lines.push(SlideLine { first: first, end: glyphs.len, size: largest }); }
+    let ls_pct = clamp(line_spacing_pct, 90, 250);
     var total = 0;
-    for line in lines { total += (line.size*6+2)/5; }
+    for line in lines {
+        total += max(line.size + 1, (line.size * ls_pct + 50) / 100);
+        if line.para_break { total += para_gap_px; }
+    }
     let v_pad_t = if pad_t >= 0 { min(pad_t, height / 3) } else { max(2, def_inset / 2) };
     let v_pad_b = if pad_b >= 0 { min(pad_b, height / 3) } else { max(2, def_inset / 2) };
     var ty = if v_align == 0 { y + v_pad_t }
@@ -610,7 +616,8 @@ fn slide_text(c: raster::Canvas&, text: const u8[:], runs: const pptx::SlideText
             tx += g.width;
             i++;
         }
-        ty += (line.size*6+2)/5;
+        ty += max(line.size + 1, (line.size * ls_pct + 50) / 100);
+        if line.para_break { ty += para_gap_px; }
     }
 }
 

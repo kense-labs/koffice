@@ -198,6 +198,7 @@ struct GridAlignment {
     wrap_text: bool = false,
     indent: i64 = 0,
     shrink_to_fit: bool = false,
+    text_rotation: i64 = 0,
 }
 
 struct AlignedCell {

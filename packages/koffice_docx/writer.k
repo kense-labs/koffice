@@ -159,6 +159,8 @@ struct DocTableMeta {
     hide_inside_v: bool = false,
     width_pct: i64 = 100,
     tbl_align: i64 = 0, // 0=left, 1=center, 2=right
+    cell_pad_x: i64 = 8,
+    cell_pad_y: i64 = 4,
 }
 
 struct DocTableCell {

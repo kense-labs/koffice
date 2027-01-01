@@ -935,6 +935,20 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
             if jv[..] == "center" { meta.tbl_align = 1; }
             else if jv[..] == "right" || jv[..] == "end" { meta.tbl_align = 2; }
         }
+        if xml_dom::find_spans_at_depth(tpr, "tblCellMar", 2, bdrs) && bdrs.len > 0 {
+            let tcm = tpr[bdrs[0].start..bdrs[0].end];
+            if xml_dom::find_spans_at_depth(tcm, "left", 2, kids) && kids.len > 0 {
+                let lw, lok = parse_int(trim(word_attr_any(tcm[kids[0].start..kids[0].end], "w")[..]));
+                if lok && lw >= 0 { meta.cell_pad_x = clamp((lw + 7) / 15, 2, 24); }
+            } else if xml_dom::find_spans_at_depth(tcm, "start", 2, kids) && kids.len > 0 {
+                let lw, lok = parse_int(trim(word_attr_any(tcm[kids[0].start..kids[0].end], "w")[..]));
+                if lok && lw >= 0 { meta.cell_pad_x = clamp((lw + 7) / 15, 2, 24); }
+            }
+            if xml_dom::find_spans_at_depth(tcm, "top", 2, kids) && kids.len > 0 {
+                let tw, tok = parse_int(trim(word_attr_any(tcm[kids[0].start..kids[0].end], "w")[..]));
+                if tok && tw >= 0 { meta.cell_pad_y = clamp((tw + 7) / 15, 1, 16); }
+            }
+        }
         if xml_dom::find_spans_at_depth(tpr, "tblBorders", 2, bdrs) && bdrs.len > 0 {
             let bdr = tpr[bdrs[0].start..bdrs[0].end];
             if xml_dom::find_spans_at_depth(bdr, "top", 2, kids) && kids.len > 0 {

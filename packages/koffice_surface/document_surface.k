@@ -999,11 +999,13 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     let fluma = ((fc.r as i64) * 299 + (fc.g as i64) * 587 + (fc.b as i64) * 114) / 1000;
                     if fluma < 105 { cink = raster::rgb(255, 255, 255); }
                 }
-                var tx_c = cx + 8;
+                let cpad_x = max(2, (meta.cell_pad_x * z + 50) / 100);
+                let cpad_y = max(1, (meta.cell_pad_y * z + 50) / 100);
+                var tx_c = cx + cpad_x;
                 let tw_c = raster::measure_canvas_text(c, ctxt, cell_sz);
-                let avail_c = max(0, cell_w - 16);
-                let ty_c = if cell.v_align == 0 { ry + 4 }
-                           else if cell.v_align == 2 { ry + max(2, rh - cell_sz - 4) }
+                let avail_c = max(0, cell_w - cpad_x * 2);
+                let ty_c = if cell.v_align == 0 { ry + cpad_y }
+                           else if cell.v_align == 2 { ry + max(2, rh - cell_sz - cpad_y) }
                            else { ry + max(2, (rh - cell_sz) / 2 - 1) };
                 if tw_c > avail_c && avail_c >= cell_sz * 2 && rh >= cell_sz * 2 + 6 {
                     var cstops: i64[>..] = [];
@@ -1014,12 +1016,12 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     }
                     if split_at > 0 && split_at < ctxt.len {
                         let line_h_c = cell_sz + 3;
-                        let ty0_c = if cell.v_align == 0 { ry + 4 }
-                                    else if cell.v_align == 2 { ry + max(2, rh - line_h_c * 2 - 3) }
+                        let ty0_c = if cell.v_align == 0 { ry + cpad_y }
+                                    else if cell.v_align == 2 { ry + max(2, rh - line_h_c * 2 - cpad_y) }
                                     else { ry + max(2, (rh - line_h_c * 2) / 2) };
-                        raster::draw_text_clipped(c, cx + 8, ty0_c, ctxt[..split_at],
+                        raster::draw_text_clipped(c, cx + cpad_x, ty0_c, ctxt[..split_at],
                             cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
-                        raster::draw_text_clipped(c, cx + 8, ty0_c + line_h_c, ctxt[split_at..],
+                        raster::draw_text_clipped(c, cx + cpad_x, ty0_c + line_h_c, ctxt[split_at..],
                             cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
                     } else {
                         raster::draw_text_clipped(c, tx_c, ty_c, ctxt,
@@ -1027,7 +1029,7 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     }
                 } else {
                     if cell.align == 1 || cell.align == 2 {
-                        tx_c = cx + 8 + (if cell.align == 1 { max(0, (avail_c - tw_c) / 2) } else { max(0, avail_c - tw_c) });
+                        tx_c = cx + cpad_x + (if cell.align == 1 { max(0, (avail_c - tw_c) / 2) } else { max(0, avail_c - tw_c) });
                     }
                     raster::draw_text_clipped(c, tx_c, ty_c, ctxt,
                         cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);

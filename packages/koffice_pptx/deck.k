@@ -114,6 +114,8 @@ struct SlideElement {
     pad_r: i64 = -1,
     pad_t: i64 = -1,
     pad_b: i64 = -1,
+    line_spacing_pct: i64 = 120,
+    para_gap_px: i64 = 0,
     tbl_col_weights: i64[12] = [0; 12],
     tbl_col_sum: i64 = 0,
     tbl_col_align: i64[12] = [0; 12], // 0=left, 1=center, 2=right

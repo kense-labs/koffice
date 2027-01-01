@@ -632,6 +632,24 @@ fn element(book: const opc::Book&, part: const u8[:], t: Tree, i: i64, map: Mapp
         let algn = attr(t, ppr, "algn");
         if algn[..] == "ctr" { deck.elements[at].align = 1; }
         else if algn[..] == "r" { deck.elements[at].align = 2; }
+        if ppr >= 0 {
+            let ln_spc = child(t, ppr, "lnSpc");
+            if ln_spc >= 0 {
+                let spc_pct = child(t, ln_spc, "spcPct");
+                if spc_pct >= 0 {
+                    let pct_v = (number(t, spc_pct, "val", 120000.0) / 1000.0 + 0.5) as i64;
+                    if pct_v >= 80 { deck.elements[at].line_spacing_pct = clamp(pct_v, 90, 250); }
+                }
+            }
+            let spc_aft = child(t, ppr, "spcAft");
+            if spc_aft >= 0 {
+                let spc_pts = child(t, spc_aft, "spcPts");
+                if spc_pts >= 0 {
+                    let gap_px = (number(t, spc_pts, "val", 0.0) / 75.0 + 0.5) as i64;
+                    if gap_px > 0 { deck.elements[at].para_gap_px = clamp(gap_px, 0, 48); }
+                }
+            }
+        }
     }
     let nv = child(t,i,"cNvPr",true);
     let descr = attr(t,nv,"descr");

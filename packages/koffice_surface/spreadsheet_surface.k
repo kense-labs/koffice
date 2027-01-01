@@ -328,6 +328,32 @@ fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: form
         }
         return;
     }
+    // Vertical stacked text (textRotation="255" or steep vertical header 75..180)
+    if (alignment.text_rotation == 255 || (alignment.text_rotation >= 75 && alignment.text_rotation <= 180)) &&
+        row.size >= font * 2 && text.len > 0 {
+        var vstops: i64[>..] = [];
+        grapheme::offsets(text[..], vstops);
+        let n_ch = max(0, vstops.len - 1);
+        if n_ch > 0 {
+            let v_step = font + 2;
+            let total_vh = n_ch * v_step;
+            var vy = row.pos + 2;
+            if alignment.vertical == 2 || alignment.vertical == 0 { vy = row.pos + max(2, (row.size - total_vh) / 2); }
+            else if alignment.vertical == 3 { vy = row.pos + max(2, row.size - total_vh - 2); }
+            for vi in n_ch {
+                if vy >= clip_b { break; }
+                let gch = text[vstops[vi]..vstops[vi + 1]];
+                let gw = raster::measure_canvas_text(c, gch, font);
+                var gx = col.pos + max(2, (avail_w - gw) / 2);
+                if h_align == 1 { gx = col.pos + inset; }
+                else if h_align == 3 { gx = col.pos + max(inset, avail_w - gw - inset); }
+                raster::draw_text_clipped(c, gx, vy, gch, font, ink,
+                    col.pos + 2, row.pos + 1, clip_r, clip_b, style.bold, style.italic);
+                vy += v_step;
+            }
+            return;
+        }
+    }
     // Soft-wrap long cell text when wrap_text is enabled and row height accommodates multiple lines
     if alignment.wrap_text && tw > avail_w - inset * 2 && avail_w > inset * 2 + 8 && row.size >= font * 2 {
         let max_lw = avail_w - inset * 2;
