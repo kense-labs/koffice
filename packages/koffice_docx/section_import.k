@@ -399,6 +399,20 @@ fn list_label(value: i64, kind: i64, out: u8[>..]&) {
     format(out, max(1,value));
 }
 
+fn resolve_word_theme_rgb(name: const u8[:]) -> u32, bool {
+    if name == "accent1" { return 0x4472C4, true; }
+    if name == "accent2" { return 0xED7D31, true; }
+    if name == "accent3" { return 0xA5A5A5, true; }
+    if name == "accent4" { return 0xFFC000, true; }
+    if name == "accent5" { return 0x5B9BD5, true; }
+    if name == "accent6" { return 0x70AD47, true; }
+    if name == "hyperlink" { return 0x0563C1, true; }
+    if name == "dark1" || name == "dk1" { return 0x000000, true; }
+    if name == "dark2" || name == "dk2" { return 0x44546A, true; }
+    if name == "light2" || name == "lt2" { return 0xE7E6E6, true; }
+    return 0, false;
+}
+
 fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
                            styles: const StyleVisual[:], rules: const NumberingRule[:],
                            counters: ListCounter[>..]&) {
@@ -531,8 +545,10 @@ fn apply_paragraph_visuals(doc: WriterDocument&, index: i64, para: const u8[:],
     }
     // 6. Paragraph background shading (<w:shd>) & left callout border (<w:pBdr><w:left>)
     if xml_dom::find_spans_at_depth(ppr, "shd", 2, kids) && kids.len > 0 {
-        let fv = word_attr_any(ppr[kids[0].start..kids[0].end], "fill");
-        let srgb, sok = parse_doc_rgb(fv[..]);
+        let shd_el = ppr[kids[0].start..kids[0].end];
+        let fv = word_attr_any(shd_el, "fill");
+        var srgb, sok = parse_doc_rgb(fv[..]);
+        if !sok { srgb, sok = resolve_word_theme_rgb(word_attr_any(shd_el, "themeFill")[..]); }
         if sok && srgb != 0xFFFFFF {
             doc.blocks[index].shading_set = true;
             doc.blocks[index].shading_rgb = srgb;
@@ -813,7 +829,9 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                     if ok && gs >= 1 && gs <= 24 { cell.col_span = gs; }
                 }
                 if xml_dom::find_spans_at_depth(tcpr, "shd", 2, kids) && kids.len > 0 {
-                    let rgb, ok = parse_doc_rgb(word_attr_any(tcpr[kids[0].start..kids[0].end], "fill")[..]);
+                    let shd_c = tcpr[kids[0].start..kids[0].end];
+                    var rgb, ok = parse_doc_rgb(word_attr_any(shd_c, "fill")[..]);
+                    if !ok { rgb, ok = resolve_word_theme_rgb(word_attr_any(shd_c, "themeFill")[..]); }
                     if ok { cell.fill_set = true; cell.fill_rgb = rgb; }
                 }
                 if xml_dom::find_spans_at_depth(tcpr, "vAlign", 2, kids) && kids.len > 0 {
@@ -872,7 +890,9 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                     if bv[..] != "0" && bv[..] != "false" { cell.bold = true; }
                 }
                 if xml_dom::find_spans_at_depth(rpr, "color", 2, kids) && kids.len > 0 {
-                    let rgb, ok = parse_doc_rgb(word_attr_any(rpr[kids[0].start..kids[0].end], "val")[..]);
+                    let clr_c = rpr[kids[0].start..kids[0].end];
+                    var rgb, ok = parse_doc_rgb(word_attr_any(clr_c, "val")[..]);
+                    if !ok { rgb, ok = resolve_word_theme_rgb(word_attr_any(clr_c, "themeColor")[..]); }
                     if ok { cell.text_set = true; cell.text_rgb = rgb; }
                 }
             }

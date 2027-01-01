@@ -292,10 +292,15 @@ fn shape_text(t: Tree, body: i64, text: u8[>..]&, runs: pptx::SlideTextRun[>..]&
             if count > 0 { text.push('\n'); }
             count++;
             let props = child(t,i,"pPr");
+            let lvl = clamp(number(t, props, "lvl", 0.0) as i64, 0, 4);
+            for _ in lvl * 2 { text.push(' '); }
             let bullet = child(t,props,"buChar");
             if bullet >= 0 {
                 let b = attr(t,bullet,"char");
-                text.append(if b.len > 0 { b[..] } else { "•" });
+                if b.len > 0 { text.append(b[..]); }
+                else if lvl == 1 || lvl == 3 { text.append("◦"); }
+                else if lvl >= 2 { text.append("▪"); }
+                else { text.append("•"); }
                 text.push(' ');
             } else if child(t,props,"buAutoNum") >= 0 { format(text,count,". "); }
             let defaults = child(t,props,"defRPr");

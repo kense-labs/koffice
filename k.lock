@@ -10,9 +10,9 @@ path	koffice_formula	packages/koffice_formula			9e86455a406541e3cd3a07e9f57d0849
 path	koffice_layout	packages/koffice_layout			005bcb681f613c63ae8d644b1bd833450f37b5b3e56905958ebf5ffd5d746e7e	
 path	koffice_geometry	packages/koffice_geometry			a08dae0afe893028d2e2f31eb7a348abf9690b57716da59d752b392cbed3479a	
 path	koffice_crypto	packages/koffice_crypto			5dc5214b8886c42c9ec0bb21140179eb63fa8fca6db04ed1f2d580e6c8ec1b7d	
-path	koffice_docx	packages/koffice_docx			f494ff5dc96cddaa557a7f6f8b0521ddbf8d59bd34196213d612ecdc14cbdb17	
-path	koffice_xlsx	packages/koffice_xlsx			f149111204c0c6c8bfe95f78ef49b7df9212949afeafde4ce920599ab999de4e	
-path	koffice_pptx	packages/koffice_pptx			fcd4e7128f1c24532ba77a97fa192e20338fd7d84519d3d96d6256a0e40c4354	
+path	koffice_docx	packages/koffice_docx			61b6e64f285f36817d7f07e74af3b3016ed8c0052d72b977c74546aadfc885b1	
+path	koffice_xlsx	packages/koffice_xlsx			8a38fe7942d8a6b7ad9a60f001a6e4d6381dc9353689013cf94a244e7ade280d	
+path	koffice_pptx	packages/koffice_pptx			67a36f0f0316d6e4e20883d6b3df24b523e35bc59e813c892d0193d5fd0e76d8	
 path	koffice_pdf	packages/koffice_pdf			e138614f856e292129f7f61b1f805cce831ec030dd30aae8c9626b687ea6afe8	
 path	koffice_markdown	packages/koffice_markdown			c6f8eee66c1e839ac289e8594a0a111976e75d91c748688c5636ef1a83318b1e	
 path	koffice_collab	packages/koffice_collab			9866bda3dd9c94b2c6cf1c982179b4a19aa37604c481b8e7da1ed4d5fe55279b	
@@ -48,4 +48,4 @@ edge	0	21	run
 edge	0	22	run	
 edge	0	23	run	
 edge	0	24	run	
-checksum	dcc35f699d42924e87c470e758330eed8becc0f342a8e9da57f126117e3758ca
+checksum	cef7c968d8f68972a7b571bbf153d90758fbdb5f5187d73062bd4f6574074871

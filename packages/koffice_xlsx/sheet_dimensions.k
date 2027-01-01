@@ -253,32 +253,49 @@ fn resolve_xlsx_color(color_el: const u8[:]) -> u32, bool {
     if ok { return rgb, true; }
     let th_s = ooxml::element_attr(color_el, "theme");
     let th, th_ok = parse_int(trim(th_s[..]));
-    if !th_ok || th < 0 || th > 9 { return 0, false; }
-    let pal: u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47];
-    let base = pal[th];
-    var cr = ((base >> 16) & 0xFF) as f64;
-    var cg = ((base >> 8) & 0xFF) as f64;
-    var cb = (base & 0xFF) as f64;
-    let tint_s = ooxml::element_attr(color_el, "tint");
-    if tint_s.len > 0 {
-        let tv, tok = formula::parse_f64_strict(trim(tint_s[..]));
-        if tok {
-            let t = clamp(tv, -1.0, 1.0);
-            if t > 0.0 {
-                cr = cr + (255.0 - cr) * t;
-                cg = cg + (255.0 - cg) * t;
-                cb = cb + (255.0 - cb) * t;
-            } else if t < 0.0 {
-                cr = cr * (1.0 + t);
-                cg = cg * (1.0 + t);
-                cb = cb * (1.0 + t);
+    if th_ok && th >= 0 && th <= 9 {
+        let pal: u32[10] = [0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47];
+        let base = pal[th];
+        var cr = ((base >> 16) & 0xFF) as f64;
+        var cg = ((base >> 8) & 0xFF) as f64;
+        var cb = (base & 0xFF) as f64;
+        let tint_s = ooxml::element_attr(color_el, "tint");
+        if tint_s.len > 0 {
+            let tv, tok = formula::parse_f64_strict(trim(tint_s[..]));
+            if tok {
+                let t = clamp(tv, -1.0, 1.0);
+                if t > 0.0 {
+                    cr = cr + (255.0 - cr) * t;
+                    cg = cg + (255.0 - cg) * t;
+                    cb = cb + (255.0 - cb) * t;
+                } else if t < 0.0 {
+                    cr = cr * (1.0 + t);
+                    cg = cg * (1.0 + t);
+                    cb = cb * (1.0 + t);
+                }
             }
         }
+        let ir = clamp(trunc(cr + 0.5) as i64, 0, 255);
+        let ig = clamp(trunc(cg + 0.5) as i64, 0, 255);
+        let ib = clamp(trunc(cb + 0.5) as i64, 0, 255);
+        return ((ir << 16) | (ig << 8) | ib) as u32, true;
     }
-    let ir = clamp(trunc(cr + 0.5) as i64, 0, 255);
-    let ig = clamp(trunc(cg + 0.5) as i64, 0, 255);
-    let ib = clamp(trunc(cb + 0.5) as i64, 0, 255);
-    return ((ir << 16) | (ig << 8) | ib) as u32, true;
+    let idx_s = ooxml::element_attr(color_el, "indexed");
+    let idx, idx_ok = parse_int(trim(idx_s[..]));
+    if idx_ok && idx >= 0 && idx < 64 {
+        let idx_pal: u32[64] = [
+            0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF,
+            0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF,
+            0x800000, 0x008000, 0x000080, 0x808000, 0x800080, 0x008080, 0xC0C0C0, 0x808080,
+            0x9999FF, 0x993366, 0xFFFFCC, 0xCCFFFF, 0x660066, 0xFF8080, 0x0066CC, 0xCCCCFF,
+            0x000080, 0xFF00FF, 0xFFFF00, 0x00FFFF, 0x800080, 0x800000, 0x008080, 0x0000FF,
+            0x00CCFF, 0xCCFFFF, 0xCCFFCC, 0xFFFF99, 0x99CCFF, 0xFF99CC, 0xCC99FF, 0xFFCC99,
+            0x3366FF, 0x33CCCC, 0x99CC00, 0xFFCC00, 0xFF9900, 0xFF6600, 0x666699, 0x969696,
+            0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333
+        ];
+        return idx_pal[idx], true;
+    }
+    return 0, false;
 }
 
 fn read_cell_styles(styles: const u8[:], out: xlsx::GridCellStyle[>..]&) {
