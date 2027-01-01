@@ -681,6 +681,36 @@ fn read_sheet_extras(book: const opc::Book&, sheet_part: const u8[:], src: const
             for ksp in kids {
                 let rule = cf_el[ksp.start..ksp.end];
                 let rtype = ooxml::element_attr(rule, "type");
+                if rtype[..] == "dataBar" || rtype[..] == "colorScale" || rtype[..] == "iconSet" {
+                    var cfr = xlsx::CondFormatRule {
+                        sheet: sheet, r0: r0, c0: c0, r1: r1, c1: c1,
+                        kind: if rtype[..] == "dataBar" { xlsx::CF_DATA_BAR }
+                              else if rtype[..] == "colorScale" { xlsx::CF_COLOR_SCALE }
+                              else { xlsx::CF_ICON_SET },
+                        threshold: 100.0,
+                        fill_set: true,
+                        fill_rgb: if rtype[..] == "dataBar" { 0x638EC6 } else { 0x22C55E }, ..
+                    };
+                    var cp = xml::parser_new(rule);
+                    loop {
+                        let ct = xml::next_token(cp);
+                        if ct.kind == xml::TOK_ERR || ct.kind == xml::TOK_EOF { break; }
+                        if (ct.kind == xml::TOK_START_ELEM || ct.kind == xml::TOK_SELF_CLOSE) &&
+                            xml_dom::local_name(rule[ct.name_start..ct.name_start + ct.name_len]) == "color" {
+                            let cattrs = rule[ct.data_start..ct.data_start + ct.data_len];
+                            var cpos = 0; var ck: u8[>..] = []; var cv: u8[>..] = [];
+                            while xml::next_attr(cattrs, cpos, ck, cv) {
+                                if xml_dom::local_name(ck[..]) == "rgb" {
+                                    let crgb, cok = parse_argb_rgb(cv[..]);
+                                    if cok { cfr.fill_rgb = crgb; }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    model.cond_formats.push(cfr);
+                    continue;
+                }
                 if rtype[..] != "cellIs" { continue; }
                 let op_s = ooxml::element_attr(rule, "operator");
                 var op_code: const u8[:] = "";

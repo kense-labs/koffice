@@ -591,10 +591,34 @@ fn resolve_word_rel(book: const opc::Book&, rid: const u8[:]) -> u8[>..] {
 }
 
 fn import_headers_footers(book: const opc::Book&, dxml: const u8[:], section: SectionSpec&) {
+    var bgsp: xml_dom::Span[>..] = [];
+    if find(dxml, "background") >= 0 && xml_dom::find_spans_at_depth(dxml, "background", 2, bgsp) && bgsp.len > 0 {
+        let bgc = word_attr_any(dxml[bgsp[0].start..bgsp[0].end], "color");
+        let brgb, bok = parse_doc_rgb(bgc[..]);
+        if bok && brgb != 0xFFFFFF { section.page_color_rgb = brgb; }
+    }
     var sects: xml_dom::Span[>..] = [];
     if !xml_dom::find_spans_at_depth(dxml, "sectPr", 3, sects) || sects.len == 0 { return; }
     let sect = dxml[sects[sects.len - 1].start..sects[sects.len - 1].end];
     var kids: xml_dom::Span[>..] = [];
+    if find(sect, "titlePg") >= 0 && xml_dom::find_spans_at_depth(sect, "titlePg", 2, kids) && kids.len > 0 {
+        let tv = word_attr_any(sect[kids[0].start..kids[0].end], "val");
+        if tv[..] != "0" && tv[..] != "false" { section.different_first_page = true; }
+    }
+    if find(sect, "pgBorders") >= 0 && xml_dom::find_spans_at_depth(sect, "pgBorders", 2, kids) && kids.len > 0 {
+        section.page_border = true;
+    }
+    if find(sect, "cols") >= 0 && xml_dom::find_spans_at_depth(sect, "cols", 2, kids) && kids.len > 0 {
+        let ce = sect[kids[0].start..kids[0].end];
+        let cn = word_attr_any(ce, "num");
+        let nv, nok = parse_int(trim(cn[..]));
+        if nok && nv >= 2 && nv <= 6 { section.columns = nv; }
+        let cs = word_attr_any(ce, "sep");
+        if cs[..] == "1" || cs[..] == "true" { section.col_separator = true; }
+    }
+    if find(sect, "lnNumType") >= 0 && xml_dom::find_spans_at_depth(sect, "lnNumType", 2, kids) && kids.len > 0 {
+        section.line_num_mode = LINE_NUM_CONTINUOUS;
+    }
     var txt: u8[>..] = [];
     if xml_dom::find_spans_at_depth(sect, "headerReference", 2, kids) && kids.len > 0 {
         for hk in kids {
