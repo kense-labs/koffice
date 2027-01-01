@@ -584,7 +584,7 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
                     let mb = ma + q.len;
                     let hx = tx + raster::measure_canvas_text(c, txt[..ma], fpx);
                     let hlen = max(4, raster::measure_canvas_text(c, txt[ma..mb], fpx));
-                    raster::fill_rect(c, hx, ty, hlen, fpx + 2, raster::hex(0xFDE68A));
+                    raster::fill_rounded_rect(c, hx, ty, hlen, fpx + 2, 2, raster::hex(0xFDE68A));
                     moff = mb;
                 }
             }
@@ -596,7 +596,7 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
                 if b > a {
                     let x = tx + raster::measure_canvas_text(c,txt[..a],fpx);
                     let len = raster::measure_canvas_text(c,txt[a..b],fpx);
-                    raster::fill_rect(c,x,ty,len,fpx+2,raster::hex(0xFB923C));
+                    raster::fill_rounded_rect(c, x, ty, max(4, len), fpx + 2, 2, raster::hex(0xFB923C));
                 }
             }
             if cmd.bold {
@@ -702,8 +702,8 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
         let sx1 = px + trunc(max(spec.sel_x0, spec.sel_x1) * pw) as i64;
         let sy1 = py + trunc(max(spec.sel_y0, spec.sel_y1) * ph) as i64;
         if sx1 > sx0 + 2 && sy1 > sy0 + 2 {
-            raster::fill_rect(c, sx0, sy0, sx1 - sx0, sy1 - sy0, raster::rgba(37, 99, 235, 72));
-            raster::stroke_rect(c, sx0, sy0, sx1 - sx0, sy1 - sy0, 1, raster::rgba(37, 99, 235, 180));
+            raster::fill_rounded_rect(c, sx0, sy0, sx1 - sx0, sy1 - sy0, 2, raster::rgba(37, 99, 235, 72));
+            raster::stroke_rounded_rect(c, sx0, sy0, sx1 - sx0, sy1 - sy0, 2, 1, raster::rgba(37, 99, 235, 180));
         }
     }
     // Draw PdfEvidenceOverlay regions & labels on active page
@@ -714,7 +714,7 @@ fn paint_pdf_page(c: raster::Canvas&, spec: PdfSurfaceSpec, doc: const pdf::PdfD
         let ew = max(8, trunc(ev.w_norm * pw) as i64);
         let eh = max(8, trunc(ev.h_norm * ph) as i64);
         if ex + ew <= px + pw && ey + eh <= py + ph {
-            raster::stroke_rect(c, ex, ey, ew, eh, if ev.active { 3 } else { 1 }, pal.blue);
+            raster::stroke_rounded_rect(c, ex, ey, ew, eh, 4, if ev.active { 3 } else { 1 }, pal.blue);
             if ev.label.len > 0 {
                 raster::draw_text_clipped(c, ex + 6, ey + 6, ev.label[..], 12, pal.ink, ex + 2, ey + 2, ex + ew - 4, ey + eh - 2);
             }

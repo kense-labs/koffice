@@ -264,15 +264,22 @@ fn md_preview(c: raster::Canvas&, doc: const markdown::MdDocument&, mode: i64, r
                 }
             } else {
                 let box_border = if blk.checked { pal.ink } else if pal.dark { raster::hex(0x64748B) } else { raster::hex(0x94A3B8) };
-                raster::fill_rounded_rect(c,x+1,y+6,16,16,4,box_border);
                 if blk.checked {
+                    raster::fill_rounded_rect(c,x+1,y+6,16,16,4,box_border);
                     var chk = raster::Path2D { .. };
                     raster::path_move_to(chk, (x as f64) + 4.8, (y as f64) + 14.2);
                     raster::path_line_to(chk, (x as f64) + 7.8, (y as f64) + 17.2);
                     raster::path_line_to(chk, (x as f64) + 13.2, (y as f64) + 10.8);
                     raster::stroke_path_styled(c, chk, 1.8, pal.panel, raster::CAP_ROUND, raster::JOIN_ROUND, 0.0, 0.0);
-                } else { raster::fill_rounded_rect(c,x+2,y+7,14,14,3,pal.panel); }
+                } else {
+                    raster::fill_rounded_rect(c,x+1,y+6,16,16,4,pal.panel);
+                    raster::stroke_rounded_rect(c,x+1,y+6,16,16,4,1,box_border);
+                }
                 raster::draw_text_clipped(c,x+26,y+5,s,16,if blk.checked {pal.muted} else {pal.ink},x,y,x+w,bottom);
+                if blk.checked && s.len > 0 && y + 14 < bottom {
+                    let sw_t = min(max(0, w - 26), raster::measure_canvas_text(c, s, 16));
+                    if sw_t > 2 { raster::fill_rect(c, x + 26, y + 14, sw_t, 1, pal.muted); }
+                }
             }
             y+=34;
         } else if blk.kind == markdown::BLOCK_TABLE {
@@ -348,7 +355,7 @@ fn render_markdown_source(c: raster::Canvas&, spec: MarkdownSurfaceSpec, doc: co
     if spec.edit_mode == markdown::MODE_SPLIT {
         let left,right,split = markdown::compute_split_panes(w,spec.split_ratio_pct);
         if w <= 640 || !split {
-            raster::stroke_rect(c,12,44,max(1,(w-28)/2),44,1,pal.line_strong);
+            raster::stroke_rounded_rect(c,12,44,max(1,(w-28)/2),44,6,1,pal.line_strong);
             raster::draw_text(c,w/4-15,58,if english {"Source"} else {"源码"},13,pal.ink);
             raster::draw_text(c,w*3/4-15,58,if english {"Preview"} else {"预览"},13,pal.muted);
             raster::fill_rect(c,0,93,w,1,pal.line);

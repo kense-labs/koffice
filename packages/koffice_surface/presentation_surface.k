@@ -117,6 +117,9 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 }
             }
             raster::fill_rect(c,ex,min(ey+bh-1,zero),bw,1,raster::hex(0x94A3B8));
+            if bw >= 80 && bh >= 60 {
+                raster::stroke_rounded_rect(c, ex, ey, bw, bh, 4, 1, raster::hex(0xE2E8F0));
+            }
             continue;
         }
         if el.kind == pptx::ELEM_TABLE && el.text.len > 0 && bw > 8 && bh > 8 && ex >= x && ey >= y {
@@ -288,6 +291,9 @@ fn slide_card(c: raster::Canvas&, deck: const pptx::PresentationDeck&, idx: i64,
                 raster::fill_rect_gradient(c, ex, ey, bw, bh, fill_c, raster::hex(el.fill_rgb2), true);
             } else {
                 raster::fill_rect(c, ex, ey, bw, bh, fill_c);
+                if w >= 300 && el.fill_rgb == 0xFFFFFF && bw >= 12 && bh >= 12 {
+                    raster::stroke_rect(c, ex, ey, bw, bh, 1, raster::hex(0xCBD5E1));
+                }
             }
         }
         if el.text.len > 0 {
