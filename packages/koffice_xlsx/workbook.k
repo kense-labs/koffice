@@ -25,6 +25,7 @@ const CF_TOP: i64 = 2;
 const CF_DUPLICATE: i64 = 3;
 const CF_DATA_BAR: i64 = 4;
 const CF_COLOR_SCALE: i64 = 5;
+const CF_ICON_SET: i64 = 6;
 
 const PIVOT_SUM: i64 = 0;
 const PIVOT_COUNT: i64 = 1;

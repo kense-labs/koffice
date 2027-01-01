@@ -839,8 +839,11 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     raster::fill_rect(c, caret_x, caret_y, 1, min(cell_sz + 2, max(1, cy1 - caret_y - 2)), pal.blue);
                 }
             }
-            // Crisp top & bottom outer table borders
+            // Crisp top, header-divider & bottom outer table borders
             raster::fill_rect(c, g.left, by, tw, 2, out_clr);
+            if rows_n >= 2 && by + row_h < bottom {
+                raster::fill_rect(c, g.left, by + row_h, tw, 1, out_clr);
+            }
             raster::fill_rect(c, g.left, by + bh - 1, tw, 2, out_clr);
         } else if table {
             let tw = right - g.left;

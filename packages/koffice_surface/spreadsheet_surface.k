@@ -445,6 +445,17 @@ fn draw_sheet_grid(c: raster::Canvas&, lo: kgpui_layout::ChromeLayout, pal: kgpu
                                 raster::fill_rect(c, col.pos + 1, fy, col.size - 1, fh, raster::rgb(cr, cg, cb));
                             }
                             break;
+                        } else if cf.kind == xlsx::CF_ICON_SET {
+                            let ic_c = if frac >= 0.67 { raster::hex(0x16A34A) }
+                                       else if frac >= 0.33 { raster::hex(0xEAB308) }
+                                       else { raster::hex(0xDC2626) };
+                            let icy = row.pos + row.size / 2;
+                            if icy + 4 < bottom && col.size >= 18 {
+                                var icp = raster::Path2D { .. };
+                                raster::path_circle(icp, (col.pos + 9) as f64, icy as f64, 4.0, 14);
+                                raster::fill_path(c, icp, ic_c, raster::FILL_NONZERO);
+                            }
+                            break;
                         }
                     }
                 }

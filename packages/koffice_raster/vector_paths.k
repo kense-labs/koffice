@@ -168,6 +168,25 @@ fn path_ellipse(p: Path2D&, cx: f64, cy: f64, rx: f64, ry: f64, steps: i64 = 12)
     return true;
 }
 
+// Smooth cubic Bezier rounded rectangle path (supports dashed AA strokes & vector clipping).
+fn path_rounded_rect(p: Path2D&, x: f64, y: f64, w: f64, h: f64, r: f64, steps: i64 = 8) -> bool {
+    if w <= 0.0 || h <= 0.0 { return false; }
+    let rad = clamp(r, 0.0, min(w, h) * 0.5);
+    if rad < 0.5 { return path_rect(p, x, y, w, h); }
+    let k = rad * 0.5522847498307936;
+    if !path_move_to(p, x + rad, y) { return false; }
+    if !path_line_to(p, x + w - rad, y) { return false; }
+    if !path_cubic_to(p, x + w - rad + k, y, x + w, y + rad - k, x + w, y + rad, steps) { return false; }
+    if !path_line_to(p, x + w, y + h - rad) { return false; }
+    if !path_cubic_to(p, x + w, y + h - rad + k, x + w - rad + k, y + h, x + w - rad, y + h, steps) { return false; }
+    if !path_line_to(p, x + rad, y + h) { return false; }
+    if !path_cubic_to(p, x + rad - k, y + h, x, y + h - rad + k, x, y + h - rad, steps) { return false; }
+    if !path_line_to(p, x, y + rad) { return false; }
+    if !path_cubic_to(p, x, y + rad - k, x + rad - k, y, x + rad, y, steps) { return false; }
+    path_close(p);
+    return true;
+}
+
 fn path_push_edge(edges: OutlineEdge[>..]&, x0: f64, y0: f64, x1: f64, y1: f64) {
     if y0 == y1 { return; }
     if y0 < y1 {
