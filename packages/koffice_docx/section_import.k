@@ -782,6 +782,19 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
     for rspan, ri in rows {
         let rxml = tbl_xml[rspan.start..rspan.end];
         if ri == 0 && find(rxml, "tblHeader") >= 0 { meta.repeat_header = true; }
+        var row_px = 32;
+        var trprs: xml_dom::Span[>..] = [];
+        if xml_dom::find_spans_at_depth(rxml, "trPr", 2, trprs) && trprs.len > 0 {
+            let trpr = rxml[trprs[0].start..trprs[0].end];
+            if xml_dom::find_spans_at_depth(trpr, "trHeight", 2, kids) && kids.len > 0 {
+                let hv, ok = parse_int(trim(word_attr_any(trpr[kids[0].start..kids[0].end], "val")[..]));
+                if ok && hv > 0 { row_px = clamp((hv + 7) / 15, 22, 240); }
+            }
+        }
+        if ri < 32 {
+            meta.row_heights[ri] = row_px;
+            meta.row_height_sum += row_px;
+        }
         var tcs: xml_dom::Span[>..] = [];
         if !xml_dom::find_spans_at_depth(rxml, "tc", 2, tcs) { continue; }
         var col = 0;
@@ -852,7 +865,7 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
     meta.rows = rows.len;
     meta.cols = max_cols;
     doc.tables.push(meta);
-    let h = max(36, rows.len * 32 + 6);
+    let h = if meta.row_height_sum > 0 && rows.len <= 32 { max(36, meta.row_height_sum + 6) } else { max(36, rows.len * 32 + 6) };
     doc.blocks.push(DocBlock {
         kind: BLK_TABLE, heading_level: -1, height_px: h, space_before_px: 6, space_after_px: 10,
         keep_together: rows.len <= 12, table_id: tid,

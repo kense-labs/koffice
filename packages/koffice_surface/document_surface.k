@@ -899,6 +899,18 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             let rows_n = max(1, meta.rows);
             let cols_n = max(1, meta.cols);
             let row_h = max(20, bh / rows_n);
+            var row_y: i64[33] = [0; 33];
+            let use_rh = meta.row_height_sum > 0 && rows_n <= 32;
+            var rh_acc = 0;
+            for ri_y in min(rows_n, 32) + 1 {
+                if ri_y == rows_n { row_y[ri_y] = by + bh; }
+                else if use_rh {
+                    row_y[ri_y] = by + (bh * rh_acc) / meta.row_height_sum;
+                    rh_acc += if meta.row_heights[ri_y] > 0 { meta.row_heights[ri_y] } else { 32 };
+                } else {
+                    row_y[ri_y] = by + ri_y * row_h;
+                }
+            }
             let cw = max(1, tw / cols_n);
             var col_x: i64[17] = [0; 17];
             let use_weights = meta.col_weight_sum > 0 && cols_n <= 16;
@@ -918,9 +930,11 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
             let cell_sz = clamp((13 * z + 50) / 100, 7, 36);
             for cell in doc.table_cells {
                 if cell.table_id != b.table_id || cell.v_merge_cont { continue; }
-                let ry = by + cell.row * row_h;
+                let ry = if cell.row < 32 { row_y[cell.row] } else { by + cell.row * row_h };
                 let span_r = min(rows_n, cell.row + max(1, cell.row_span));
-                let rh = if span_r == rows_n { max(row_h, by + bh - ry) } else { (span_r - cell.row) * row_h };
+                let rh = if span_r == rows_n { max(row_h, by + bh - ry) }
+                         else if span_r <= 32 { max(18, row_y[span_r] - ry) }
+                         else { (span_r - cell.row) * row_h };
                 let cx = if cell.col < 16 { col_x[cell.col] } else { g.left + cell.col * cw };
                 let span_end = min(cols_n, cell.col + max(1, cell.col_span));
                 let cell_w = if span_end == cols_n { max(1, right - cx) }

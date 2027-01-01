@@ -70,6 +70,8 @@ struct SlideTextRun {
     rgb: u32 = 0x172033,
     bold: bool = false,
     italic: bool = false,
+    underline: bool = false,
+    strike: bool = false,
 }
 
 struct ColumnPoint {

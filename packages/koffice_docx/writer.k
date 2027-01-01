@@ -150,6 +150,8 @@ struct DocTableMeta {
     banded_rows: bool = false,
     col_weights: i64[16] = [0; 16],
     col_weight_sum: i64 = 0,
+    row_heights: i64[32] = [0; 32],
+    row_height_sum: i64 = 0,
 }
 
 struct DocTableCell {

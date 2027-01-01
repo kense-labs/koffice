@@ -64,9 +64,13 @@ fn read_alignments(styles: const u8[:], out: xlsx::GridAlignment[>..]&) {
                 let h = ooxml::element_attr(alignment,"horizontal");
                 let v = ooxml::element_attr(alignment,"vertical");
                 let wt = ooxml::element_attr(alignment,"wrapText");
+                let stf = ooxml::element_attr(alignment,"shrinkToFit");
+                let ind_v, ind_ok = parse_int(trim(ooxml::element_attr(alignment,"indent")[..]));
                 item.horizontal = if h[..] == "left" { 1 } else if h[..] == "center" { 2 } else if h[..] == "right" { 3 } else { 0 };
                 item.vertical = if v[..] == "top" { 1 } else if v[..] == "center" { 2 } else if v[..] == "bottom" { 3 } else { 0 };
                 item.wrap_text = wt[..] == "1" || wt[..] == "true";
+                item.shrink_to_fit = stf[..] == "1" || stf[..] == "true";
+                if ind_ok && ind_v > 0 { item.indent = clamp(ind_v, 0, 12); }
             }
         }
         out.push(item);

@@ -451,6 +451,12 @@ fn slide_text(c: raster::Canvas&, text: const u8[:], runs: const pptx::SlideText
             } else { base_ink };
             raster::draw_text_clipped(c,tx,ty+line.size-g.size,text[g.start..g.end],g.size,
                 ink,left,top,right,bottom,g.style.bold,g.style.italic);
+            if g.style.underline && g.width > 0 && ty + line.size + 1 < bottom {
+                raster::fill_rect(c, tx, ty + line.size + 1, min(g.width, max(0, right - tx)), 1, ink);
+            }
+            if g.style.strike && g.width > 0 && ty + line.size - g.size / 2 < bottom {
+                raster::fill_rect(c, tx, ty + line.size - g.size / 2, min(g.width, max(0, right - tx)), 1, ink);
+            }
             tx += g.width;
             i++;
         }

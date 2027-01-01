@@ -269,6 +269,12 @@ fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: form
     let avail_w = max(4, col.size - right_reserve);
     let inset = if right_reserve > 0 { 3 } else { max(2, (font * 4 + 7) / 14) };
     var tw = raster::measure_canvas_text(c, text[..], font);
+    if alignment.shrink_to_fit && !alignment.wrap_text {
+        while tw > avail_w - inset * 2 && font > 8 {
+            font--;
+            tw = raster::measure_canvas_text(c, text[..], font);
+        }
+    }
     if value.kind == formula::VAL_NUMBER && tw > avail_w - 2 && col.size < 64 && avail_w >= 18 {
         text.clear();
         text.append("###");
@@ -278,10 +284,11 @@ fn draw_grid_value(c: raster::Canvas&, row: GridBand, col: GridBand, value: form
         font = max(10, font - 2);
         tw = raster::measure_canvas_text(c, text[..], font);
     }
-    var x = col.pos + inset;
+    let ind_px = if alignment.indent > 0 { min(max(0, avail_w / 2), alignment.indent * 10) } else { 0 };
+    var x = col.pos + inset + (if h_align <= 1 { ind_px } else { 0 });
     if h_align >= 2 {
         let slack = avail_w - tw;
-        x = col.pos + (if h_align == 2 { max(inset, slack / 2) } else { max(inset, slack - inset) });
+        x = col.pos + (if h_align == 2 { max(inset, slack / 2) } else { max(inset, slack - inset - ind_px) });
     }
     var y = row.pos + max(1, row.size - font - (font * 8 + 7) / 14);
     if alignment.vertical == 1 { y = row.pos + 1; }
