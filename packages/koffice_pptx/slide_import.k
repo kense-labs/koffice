@@ -743,11 +743,6 @@ fn read_columns(src: const u8[:], deck: pptx::PresentationDeck&, at: i64) {
     else { return; }
     let series = child(t,container,"ser");
     if series < 0 { return; }
-    var i = nodes[series].next;
-    while i < nodes[container].next {
-        if name(t,i) == "ser" { return; }
-        i = nodes[i].next;
-    }
     deck.elements[at].chart_kind = ck;
     let labels = child(t,child(t,series,"cat"),"strCache",true);
     let values = child(t,child(t,series,"val"),"numCache",true);

@@ -154,6 +154,7 @@ struct DocTableCell {
     row_span: i64 = 1,
     v_merge_cont: bool = false,
     align: i64 = 0, // 0=left, 1=center, 2=right
+    v_align: i64 = 1, // 0=top, 1=center, 2=bottom
     fill_set: bool = false,
     fill_rgb: u32 = 0xFFFFFF,
     text_set: bool = false,

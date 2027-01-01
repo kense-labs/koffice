@@ -272,6 +272,16 @@ fn render_chart(c: Canvas&, spec: const ChartSpec&) -> bool {
             }
             if bh >= 4 && bw_i >= 4 { fill_rounded_rect(c, bx as i64, top_y, bw_i, bh, 2, bcol); }
             else { fill_rect(c, bx as i64, top_y, bw_i, bh, bcol); }
+            if spec.show_values && bw_i >= 12 {
+                let iv = trunc(dv + (if dv >= 0.0 { 0.5 } else { -0.5 })) as i64;
+                let lbl = if ci > 0 && iv > 0 { str("+", iv) } else { str(iv) };
+                let lw = measure_canvas_text(c, lbl[..], 9);
+                let ly = if top_y >= plot_y + 11 { top_y - 11 }
+                         else if bot_y + 11 <= plot_y + plot_h { bot_y + 2 }
+                         else { plot_y + 1 };
+                draw_text_clipped(c, (bx as i64) + max(0, (bw_i - lw) / 2), ly, lbl[..], 9, rgb(71, 85, 105),
+                    plot_x, plot_y, plot_x + plot_w, plot_y + plot_h);
+            }
             prev_end_x = (bx as i64) + bw_i;
             prev_end_y = y_b as i64;
             acc = next_acc;

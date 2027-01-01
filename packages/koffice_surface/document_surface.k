@@ -935,6 +935,9 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                 var tx_c = cx + 8;
                 let tw_c = raster::measure_canvas_text(c, ctxt, cell_sz);
                 let avail_c = max(0, cell_w - 16);
+                let ty_c = if cell.v_align == 0 { ry + 4 }
+                           else if cell.v_align == 2 { ry + max(2, rh - cell_sz - 4) }
+                           else { ry + max(2, (rh - cell_sz) / 2 - 1) };
                 if tw_c > avail_c && avail_c >= cell_sz * 2 && rh >= cell_sz * 2 + 6 {
                     var cstops: i64[>..] = [];
                     grapheme::offsets(ctxt, cstops);
@@ -944,26 +947,28 @@ fn render_document_surface(c: raster::Canvas&, spec: DocumentSurfaceSpec, doc: c
                     }
                     if split_at > 0 && split_at < ctxt.len {
                         let line_h_c = cell_sz + 3;
-                        let ty0_c = ry + max(2, (rh - line_h_c * 2) / 2);
+                        let ty0_c = if cell.v_align == 0 { ry + 4 }
+                                    else if cell.v_align == 2 { ry + max(2, rh - line_h_c * 2 - 3) }
+                                    else { ry + max(2, (rh - line_h_c * 2) / 2) };
                         raster::draw_text_clipped(c, cx + 8, ty0_c, ctxt[..split_at],
                             cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
                         raster::draw_text_clipped(c, cx + 8, ty0_c + line_h_c, ctxt[split_at..],
                             cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
                     } else {
-                        raster::draw_text_clipped(c, tx_c, ry + max(2, (rh - cell_sz) / 2 - 1), ctxt,
+                        raster::draw_text_clipped(c, tx_c, ty_c, ctxt,
                             cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
                     }
                 } else {
                     if cell.align == 1 || cell.align == 2 {
                         tx_c = cx + 8 + (if cell.align == 1 { max(0, (avail_c - tw_c) / 2) } else { max(0, avail_c - tw_c) });
                     }
-                    raster::draw_text_clipped(c, tx_c, ry + max(2, (rh - cell_sz) / 2 - 1), ctxt,
+                    raster::draw_text_clipped(c, tx_c, ty_c, ctxt,
                         cell_sz, cink, cx + 3, cy0, cx + cell_w - 3, cy1, cell.bold, false);
                 }
                 if spec.table_focus_id == b.table_id && spec.table_focus_row == cell.row && spec.table_focus_col == cell.col {
                     raster::stroke_rect(c, cx + 1, cy0 + 1, max(1, cell_w - 2), max(1, cy1 - cy0 - 2), 2, pal.blue);
                     let caret_x = min(cx + cell_w - 4, cx + 8 + raster::measure_canvas_text(c, ctxt, cell_sz));
-                    let caret_y = max(cy0 + 2, ry + max(2, (rh - cell_sz) / 2 - 1));
+                    let caret_y = max(cy0 + 2, ty_c);
                     raster::fill_rect(c, caret_x, caret_y, 1, min(cell_sz + 2, max(1, cy1 - caret_y - 2)), pal.blue);
                 }
             }

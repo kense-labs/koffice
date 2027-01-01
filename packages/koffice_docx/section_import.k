@@ -765,6 +765,12 @@ fn import_word_table(doc: WriterDocument&, tbl_xml: const u8[:]) -> i64 {
                     let rgb, ok = parse_doc_rgb(word_attr_any(tcpr[kids[0].start..kids[0].end], "fill")[..]);
                     if ok { cell.fill_set = true; cell.fill_rgb = rgb; }
                 }
+                if xml_dom::find_spans_at_depth(tcpr, "vAlign", 2, kids) && kids.len > 0 {
+                    let va = word_attr_any(tcpr[kids[0].start..kids[0].end], "val");
+                    if va[..] == "top" { cell.v_align = 0; }
+                    else if va[..] == "bottom" { cell.v_align = 2; }
+                    else { cell.v_align = 1; }
+                }
                 if xml_dom::find_spans_at_depth(tcpr, "vMerge", 2, kids) && kids.len > 0 {
                     let vm = word_attr_any(tcpr[kids[0].start..kids[0].end], "val");
                     if vm[..] != "restart" {
